@@ -42,7 +42,7 @@ const VEHICLE_CATEGORIES: Array<{
     defaultModel: 'Maruti Suzuki WagonR',
     models: 'WagonR, Swift, Tiago, i10',
     seats: '4 Seats',
-    image: require('../assets/images/fleet-hatchback.png'),
+    image: require('../assets/images/fleet-hatchback.webp'),
   },
   {
     id: 'SEDAN',
@@ -50,7 +50,7 @@ const VEHICLE_CATEGORIES: Array<{
     defaultModel: 'Maruti Suzuki Dzire',
     models: 'Dzire, Etios, Aura, Amaze',
     seats: '4 Seats',
-    image: require('../assets/images/fleet-sedan.png'),
+    image: require('../assets/images/fleet-sedan.webp'),
   },
   {
     id: 'SUV',
@@ -58,7 +58,7 @@ const VEHICLE_CATEGORIES: Array<{
     defaultModel: 'Maruti Suzuki Ertiga',
     models: 'Ertiga, Carens, Triber, XL6',
     seats: '6 Seats',
-    image: require('../assets/images/fleet-suv.png'),
+    image: require('../assets/images/fleet-suv.webp'),
   },
   {
     id: 'SUV_PREMIUM',
@@ -66,7 +66,7 @@ const VEHICLE_CATEGORIES: Array<{
     defaultModel: 'Toyota Innova Crysta',
     models: 'Innova Crysta, Hycross, XUV700',
     seats: '7 Seats',
-    image: require('../assets/images/fleet-crysta.png'),
+    image: require('../assets/images/fleet-crysta.webp'),
   },
   {
     id: 'TEMPO_TRAVELER',
@@ -74,7 +74,7 @@ const VEHICLE_CATEGORIES: Array<{
     defaultModel: 'Force Traveller 12 Seater',
     models: 'Force Traveller, Winger, Urbania',
     seats: '12 Seats',
-    image: require('../assets/images/fleet-traveller.png'),
+    image: require('../assets/images/fleet-traveller.webp'),
   },
 ];
 
@@ -1536,19 +1536,19 @@ export default function DriverDocumentsUploadScreen() {
                     <View style={styles.docIconCircle}>
                       {item.target === 'license' ? (
                         <Image
-                          source={require('../assets/images/driving-license-icon.png')}
+                          source={require('../assets/images/driving-license-icon.webp')}
                           style={{ width: 42, height: 42 }}
                           resizeMode="contain"
                         />
                       ) : item.target === 'aadhaar' ? (
                         <Image
-                          source={require('../assets/images/aadhaar-card-icon.png')}
+                          source={require('../assets/images/aadhaar-card-icon.webp')}
                           style={{ width: 42, height: 42 }}
                           resizeMode="contain"
                         />
                       ) : (
                         <Image
-                          source={require('../assets/images/pan-card-icon.png')}
+                          source={require('../assets/images/pan-card-icon.webp')}
                           style={{ width: 42, height: 42 }}
                           resizeMode="contain"
                         />
@@ -2120,19 +2120,19 @@ export default function DriverDocumentsUploadScreen() {
               <View style={styles.modalHeaderIconCircle}>
                 {activeModalTarget === 'license' ? (
                   <Image
-                    source={require('../assets/images/driving-license-icon.png')}
+                    source={require('../assets/images/driving-license-icon.webp')}
                     style={{ width: 34, height: 34 }}
                     resizeMode="contain"
                   />
                 ) : activeModalTarget === 'aadhaar' ? (
                   <Image
-                    source={require('../assets/images/aadhaar-card-icon.png')}
+                    source={require('../assets/images/aadhaar-card-icon.webp')}
                     style={{ width: 34, height: 34 }}
                     resizeMode="contain"
                   />
                 ) : activeModalTarget === 'pan' ? (
                   <Image
-                    source={require('../assets/images/pan-card-icon.png')}
+                    source={require('../assets/images/pan-card-icon.webp')}
                     style={{ width: 34, height: 34 }}
                     resizeMode="contain"
                   />

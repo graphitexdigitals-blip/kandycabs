@@ -48,7 +48,7 @@ const LUGGAGE_ITEMS: LuggageItemDef[] = [
     id: 'small',
     name: 'Small Bag',
     desc: 'Handbags, laptop bags & small personal bags',
-    image: '/images/luggage-small.png',
+    image: '/images/luggage-small.webp',
   },
   {
     id: 'medium',
@@ -60,13 +60,13 @@ const LUGGAGE_ITEMS: LuggageItemDef[] = [
     id: 'large',
     name: 'Large Bag - 20 Kgs',
     desc: 'Standard check-in suitcases & travel bags',
-    image: '/images/luggage-large.png',
+    image: '/images/luggage-large.webp',
   },
   {
     id: 'xlarge',
     name: 'Extra Large Bag - 30 Kgs',
     desc: 'Oversized check-in suitcases & large travel bags',
-    image: '/images/luggage-extra-large.png',
+    image: '/images/luggage-extra-large.webp',
   },
 ];
 

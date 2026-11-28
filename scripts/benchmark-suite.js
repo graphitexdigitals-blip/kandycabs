@@ -1,4 +1,4 @@
-require('dotenv').config();
+require('dotenv').config({ path: require('path').join(__dirname, '../apps/api/.env') });
 const { performance } = require('perf_hooks');
 const { SignJWT } = require('jose');
 const { PrismaClient } = require('@prisma/client');

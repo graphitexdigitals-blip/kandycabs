@@ -9,16 +9,20 @@ A complete full-stack enterprise monorepo platform for round-the-clock cab booki
 ```
 kandycabs-v2/
 ├── apps/
-│   ├── web/            # Next.js 14 App Router (Customer Website & Unified API Layer)
-│   ├── admin/          # Next.js 14 App Router (Operations Command Center, Map & Audit)
+│   ├── api/            # Next.js 14, API-only backend: every /api route (port 3001)
+│   ├── web/            # Next.js 14 Customer Website, frontend only, proxies /api (port 3000)
+│   ├── admin/          # Next.js 14 Operations dashboard, frontend only, proxies /api (port 3002)
 │   ├── driver-app/     # React Native + Expo SDK 51 (Driver App with Flow A & B GPS)
 │   └── customer-app/   # React Native + Expo SDK 51 (Customer Mobile App with Flow B GPS)
 ├── packages/
 │   ├── db/             # Prisma Schema + Singleton Client + Health & Env Check
 │   ├── shared/         # Shared Types, Pricing Engine, Auth Guards, Web Crypto Hashing
 │   └── typescript-config/ # Shared tsconfig bases
+├── docs/               # Project docs. Start at docs/MAIN.md
 └── package.json        # Turborepo Monorepo Root
 ```
+
+📚 **Full docs: [docs/MAIN.md](docs/MAIN.md)** (architecture, setup, deployment, API routes, image rules).
 
 ---
 
@@ -38,6 +42,9 @@ cd "kandycabs updated"
 # Install all monorepo dependencies
 npm install
 
+# Create each app's env file from its example, then fill in values
+for d in apps/api apps/web apps/admin apps/customer-app apps/driver-app packages/db; do cp -n $d/.env.example $d/.env; done
+
 # Generate Prisma client
 npm run db:generate
 
@@ -54,50 +61,27 @@ npm run db:seed
 npm run dev
 
 # Or run specific applications:
+npm run dev --workspace=api           # Runs the API on http://localhost:3001 (start first)
 npm run dev --workspace=web           # Runs Web on http://localhost:3000
-npm run dev --workspace=admin         # Runs Admin Panel on http://localhost:3001
+npm run dev --workspace=admin         # Runs Admin Panel on http://localhost:3002
 npm run start --workspace=driver-app   # Runs Driver App Expo bundler
 npm run start --workspace=customer-app # Runs Customer App Expo bundler
 ```
 
 ---
 
-## ⚙️ Environment Variables Reference
+## ⚙️ Environment Variables
 
-Create `.env` in the project root (or within specific `apps/*` directories):
+Each app has its own `.env` (never committed) and a documented `.env.example`. There is no root `.env`.
 
-```env
-# Database Connections
-DATABASE_URL="postgresql://postgres:[PASSWORD]@db.[PROJECT-REF].supabase.co:6543/postgres?pgbouncer=true"
-DIRECT_URL="postgresql://postgres:[PASSWORD]@db.[PROJECT-REF].supabase.co:5432/postgres"
+| File | Holds |
+| --- | --- |
+| `apps/api/.env` | All secrets: DB, JWT, Supabase service role, Razorpay/RazorpayX, MSG91 |
+| `apps/web/.env` / `apps/admin/.env` | `API_URL` (backend to proxy to) + public keys. Admin also needs `JWT_SECRET` |
+| `apps/*-app/.env` | `EXPO_PUBLIC_API_URL` + `EXPO_PUBLIC_OLA_MAPS_*` |
+| `packages/db/.env` | `DATABASE_URL` / `DIRECT_URL` for the Prisma CLI |
 
-# JWT Authentication
-JWT_SECRET="your-256-bit-secure-random-jwt-secret-key"
-
-# Supabase Realtime & Storage
-NEXT_PUBLIC_SUPABASE_URL="https://[PROJECT-REF].supabase.co"
-NEXT_PUBLIC_SUPABASE_ANON_KEY="eyJhbGciOi..."
-SUPABASE_SERVICE_ROLE_KEY="eyJhbGciOi..."
-
-# Payment Gateway (Razorpay)
-RAZORPAY_KEY_ID="rzp_live_XXXXXXXXXX"
-RAZORPAY_KEY_SECRET="your_razorpay_key_secret"
-RAZORPAY_WEBHOOK_SECRET="your_razorpay_webhook_secret"
-
-# SMS (MSG91). Server-side only, never an EXPO_PUBLIC_ variable.
-# Whitelist the server outbound IP in the MSG91 panel (Railway: enable Static Outbound IPs).
-MSG91_AUTH_KEY="your_msg91_auth_key"
-MSG91_TEMPLATE_ID="your_dlt_approved_otp_template_id"
-# Production only: allow fixed test logins (1234) for the built-in test numbers. Leave unset or false for real users.
-ALLOW_TEST_ACCOUNTS="false"
-
-# Google Maps / Routing
-GOOGLE_MAPS_API_KEY="your_google_maps_api_key"
-NEXT_PUBLIC_GOOGLE_MAPS_API_KEY="your_google_maps_browser_key"
-
-# Mobile Apps Expo Public URL
-EXPO_PUBLIC_API_URL="https://kandycabs.com"
-```
+Details: [docs/main/setup.md](docs/main/setup.md).
 
 ---
 
@@ -132,11 +116,10 @@ EXPO_PUBLIC_API_URL="https://kandycabs.com"
 
 ## 🚢 Production Deployment Checklist
 
-### 1. Web & Admin Deployment (Vercel)
-- Set Root Directory for `apps/web` and `apps/admin`.
-- Configure Environment Variables (`DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `RAZORPAY_*`, `NEXT_PUBLIC_SUPABASE_*`).
-- Deploy `apps/web` $\rightarrow$ `https://kandycabs.com`
-- Deploy `apps/admin` $\rightarrow$ `https://admin.kandycabs.com`
+### 1. API, Web & Admin
+- **API** (`apps/api`) on Railway: root `npm run build` + `npm start`. Set every var in `apps/api/.env.example`.
+- **Web** (`apps/web` → kandycabs.com) and **Admin** (`apps/admin` → admin.kandycabs.com) on Vercel: set `API_URL` to the deployed API.
+- Order and gotchas (Razorpay webhook, cron, single instance): [docs/main/deployment.md](docs/main/deployment.md).
 
 ### 2. Mobile App Deployment (Expo Application Services - EAS)
 ```bash
@@ -155,7 +138,7 @@ eas build --platform all --profile production
 
 ### 3. Supabase Keep-Alive & Health Monitoring
 - Register `/api/health` with **UptimeRobot** or **cron-job.org**:
-  - Target URL: `https://kandycabs.com/api/health`
+  - Target URL: `https://kandycabs-production.up.railway.app/api/health`
   - Frequency: **Every 5 minutes**
   - Expected Response: `200 OK` with `{"status":"ok"}`
   - Prevents Supabase project pausing on inactivity and guarantees continuous operational readiness.
@@ -165,7 +148,7 @@ eas build --platform all --profile production
 ## 🧪 Monorepo Verification & Tests
 
 ```bash
-# Run type checks across all 7 packages
+# Run type checks across all workspaces
 npm run check-types
 
 # Run production build

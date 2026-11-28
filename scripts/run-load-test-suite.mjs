@@ -1,4 +1,5 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
+dotenv.config({ path: new URL('../apps/api/.env', import.meta.url).pathname });
 import { performance } from 'perf_hooks';
 import { SignJWT } from 'jose';
 import { PrismaClient } from '@prisma/client';

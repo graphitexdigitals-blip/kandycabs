@@ -42,11 +42,11 @@ interface DriverVehiclesModalProps {
 }
 
 const CATEGORY_OPTIONS = [
-  { id: 'SEDAN', label: 'Sedan', defaultModel: 'Maruti Suzuki Dzire', defaultSeats: '4', img: require('../assets/images/fleet-sedan.png') },
-  { id: 'SUV', label: 'SUV 6+1', defaultModel: 'Maruti Suzuki Ertiga', defaultSeats: '6', img: require('../assets/images/fleet-suv.png') },
-  { id: 'INNOVA', label: 'Innova Crysta', defaultModel: 'Toyota Innova Crysta', defaultSeats: '7', img: require('../assets/images/fleet-crysta.png') },
-  { id: 'HATCHBACK', label: 'Hatchback', defaultModel: 'Maruti Suzuki WagonR', defaultSeats: '4', img: require('../assets/images/fleet-hatchback.png') },
-  { id: 'TRAVELLER', label: 'Tempo Traveller', defaultModel: 'Force Urbania / Traveller', defaultSeats: '12', img: require('../assets/images/fleet-traveller.png') },
+  { id: 'SEDAN', label: 'Sedan', defaultModel: 'Maruti Suzuki Dzire', defaultSeats: '4', img: require('../assets/images/fleet-sedan.webp') },
+  { id: 'SUV', label: 'SUV 6+1', defaultModel: 'Maruti Suzuki Ertiga', defaultSeats: '6', img: require('../assets/images/fleet-suv.webp') },
+  { id: 'INNOVA', label: 'Innova Crysta', defaultModel: 'Toyota Innova Crysta', defaultSeats: '7', img: require('../assets/images/fleet-crysta.webp') },
+  { id: 'HATCHBACK', label: 'Hatchback', defaultModel: 'Maruti Suzuki WagonR', defaultSeats: '4', img: require('../assets/images/fleet-hatchback.webp') },
+  { id: 'TRAVELLER', label: 'Tempo Traveller', defaultModel: 'Force Urbania / Traveller', defaultSeats: '12', img: require('../assets/images/fleet-traveller.webp') },
 ];
 
 const FUEL_OPTIONS = ['DIESEL', 'PETROL', 'CNG', 'ELECTRIC'];
@@ -199,11 +199,11 @@ export function DriverVehiclesModal({
 
   const getFleetImage = (category?: string) => {
     const c = (category || '').toUpperCase();
-    if (c === 'HATCHBACK') return require('../assets/images/fleet-hatchback.png');
-    if (c === 'SUV' || c === 'ERTIGA') return require('../assets/images/fleet-suv.png');
-    if (c === 'INNOVA' || c === 'CRYSTA') return require('../assets/images/fleet-crysta.png');
-    if (c === 'TRAVELLER' || c === 'URBANIA') return require('../assets/images/fleet-traveller.png');
-    return require('../assets/images/fleet-sedan.png');
+    if (c === 'HATCHBACK') return require('../assets/images/fleet-hatchback.webp');
+    if (c === 'SUV' || c === 'ERTIGA') return require('../assets/images/fleet-suv.webp');
+    if (c === 'INNOVA' || c === 'CRYSTA') return require('../assets/images/fleet-crysta.webp');
+    if (c === 'TRAVELLER' || c === 'URBANIA') return require('../assets/images/fleet-traveller.webp');
+    return require('../assets/images/fleet-sedan.webp');
   };
 
   return (

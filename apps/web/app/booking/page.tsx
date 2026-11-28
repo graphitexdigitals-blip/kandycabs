@@ -74,7 +74,7 @@ const FLEET_LIST: FleetOption[] = [
     category: VehicleCategory.TOYOTA_ETIOS,
     name: 'Sedan – Toyota Etios',
     models: 'Toyota Etios Diesel with Large Boot Space',
-    image: '/images/fleet-4-sedan.png',
+    image: '/images/fleet-4-sedan.webp',
     capacity: '4+1',
     luggage: '4',
     fuelBadge: 'Diesel',

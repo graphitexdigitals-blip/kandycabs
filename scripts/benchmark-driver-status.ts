@@ -1,7 +1,6 @@
 import path from 'path';
 import dotenv from 'dotenv';
-dotenv.config({ path: path.join(__dirname, '../apps/web/.env') });
-dotenv.config({ path: path.join(__dirname, '../.env') });
+dotenv.config({ path: path.join(__dirname, '../apps/api/.env') });
 
 import { signAuthToken } from '../packages/shared/src/auth/jwt';
 import { prisma } from '../packages/db/src/index';

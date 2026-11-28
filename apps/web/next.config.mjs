@@ -1,24 +1,56 @@
 /** @type {import('next').NextConfig} */
+
+// Backend lives in apps/api. The browser keeps calling same-origin /api/* (so the
+// kandy_session cookie works unchanged) and Next proxies those calls to API_URL.
+const API_URL = (process.env.API_URL || 'http://localhost:3001').replace(/\/+$/, '');
+if (!process.env.API_URL && process.env.NODE_ENV === 'production') {
+  console.warn('\x1b[33m%s\x1b[0m', '⚠️ API_URL is not set; /api/* will be proxied to http://localhost:3001');
+}
+
+// Routes whose website behaviour differs from the shared (admin/mobile) version.
+// apps/api serves the website's copy under /api/web/*. Keep in sync with apps/api/app/api/web.
+const WEB_VARIANT_ROUTES = [
+  'auth/me',
+  'auth/send-otp',
+  'auth/update-profile',
+  'auth/verify-otp',
+  'banners',
+  'customer/bookings',
+  'customer/bookings/:id/invoice',
+  'customer/bookings/:id/pay-advance',
+  'customer/bookings/list',
+  'customer/notifications',
+  'driver/dispatches',
+  'driver/dispatches/accept',
+  'driver/documents',
+  'driver/payout',
+  'driver/ping',
+  'driver/profile',
+  'driver/status',
+  'driver/trip/complete',
+  'driver/trip/en-route',
+  'driver/trip/start',
+  'driver/trip/waiting',
+  'payments/create-order',
+  'pricing/quote',
+  'settings/cancellation-rates',
+  'settings/pet-rates',
+];
+
 const nextConfig = {
-  transpilePackages: ['@kandy-cabs/shared', '@kandy-cabs/db'],
+  transpilePackages: ['@kandy-cabs/shared'],
   images: {
     formats: ['image/avif', 'image/webp'],
   },
-  async headers() {
+  async rewrites() {
     return [
-      {
-        source: '/api/:path*',
-        headers: [
-          { key: 'Access-Control-Allow-Credentials', value: 'true' },
-          { key: 'Access-Control-Allow-Origin', value: '*' },
-          { key: 'Access-Control-Allow-Methods', value: 'GET,OPTIONS,PATCH,DELETE,POST,PUT' },
-          {
-            key: 'Access-Control-Allow-Headers',
-            value:
-              'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization',
-          },
-        ],
-      },
+      ...WEB_VARIANT_ROUTES.map((route) => ({
+        source: `/api/${route}`,
+        destination: `${API_URL}/api/web/${route}`,
+      })),
+      { source: '/api/:path*', destination: `${API_URL}/api/:path*` },
+      // Local-disk upload fallback (lib/supabase-storage) is written and served by apps/api
+      { source: '/uploads/:path*', destination: `${API_URL}/uploads/:path*` },
     ];
   },
 };

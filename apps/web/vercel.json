@@ -1,6 +1,6 @@
 {
   "framework": "nextjs",
-  "buildCommand": "node ../../packages/db/src/generate.js && npx next build",
+  "buildCommand": "npx next build",
   "outputDirectory": ".next",
   "installCommand": "npm install"
 }

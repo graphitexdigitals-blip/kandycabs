@@ -1,0 +1,32 @@
+# API Routes (`apps/api/app/api`)
+
+124 route handlers. Groups and counts:
+
+| Group | # | Auth | Used by |
+| --- | --- | --- | --- |
+| `admin/*` | 39 | ADMIN session (middleware) | admin UI |
+| `driver/*` | 26 | driver Bearer token (`lib/driver-auth`) | driver-app |
+| `customer/*` | 13 | customer cookie or Bearer | customer-app, web |
+| `auth/*` | 5 | public (OTP login, `me`, logout) | all clients |
+| `payments/*` | 3 | public; `webhook` checks the Razorpay HMAC | web, customer-app, Razorpay |
+| `settings/*` | 4 | public read | all clients |
+| `banners`, `fleets`, `pricing/quote`, `health` | 4 | public | all clients |
+| `pay/[ref]`, `analytics/event`, `geocode/reverse` | 3 | public | web |
+| `coupons/validate` | 1 | ADMIN (not on the public list) | customer-app (see note) |
+| `cron/check-expiring-documents` | 1 | ADMIN plus `CRON_SECRET` | scheduler |
+| `web/*` | 25 | as per the route | web, through its proxy |
+
+- The public list is `PUBLIC_PATHS` in `apps/api/middleware.ts`. Everything else under `/api` needs an ADMIN `kandy_session` cookie or Bearer token.
+- **`web/*` holds the website's own copies of 25 routes that diverged from the admin/mobile copy**:
+  - auth: `me`, `send-otp`, `verify-otp`, `update-profile`;
+  - customer: `bookings`, `bookings/list`, `bookings/:id/invoice`, `bookings/:id/pay-advance`, `notifications`;
+  - driver: `dispatches`, `dispatches/accept`, `documents`, `payout`, `ping`, `profile`, `status`, `trip/complete`, `trip/en-route`, `trip/start`, `trip/waiting`;
+  - payments `create-order`, `pricing/quote`, `banners`, and settings `cancellation-rates`, `pet-rates`.
+
+  The website proxy maps `/api/<path>` to `/api/web/<path>` for exactly these (`WEB_VARIANT_ROUTES` in `apps/web/next.config.mjs`).
+- Routes that were identical, or differed only cosmetically (`health`, `fleets`, `payments/verify`, `auth/logout`), exist once.
+- The website's `settings/pet-rates` used to accept an **unauthenticated `POST`** that overwrote rates. It was removed during the split; rates are edited via `admin/settings/pet-rates`.
+
+## Known issues (carried over unchanged, need a decision)
+- **Auth bypass via `token-<phone>`.** `auth/me`, `customer/bookings`, `customer/bookings/list`, `customer/bookings/[id]/pay-advance` and `customer/notifications` accept a Bearer token of the form `token-<phone>` and resolve it to that user without verification. The customer app sets such tokens in a login fallback (`app/login.tsx`, `components/AuthModal.tsx`).
+- **Coupon validation is admin-only.** `coupons/validate` is not on the public list, so the customer app's call gets 401/403 for non-admin users.

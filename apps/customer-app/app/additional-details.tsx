@@ -175,25 +175,25 @@ export default function AdditionalDetailsScreen() {
   const getVehicleImage = (cat: string) => {
     switch (cat?.toUpperCase()) {
       case 'HATCHBACK':
-        return require('../assets/images/fleet-hatchback.png');
+        return require('../assets/images/fleet-hatchback.webp');
       case 'SWIFT_DZIRE':
       case 'SEDAN':
-        return require('../assets/images/fleet-sedan.png');
+        return require('../assets/images/fleet-sedan.webp');
       case 'TOYOTA_ETIOS':
-        return require('../assets/images/fleet-4-sedan.png');
+        return require('../assets/images/fleet-4-sedan.webp');
       case 'SUV_ERTIGA':
       case 'SUV':
-        return require('../assets/images/fleet-suv.png');
+        return require('../assets/images/fleet-suv.webp');
       case 'SUV_CRYSTA':
       case 'CRYSTA':
-        return require('../assets/images/fleet-crysta.png');
+        return require('../assets/images/fleet-crysta.webp');
       case 'TEMPO_TRAVELER':
       case 'TRAVELLER':
-        return require('../assets/images/fleet-traveller.png');
+        return require('../assets/images/fleet-traveller.webp');
       case 'URBANIA':
-        return require('../assets/images/fleet-urbania.png');
+        return require('../assets/images/fleet-urbania.webp');
       default:
-        return require('../assets/images/fleet-hatchback.png');
+        return require('../assets/images/fleet-hatchback.webp');
     }
   };
 

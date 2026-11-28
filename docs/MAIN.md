@@ -1,0 +1,29 @@
+# Kandy Cabs: Docs Index
+
+Cab booking and fleet operations monorepo (npm workspaces + Turborepo).
+
+```
+web (3000) ─┐                       ┌─> Supabase Postgres (Prisma, packages/db)
+admin (3002)┼─ /api/* proxy ─> api (3001) ─┼─> Supabase Storage, Razorpay/RazorpayX, MSG91
+customer-app┤  (direct)                    └─> in-process realtime events (SSE)
+driver-app ─┘
+```
+
+- **apps/api**: the only backend. All route handlers live here.
+- **apps/web**, **apps/admin**: frontend only. They proxy `/api/*` to `API_URL`.
+- **apps/customer-app**, **apps/driver-app**: Expo apps that call api directly via `EXPO_PUBLIC_API_URL`.
+
+## Guides
+- [main/architecture.md](main/architecture.md): apps, ports, proxying, shared code
+- [main/setup.md](main/setup.md): local setup and the per-app env files
+- [main/deployment.md](main/deployment.md): Vercel/Railway/EAS, env per deploy, go-live order
+- [api/routes.md](api/routes.md): route groups, auth model, `/api/web/*` variants
+- [assets/images.md](assets/images.md): image formats, what must stay PNG, the converter script
+
+## Change log
+- **2026-11-28: backend extracted, envs split, images cleaned.**
+  - `apps/web/app/api` and `apps/admin/app/api` moved into a new `apps/api` app.
+  - Web and admin now proxy to it. Admin dev moved to port 3002.
+  - Each app has its own `.env` / `.env.example`. The root `.env` is gone.
+  - Tracked images went from 57.8 MB to 14.1 MB (unused files removed, fleet/icon assets converted to WebP).
+  - See [deployment.md](main/deployment.md#go-live-checklist-for-the-api-split) before deploying.

@@ -1,0 +1,32 @@
+{
+  "name": "api",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -H 0.0.0.0 -p 3001",
+    "build": "node ../../packages/db/src/generate.js && next build",
+    "vercel-build": "node ../../packages/db/src/generate.js && next build",
+    "start": "next start -H 0.0.0.0 -p ${PORT:-3001}",
+    "check-types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kandy-cabs/db": "*",
+    "@kandy-cabs/shared": "*",
+    "@supabase/supabase-js": "^2.116.0",
+    "jszip": "^3.10.2",
+    "next": "^14.2.35",
+    "pdf-lib": "^1.17.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tesseract.js": "^7.0.0"
+  },
+  "devDependencies": {
+    "@kandy-cabs/typescript-config": "*",
+    "@types/jszip": "^3.4.0",
+    "@types/node": "^20.12.12",
+    "@types/react": "^18.3.2",
+    "@types/react-dom": "^18.3.0",
+    "prisma": "^5.22.0",
+    "typescript": "^5.4.5"
+  }
+}

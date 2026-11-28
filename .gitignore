@@ -35,6 +35,7 @@ packages/db/src/generated
 .env.development.local
 .env.test.local
 .env.production.local
+!.env.example
 
 # Debug logs
 npm-debug.log*
@@ -79,6 +80,8 @@ extracted_apk_*
 *.log
 apps/web/public/uploads/
 apps/admin/public/uploads/
+apps/api/public/uploads/
+apps/api/.coupons_store.json
 apps/customer-app/_backup_originals/
 apps/customer-app/_backup_unused_assets/
 apps/driver-app/build_output/
