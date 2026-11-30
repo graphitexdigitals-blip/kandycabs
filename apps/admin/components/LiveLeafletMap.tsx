@@ -23,6 +23,7 @@ export interface DriverMapMarker {
     pickupAddress: string;
     dropAddress: string;
   }[];
+  languages?: string[];
 }
 
 interface LiveLeafletMapProps {

@@ -602,7 +602,7 @@ export default function AdminBookingsPage() {
   return (
     <div className="min-h-screen bg-[#f4f7fc] flex flex-col font-sans">
       <AdminNavbar />
-      <div className="w-full px-4 sm:px-6 lg:pl-6 lg:pr-24 py-4 sm:py-5 space-y-4 flex-1">
+      <div className="w-full px-4 sm:px-6 lg:pl-6 lg:pr-72 py-4 sm:py-5 space-y-4 flex-1">
         {/* Top Navbar / Navigation */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 sm:gap-3 bg-white px-4 py-3 sm:px-5 sm:py-3.5 rounded-xl shadow-xs border border-slate-200">
           <div>

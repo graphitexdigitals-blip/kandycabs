@@ -1976,6 +1976,9 @@ function buildRazorpayCheckoutHtml(data: {
       customerTokenStorage.setUser(guestUser);
       setUser(guestUser);
     }
+    if (!customerTokenStorage.getToken() && cleanPhone.length === 10) {
+      customerTokenStorage.setToken('token-' + cleanPhone);
+    }
 
     setStep(2);
   };
@@ -1989,9 +1992,12 @@ function buildRazorpayCheckoutHtml(data: {
       });
       return;
     }
+    const cleanP = passengerPhone.replace(/\D/g, '').slice(-10);
+    if (!customerTokenStorage.getToken() && cleanP.length === 10) {
+      customerTokenStorage.setToken('token-' + cleanP);
+    }
     let currentUser = user;
     if (!currentUser) {
-      const cleanP = passengerPhone.replace(/\D/g, '').slice(-10);
       if (cleanP.length === 10) {
         currentUser = {
           id: `cust_${cleanP}`,
@@ -2042,102 +2048,127 @@ function buildRazorpayCheckoutHtml(data: {
         }
       }
 
-      const res = await customerApiClient.fetch('/api/customer/bookings', {
-        method: 'POST',
-        headers: {
-          'Idempotency-Key': idempotencyKey,
-        },
-        body: JSON.stringify({
-          pickupAddress: pickup,
-          pickupLat,
-          pickupLng,
-          dropAddress: drop,
-          dropLat,
-          dropLng,
-          viaStops: viaStops.map((s: any) => ({
-            label: typeof s === 'string' ? s : (s?.label || s?.address || s?.name || ''),
-            lat: s?.lat,
-            lng: s?.lng,
-          })),
-          category: vehicleInfo.category,
-          fleetId: rawCategory,
-          fleetName: customVehicleName,
-          selectedVehicleName: customVehicleName,
-          fuelType: (params.fuelType as string)?.toUpperCase() || (vehicleInfo.category === VehicleCategory.HATCHBACK ? FuelType.CNG : FuelType.DIESEL),
-          tripType: tripTypeParam as TripType,
-          exactDistanceKm: estimatedKm,
-          exactTotalFare: totalFare,
-          exactAdvanceAmount: payableAmount,
-          scheduledAt,
-          durationDays: 1,
-          packageHours: localHours,
-          couponCode: couponApplied ? couponCode.trim().toUpperCase() : undefined,
-          couponDiscount: couponApplied ? couponDiscount : 0,
-          passengerName: passengerName.trim(),
-          passengerPhone: passengerPhone.replace(/\D/g, '').slice(-10),
-          passengerEmail: passengerEmail.trim() || undefined,
-          alternateEmail: alternateEmail.trim() || undefined,
-          companyName: companyName.trim() || undefined,
-          gstin: gstin.trim().toUpperCase() || undefined,
-          razorpayOrderId: rzpOrderId,
-          paymentMode: isLargeFleetApproval
-            ? 'PAY_ON_APPROVAL'
-            : (paymentOption === 'FULL' ? 'FULL' : (paymentMode === 'PAY_ON_DROP' ? 'PAY_ON_DROP' : 'ADVANCE')),
-          isFleetApprovalRequired: isLargeFleetApproval,
-          requestCarrier: requestCarrier,
-          hasCarrier: requestCarrier,
-          flightNumber: flightNumber.trim() ? flightNumber.trim().toUpperCase() : undefined,
-          hasPet: isPetFriendly,
-          isPetFriendly: isPetFriendly,
-          petType: selectedPetType,
-          petFee: petFee,
-          notes: [
-            customVehicleName ? `[FLEET: ${customVehicleName}]` : '',
-            isLargeFleetApproval ? '[FLEET AVAILABILITY APPROVAL REQUIRED] Admin fleet availability verification required. Payment deferred until Admin approval.' : '',
-            corporateInfoNote,
-            `Payment Option: ${paymentOption === 'FULL' ? 'Full Payment' : 'Part Payment (Advance)'}`,
-            `Payment Method: ${selectedPaymentMethod}`,
-            viaStops.length > 0 ? `Intermediate Stops: ${viaStops.map((s: any) => s.label).join(' ➔ ')}` : '',
-            flightNumber.trim() ? `Flight: ${flightNumber.trim().toUpperCase()}` : '',
-            alternatePhone.trim() ? `Alt Contact: +91 ${alternatePhone.replace(/\D/g, '').slice(-10)}` : '',
-            alternateEmail.trim() ? `Alt Email: ${alternateEmail.trim()}` : '',
-            gstin.trim() ? `GSTIN: ${gstin.trim().toUpperCase()}${companyName.trim() ? ` (${companyName.trim()})` : ''}` : '',
-            selectedLuggageSummary ? `Luggage: ${selectedLuggageSummary}` : '',
-            requestCarrier ? 'Roof Luggage Carrier Requested' : '',
-            isSeniorCitizen ? 'Senior Citizen / Elderly (Age 60+): Yes' : '',
-            needReturnJourney ? 'Return Journey Requested Later' : '',
-            needAirportDrop ? 'Airport Drop Requested' : '',
-            needAirportPickup ? 'Airport Pickup Requested' : '',
-            isPetFriendly ? `Pet Friendly Requested (${petLabel} - Surcharge ₹${petFee})` : '',
-            isBabyOnBoard ? 'Baby on Board: Yes (Child Safety)' : '',
-            isPregnancyFriendly ? 'Pregnancy Friendly: Yes (Smooth Drive)' : '',
-            isHandicapped ? 'Accessibility Assistance: Yes' : '',
-            pickupNotes.trim(),
-          ].filter(Boolean).join(' | ') || undefined,
-          passengers: passengerCount,
-          luggage: selectedLuggageSummary || luggageDetailsParam,
-          specialRequirements: [
-            isLargeFleetApproval ? 'Fleet Availability Check: Required (Admin verification needed before payment)' : '',
-            corporateInfoNote,
-            `Payment: ${selectedPaymentMethod}`,
-            viaStops.length > 0 ? `Via Stops (${viaStops.length}): ${viaStops.map((s: any) => s.label).join(' ➔ ')}` : '',
-            flightNumber.trim() ? `Flight Number: ${flightNumber.trim().toUpperCase()}` : '',
-            alternatePhone.trim() ? `Alt Mobile: +91 ${alternatePhone.replace(/\D/g, '').slice(-10)}` : '',
-            alternateEmail.trim() ? `Alt Email: ${alternateEmail.trim()}` : '',
-            gstin.trim() ? `GST Details: ${gstin.trim().toUpperCase()}${companyName.trim() ? ` - ${companyName.trim()}` : ''}` : '',
-            requestCarrier ? 'Roof Luggage Carrier: Requested (Cab Rooftop Carrier)' : '',
-            isSeniorCitizen ? 'Senior Citizen / Elderly (Age 60+): Yes (Easy Access & Assistance)' : '',
-            needReturnJourney ? 'Return Journey: Yes (Later date)' : '',
-            needAirportDrop ? 'Airport Drop: Yes' : '',
-            needAirportPickup ? 'Airport Pickup: Yes' : '',
-            isPetFriendly ? `Pet Friendly: Yes (${petLabel} - Surcharge ₹${petFee})` : '',
-            isBabyOnBoard ? 'Baby on Board: Yes' : '',
-            isPregnancyFriendly ? 'Pregnancy Friendly: Yes' : '',
-            isHandicapped ? 'Accessibility Assistance: Yes (Driver Assistance & Easy Boarding)' : '',
-            pickupNotes.trim(),
-          ].filter(Boolean).join(' | ') || undefined,
-        }),
-      });
+      const bookingRequestBody = {
+        pickupAddress: pickup,
+        pickupLat,
+        pickupLng,
+        dropAddress: drop,
+        dropLat,
+        dropLng,
+        viaStops: viaStops.map((s: any) => ({
+          label: typeof s === 'string' ? s : (s?.label || s?.address || s?.name || ''),
+          lat: s?.lat,
+          lng: s?.lng,
+        })),
+        category: vehicleInfo.category,
+        fleetId: rawCategory,
+        fleetName: customVehicleName,
+        selectedVehicleName: customVehicleName,
+        fuelType: (params.fuelType as string)?.toUpperCase() || (vehicleInfo.category === VehicleCategory.HATCHBACK ? FuelType.CNG : FuelType.DIESEL),
+        tripType: tripTypeParam as TripType,
+        exactDistanceKm: estimatedKm,
+        exactTotalFare: totalFare,
+        exactAdvanceAmount: payableAmount,
+        scheduledAt,
+        durationDays: 1,
+        packageHours: localHours,
+        couponCode: couponApplied ? couponCode.trim().toUpperCase() : undefined,
+        couponDiscount: couponApplied ? couponDiscount : 0,
+        passengerName: passengerName.trim(),
+        passengerPhone: passengerPhone.replace(/\D/g, '').slice(-10),
+        passengerEmail: passengerEmail.trim() || undefined,
+        alternateEmail: alternateEmail.trim() || undefined,
+        companyName: companyName.trim() || undefined,
+        gstin: gstin.trim().toUpperCase() || undefined,
+        razorpayOrderId: rzpOrderId,
+        paymentMode: isLargeFleetApproval
+          ? 'PAY_ON_APPROVAL'
+          : (paymentOption === 'FULL' ? 'FULL' : (paymentMode === 'PAY_ON_DROP' ? 'PAY_ON_DROP' : 'ADVANCE')),
+        isFleetApprovalRequired: isLargeFleetApproval,
+        requestCarrier: requestCarrier,
+        hasCarrier: requestCarrier,
+        flightNumber: flightNumber.trim() ? flightNumber.trim().toUpperCase() : undefined,
+        hasPet: isPetFriendly,
+        isPetFriendly: isPetFriendly,
+        petType: selectedPetType,
+        petFee: petFee,
+        notes: [
+          customVehicleName ? `[FLEET: ${customVehicleName}]` : '',
+          isLargeFleetApproval ? '[FLEET AVAILABILITY APPROVAL REQUIRED] Admin fleet availability verification required. Payment deferred until Admin approval.' : '',
+          corporateInfoNote,
+          `Payment Option: ${paymentOption === 'FULL' ? 'Full Payment' : 'Part Payment (Advance)'}`,
+          `Payment Method: ${selectedPaymentMethod}`,
+          viaStops.length > 0 ? `Intermediate Stops: ${viaStops.map((s: any) => s.label).join(' ➔ ')}` : '',
+          flightNumber.trim() ? `Flight: ${flightNumber.trim().toUpperCase()}` : '',
+          alternatePhone.trim() ? `Alt Contact: +91 ${alternatePhone.replace(/\D/g, '').slice(-10)}` : '',
+          alternateEmail.trim() ? `Alt Email: ${alternateEmail.trim()}` : '',
+          gstin.trim() ? `GSTIN: ${gstin.trim().toUpperCase()}${companyName.trim() ? ` (${companyName.trim()})` : ''}` : '',
+          selectedLuggageSummary ? `Luggage: ${selectedLuggageSummary}` : '',
+          requestCarrier ? 'Roof Luggage Carrier Requested' : '',
+          isSeniorCitizen ? 'Senior Citizen / Elderly (Age 60+): Yes' : '',
+          needReturnJourney ? 'Return Journey Requested Later' : '',
+          needAirportDrop ? 'Airport Drop Requested' : '',
+          needAirportPickup ? 'Airport Pickup Requested' : '',
+          isPetFriendly ? `Pet Friendly Requested (${petLabel} - Surcharge ₹${petFee})` : '',
+          isBabyOnBoard ? 'Baby on Board: Yes (Child Safety)' : '',
+          isPregnancyFriendly ? 'Pregnancy Friendly: Yes (Smooth Drive)' : '',
+          isHandicapped ? 'Accessibility Assistance: Yes' : '',
+          pickupNotes.trim(),
+        ].filter(Boolean).join(' | ') || undefined,
+        passengers: passengerCount,
+        luggage: selectedLuggageSummary || luggageDetailsParam,
+        specialRequirements: [
+          isLargeFleetApproval ? 'Fleet Availability Check: Required (Admin verification needed before payment)' : '',
+          corporateInfoNote,
+          `Payment: ${selectedPaymentMethod}`,
+          viaStops.length > 0 ? `Via Stops (${viaStops.length}): ${viaStops.map((s: any) => s.label).join(' ➔ ')}` : '',
+          flightNumber.trim() ? `Flight Number: ${flightNumber.trim().toUpperCase()}` : '',
+          alternatePhone.trim() ? `Alt Mobile: +91 ${alternatePhone.replace(/\D/g, '').slice(-10)}` : '',
+          alternateEmail.trim() ? `Alt Email: ${alternateEmail.trim()}` : '',
+          gstin.trim() ? `GST Details: ${gstin.trim().toUpperCase()}${companyName.trim() ? ` - ${companyName.trim()}` : ''}` : '',
+          requestCarrier ? 'Roof Luggage Carrier: Requested (Cab Rooftop Carrier)' : '',
+          isSeniorCitizen ? 'Senior Citizen / Elderly (Age 60+): Yes (Easy Access & Assistance)' : '',
+          needReturnJourney ? 'Return Journey: Yes (Later date)' : '',
+          needAirportDrop ? 'Airport Drop: Yes' : '',
+          needAirportPickup ? 'Airport Pickup: Yes' : '',
+          isPetFriendly ? `Pet Friendly: Yes (${petLabel} - Surcharge ₹${petFee})` : '',
+          isBabyOnBoard ? 'Baby on Board: Yes' : '',
+          isPregnancyFriendly ? 'Pregnancy Friendly: Yes' : '',
+          isHandicapped ? 'Accessibility Assistance: Yes (Driver Assistance & Easy Boarding)' : '',
+          pickupNotes.trim(),
+        ].filter(Boolean).join(' | ') || undefined,
+      };
+
+      let res: any;
+      try {
+        res = await customerApiClient.fetch('/api/customer/bookings', {
+          method: 'POST',
+          headers: {
+            'Idempotency-Key': idempotencyKey,
+          },
+          body: JSON.stringify(bookingRequestBody),
+        });
+      } catch (fetchErr: any) {
+        if (fetchErr?.message?.toLowerCase().includes('token') || fetchErr?.status === 401) {
+          console.warn('[Booking] Token rejected or expired. Auto-healing with passenger phone token...');
+          const cleanP = passengerPhone.replace(/\D/g, '').slice(-10);
+          if (cleanP.length === 10) {
+            customerTokenStorage.removeToken();
+            customerTokenStorage.setToken('token-' + cleanP);
+            res = await customerApiClient.fetch('/api/customer/bookings', {
+              method: 'POST',
+              headers: {
+                'Idempotency-Key': idempotencyKey,
+              },
+              body: JSON.stringify(bookingRequestBody),
+            });
+          } else {
+            throw fetchErr;
+          }
+        } else {
+          throw fetchErr;
+        }
+      }
 
       if (res && res.success && res.booking) {
         const booking = res.booking;

@@ -990,7 +990,7 @@ export default function BookingFunnelPage() {
                       <span>{fleet.fuelBadge}</span>
                     </div>
 
-                    {/* Action Buttons: + Add Requirements & Roof Carrier */}
+                    {/* Action Buttons: + Add Requirements & Roof Carrier (Matching Customer App) */}
                     <div className="flex items-center gap-1.5 sm:gap-2 mt-1.5 pt-1.5 border-t border-slate-100">
                       <button
                         type="button"
@@ -1000,9 +1000,12 @@ export default function BookingFunnelPage() {
                         }}
                         className={`${
                           fleet.roofCarrierAvailable ? 'flex-1' : 'w-auto'
-                        } py-1 px-2 sm:py-1.5 sm:px-3 rounded-lg sm:rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[10.5px] sm:text-xs font-semibold text-slate-700 flex items-center justify-center gap-1 shadow-2xs transition-colors whitespace-nowrap`}
+                        } py-1.5 px-3 rounded-lg sm:rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[11px] sm:text-xs font-bold text-slate-800 flex items-center justify-center gap-1.5 shadow-2xs transition-colors whitespace-nowrap`}
                       >
-                        <span className="text-[#f0750f] font-bold text-xs sm:text-sm leading-none">+</span>
+                        <svg className="w-3.5 h-3.5 text-[#16a34a] flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                          <line x1="12" y1="5" x2="12" y2="19" />
+                          <line x1="5" y1="12" x2="19" y2="12" />
+                        </svg>
                         <span>Add Requirements</span>
                       </button>
 
@@ -1020,19 +1023,22 @@ export default function BookingFunnelPage() {
                               roofCarrier: nextVal,
                             }));
                           }}
-                          className={`flex-1 py-1 px-2 sm:py-1.5 sm:px-3 rounded-lg sm:rounded-xl border text-[10.5px] sm:text-xs font-semibold flex items-center justify-center gap-1 transition-colors whitespace-nowrap ${
+                          className={`flex-1 py-1.5 px-3 rounded-lg sm:rounded-xl border text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
                             carrierOn
-                              ? 'border-[#f0750f] bg-orange-50 text-[#f0750f]'
+                              ? 'border-[#22c55e] bg-[#f0fdf4] text-[#15803d]'
                               : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
                           }`}
                         >
-                          <span
-                            className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center flex-shrink-0 ${
-                              carrierOn ? 'border-[#f0750f] bg-[#f0750f]' : 'border-slate-400'
-                            }`}
-                          >
-                            {carrierOn && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-                          </span>
+                          {carrierOn ? (
+                            <svg className="w-3.5 h-3.5 text-[#16a34a] flex-shrink-0" viewBox="0 0 24 24" fill="none">
+                              <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" />
+                              <circle cx="12" cy="12" r="4.5" fill="currentColor" />
+                            </svg>
+                          ) : (
+                            <svg className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" viewBox="0 0 24 24" fill="none">
+                              <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" />
+                            </svg>
+                          )}
                           <span>Roof Carrier</span>
                         </button>
                       )}

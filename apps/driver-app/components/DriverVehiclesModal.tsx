@@ -12,8 +12,9 @@ import {
   ActivityIndicator,
   Platform,
   KeyboardAvoidingView,
+  StatusBar,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -208,11 +209,12 @@ export function DriverVehiclesModal({
 
   return (
     <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onClose}>
-      <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+      <View style={[styles.container, { paddingBottom: insets.bottom }]}>
+        <StatusBar barStyle="light-content" backgroundColor="#142735" />
         {/* Top Header */}
-        <View style={styles.header}>
+        <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) + 6 }]}>
           <TouchableOpacity style={styles.headerBackBtn} onPress={onClose} activeOpacity={0.7}>
-            <Ionicons name="arrow-back" size={24} color="#0f2744" />
+            <Ionicons name="arrow-back" size={22} color="#ffffff" />
           </TouchableOpacity>
 
           <View style={styles.headerTitleBox}>
@@ -225,7 +227,7 @@ export function DriverVehiclesModal({
           </View>
 
           <TouchableOpacity style={styles.headerAddBtn} onPress={openAddForm} activeOpacity={0.8}>
-            <Ionicons name="add" size={17} color="#ffffff" style={{ marginRight: 2 }} />
+            <Ionicons name="add" size={18} color="#0F2744" style={{ marginRight: 2 }} />
             <Text style={styles.headerAddBtnText}>{t('vehicles.add_cab', 'Add Cab')}</Text>
           </TouchableOpacity>
         </View>
@@ -270,25 +272,23 @@ export function DriverVehiclesModal({
                         onPress={() => openEditForm(veh, idx)}
                         activeOpacity={0.7}
                       >
-                        <Ionicons name="pencil" size={14} color="#0f2744" />
+                        <Ionicons name="pencil" size={13} color="#0f2744" />
                         <Text style={styles.actionBtnEditText}>{t('vehicles.edit', 'Edit')}</Text>
                       </TouchableOpacity>
 
-                      {vehicles.length > 1 && (
-                        <TouchableOpacity
-                          style={styles.actionBtnDelete}
-                          onPress={() => handleDeleteVehicle(idx)}
-                          activeOpacity={0.7}
-                        >
-                          <Ionicons name="trash-outline" size={14} color="#dc2626" />
-                        </TouchableOpacity>
-                      )}
+                      <TouchableOpacity
+                        style={styles.actionBtnDelete}
+                        onPress={() => handleDeleteVehicle(idx)}
+                        activeOpacity={0.7}
+                      >
+                        <Ionicons name="trash-outline" size={15} color="#dc2626" />
+                      </TouchableOpacity>
                     </View>
                   </View>
 
                   {/* Vehicle Body: Image + Title */}
                   <View style={styles.vehicleBodyRow}>
-                    <View style={{ flex: 1, paddingRight: 10 }}>
+                    <View style={{ flex: 1, paddingRight: 6 }}>
                       <Text style={styles.vehicleModelText} numberOfLines={1}>
                         {model}
                       </Text>
@@ -305,11 +305,11 @@ export function DriverVehiclesModal({
                   {/* Specification Badges */}
                   <View style={styles.specRow}>
                     <View style={styles.specBadge}>
-                      <Ionicons name="people-outline" size={13} color="#475569" style={{ marginRight: 4 }} />
+                      <Ionicons name="people" size={14} color="#475569" style={{ marginRight: 5 }} />
                       <Text style={styles.specBadgeText}>{seats}</Text>
                     </View>
                     <View style={styles.specBadge}>
-                      <Ionicons name="flame-outline" size={13} color="#475569" style={{ marginRight: 4 }} />
+                      <MaterialCommunityIcons name="gas-station" size={14} color="#475569" style={{ marginRight: 4 }} />
                       <Text style={styles.specBadgeText}>{fuel}</Text>
                     </View>
                     {(() => {
@@ -326,19 +326,17 @@ export function DriverVehiclesModal({
                       return (
                         <View style={[
                           styles.specBadge,
-                          isAllAttached
-                            ? { backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' }
-                            : { backgroundColor: '#fef2f2', borderColor: '#fca5a5' }
+                          isAllAttached ? styles.specBadgeVerified : styles.specBadgePending
                         ]}>
                           <Ionicons
-                            name={isAllAttached ? "shield-checkmark" : "alert-circle"}
-                            size={13}
-                            color={isAllAttached ? "#16a34a" : "#dc2626"}
-                            style={{ marginRight: 4 }}
+                            name={isAllAttached ? "shield-checkmark" : "time"}
+                            size={14}
+                            color={isAllAttached ? "#16a34a" : "#d97706"}
+                            style={{ marginRight: 5 }}
                           />
                           <Text style={[
                             styles.specBadgeText,
-                            { color: isAllAttached ? '#166534' : '#dc2626', fontWeight: '700' }
+                            { color: isAllAttached ? '#166534' : '#b45309', fontWeight: '800' }
                           ]}>
                             {isAllAttached
                               ? t('vehicles.verified_badge', { count: 6, defaultValue: 'Verified (6/6)' })
@@ -373,10 +371,10 @@ export function DriverVehiclesModal({
                         }}
                         activeOpacity={0.75}
                       >
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1 }}>
                           <Ionicons
                             name={isAllAttached ? "checkmark-circle" : "alert-circle-outline"}
-                            size={15}
+                            size={16}
                             color={isAllAttached ? "#16a34a" : "#dc2626"}
                           />
                           <Text
@@ -396,7 +394,7 @@ export function DriverVehiclesModal({
                         </View>
                         <Ionicons
                           name="chevron-forward"
-                          size={14}
+                          size={15}
                           color={isAllAttached ? "#16a34a" : "#dc2626"}
                         />
                       </TouchableOpacity>
@@ -569,18 +567,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#ffffff',
+    paddingBottom: 14,
+    backgroundColor: '#142735',
     borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
+    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
   },
   headerBackBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#f1f5f9',
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
   },
   headerTitleBox: {
     flex: 1,
@@ -589,28 +587,29 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 17,
     fontWeight: '800',
-    color: '#0f2744',
+    color: '#ffffff',
   },
   headerSub: {
-    fontSize: 11.5,
-    color: '#64748b',
-    marginTop: 1,
+    fontSize: 12,
+    color: '#94a3b8',
+    marginTop: 1.5,
   },
   headerAddBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f0750f',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 8,
+    backgroundColor: '#FBB018',
+    paddingHorizontal: 15,
+    paddingVertical: 8,
+    borderRadius: 999,
   },
   headerAddBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#ffffff',
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#0F2744',
   },
   scrollContent: {
-    padding: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 14,
   },
   emptyContainer: {
     paddingVertical: 50,
@@ -646,33 +645,31 @@ const styles = StyleSheet.create({
   },
   vehicleCard: {
     backgroundColor: '#ffffff',
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    marginBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 2,
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 14,
+    borderWidth: 1.2,
+    borderColor: '#e8edf5',
+    marginBottom: 14,
+    shadowColor: '#1e3a8a',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.08,
+    shadowRadius: 14,
+    elevation: 3,
   },
   vehicleCardTop: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 12,
+    marginBottom: 14,
   },
   fleetPill: {
-    flexDirection: 'row',
+    backgroundColor: '#0a192f',
+    paddingHorizontal: 16,
+    paddingVertical: 5,
+    borderRadius: 20,
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 6,
-    gap: 6,
+    justifyContent: 'center',
   },
   fleetPillNum: {
     fontSize: 11,
@@ -680,9 +677,10 @@ const styles = StyleSheet.create({
     color: '#ea580c',
   },
   fleetPillText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#0f2744',
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#ffffff',
+    letterSpacing: 0.2,
   },
   vehicleCardActions: {
     flexDirection: 'row',
@@ -692,21 +690,21 @@ const styles = StyleSheet.create({
   actionBtnEdit: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 5,
     backgroundColor: '#f1f5f9',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 6,
+    paddingHorizontal: 13,
+    paddingVertical: 6,
+    borderRadius: 8,
   },
   actionBtnEditText: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '800',
     color: '#0f2744',
   },
   actionBtnDelete: {
-    width: 28,
-    height: 28,
-    borderRadius: 6,
+    width: 32,
+    height: 32,
+    borderRadius: 8,
     backgroundColor: '#fee2e2',
     alignItems: 'center',
     justifyContent: 'center',
@@ -718,50 +716,51 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   vehicleModelText: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#0f2744',
-    marginBottom: 6,
+    fontSize: 18,
+    fontWeight: '900',
+    color: '#0a192f',
+    letterSpacing: -0.3,
+    marginBottom: 8,
   },
   plateContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#ffffff',
     borderWidth: 1.5,
-    borderColor: '#0f2744',
-    borderRadius: 6,
+    borderColor: '#0a192f',
+    borderRadius: 7,
     alignSelf: 'flex-start',
     overflow: 'hidden',
   },
   plateIndBadge: {
-    backgroundColor: '#002244',
-    paddingHorizontal: 6,
-    paddingVertical: 3,
+    backgroundColor: '#0a192f',
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   plateIndText: {
-    fontSize: 9,
+    fontSize: 9.5,
     fontWeight: '900',
-    color: '#fbbf24',
+    color: '#f59e0b',
   },
   plateText: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '900',
-    color: '#0f2744',
-    letterSpacing: 1.2,
-    paddingHorizontal: 8,
+    color: '#0a192f',
+    letterSpacing: 1.4,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
   },
   vehicleThumbnail: {
-    width: 90,
-    height: 48,
+    width: 140,
+    height: 72,
   },
   specRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
-    marginBottom: 10,
+    marginBottom: 12,
   },
   specBadge: {
     flexDirection: 'row',
@@ -769,39 +768,48 @@ const styles = StyleSheet.create({
     backgroundColor: '#f8fafc',
     borderWidth: 1,
     borderColor: '#e2e8f0',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  specBadgePending: {
+    backgroundColor: '#fef3c7',
+    borderWidth: 1,
+    borderColor: '#fde68a',
+  },
+  specBadgeVerified: {
+    backgroundColor: '#f0fdf4',
+    borderWidth: 1,
+    borderColor: '#bbf7d0',
   },
   specBadgeText: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: '#475569',
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#334155',
   },
   docUploadRowBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#fff7ed',
+    backgroundColor: '#fef2f2',
     borderWidth: 1,
-    borderColor: '#fed7aa',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    marginTop: 4,
+    borderColor: '#fee2e2',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
   docUploadRowBtnMissing: {
     backgroundColor: '#fef2f2',
-    borderColor: '#fca5a5',
+    borderColor: '#fee2e2',
   },
   docUploadRowBtnAttached: {
     backgroundColor: '#f0fdf4',
     borderColor: '#bbf7d0',
   },
   docUploadRowText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#c2410c',
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#dc2626',
   },
   docUploadRowTextMissing: {
     color: '#dc2626',

@@ -373,6 +373,7 @@ export default function ProfileScreen() {
           isSmallDevice && { paddingHorizontal: 10 },
         ]}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={['rgb(240, 117, 15)']} />
         }

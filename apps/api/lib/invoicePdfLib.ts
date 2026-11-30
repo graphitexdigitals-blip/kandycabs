@@ -99,7 +99,7 @@ export async function generateKandyInvoicePdfBytes(invoice: KandyInvoiceData): P
     name: 'KANDY CABS',
     tagline: 'Safe | Reliable | Hassle-Free',
     gstin: '29AIEPR4688P1Z4',
-    website: 'www.kandycabs.in',
+    website: 'www.kandycabs.com',
     email: 'kandycabsmlr@gmail.com',
   };
 
@@ -133,7 +133,7 @@ export async function generateKandyInvoicePdfBytes(invoice: KandyInvoiceData): P
     color: colorNavy,
   });
 
-  const contactStr = `${company.website || 'www.kandycabs.in'} • ${company.email || 'kandycabsmlr@gmail.com'}`;
+  const contactStr = `${company.website || 'www.kandycabs.com'} • ${company.email || 'kandycabsmlr@gmail.com'}`;
   const contactW = fontRegular.widthOfTextAtSize(contactStr, 7.5);
   page.drawText(contactStr, {
     x: right - contactW,
@@ -528,7 +528,7 @@ export async function generateKandyInvoicePdfBytes(invoice: KandyInvoiceData): P
   });
 
   // Centered subtitle & website
-  const fSub = `${company.tagline || 'Safe | Reliable | Hassle-Free'} • ${company.website || 'www.kandycabs.in'} • ${company.email || 'kandycabsmlr@gmail.com'}`;
+  const fSub = `${company.tagline || 'Safe | Reliable | Hassle-Free'} • ${company.website || 'www.kandycabs.com'} • ${company.email || 'kandycabsmlr@gmail.com'}`;
   const fSubW = fontRegular.widthOfTextAtSize(fSub, 7.5);
   page.drawText(fSub, {
     x: left + (width - fSubW) / 2,

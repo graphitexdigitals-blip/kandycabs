@@ -669,7 +669,7 @@ export default function AdminPricingPage() {
     <div className="min-h-screen bg-[#f4f7fc] text-slate-900 flex flex-col font-sans">
       <AdminNavbar />
 
-      <main className="flex-1 w-full px-4 sm:px-6 lg:pl-6 lg:pr-24 py-4 sm:py-5 space-y-4">
+      <main className="flex-1 w-full px-4 sm:px-6 lg:pl-6 lg:pr-72 py-4 sm:py-5 space-y-4">
         {/* Top Header */}
         <div className="bg-white p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border border-slate-200 shadow-xs">
           <div className="flex items-center justify-between gap-2 sm:gap-3">

@@ -10,6 +10,15 @@ if (!process.env.API_URL && process.env.NODE_ENV === 'production') {
 
 const nextConfig = {
   transpilePackages: ['@kandy-cabs/shared'],
+  async redirects() {
+    return [
+      {
+        source: '/',
+        destination: '/dashboard',
+        permanent: false,
+      },
+    ];
+  },
   async rewrites() {
     return [
       { source: '/api/:path*', destination: `${API_URL}/api/:path*` },

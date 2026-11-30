@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   StyleSheet,
   Text,
@@ -15,6 +15,7 @@ import {
   Modal,
   KeyboardAvoidingView,
   BackHandler,
+  Dimensions,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
@@ -23,7 +24,14 @@ import { LinearGradient } from '../components/SafeLinearGradient';
 import { driverApiClient } from '../lib/api';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AVAILABLE_LANGUAGES } from '../constants/languages';
+import { LanguageSelectionModal } from '../components/LanguageSelectionModal';
+import {
+  isNewDriverLangPromptNeeded,
+  markNewDriverLangPromptDone,
+  clearNewDriverFlag,
+} from '../lib/i18n';
 
 type VehicleCategoryType = 'HATCHBACK' | 'SEDAN' | 'SUV' | 'SUV_PREMIUM' | 'TEMPO_TRAVELER';
 type FuelTypeVal = 'DIESEL' | 'PETROL' | 'CNG';
@@ -259,10 +267,98 @@ export interface VehicleItem {
   docDates: Record<string, DocValidity>;
 }
 
+export function isDateExpired(dateStr?: string | null): boolean {
+  if (!dateStr) return false;
+  const str = dateStr.trim();
+  if (!str || str.toLowerCase() === 'permanent') return false;
+
+  const dmyMatch = str.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})$/);
+  if (dmyMatch) {
+    const day = parseInt(dmyMatch[1], 10);
+    const month = parseInt(dmyMatch[2], 10) - 1;
+    const year = parseInt(dmyMatch[3], 10);
+    const d = new Date(year, month, day, 23, 59, 59);
+    if (!isNaN(d.getTime())) {
+      return d.getTime() < Date.now();
+    }
+  }
+
+  const ymdMatch = str.match(/^(\d{4})[\/\-\.](\d{1,2})[\/\-\.](\d{1,2})$/);
+  if (ymdMatch) {
+    const year = parseInt(ymdMatch[1], 10);
+    const month = parseInt(ymdMatch[2], 10) - 1;
+    const day = parseInt(ymdMatch[3], 10);
+    const d = new Date(year, month, day, 23, 59, 59);
+    if (!isNaN(d.getTime())) {
+      return d.getTime() < Date.now();
+    }
+  }
+
+  const parsed = new Date(str);
+  if (!isNaN(parsed.getTime())) {
+    parsed.setHours(23, 59, 59, 999);
+    return parsed.getTime() < Date.now();
+  }
+  return false;
+}
+
 export default function DriverDocumentsUploadScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { t } = useTranslation();
-  const searchParams = useLocalSearchParams<{ vehicleIndex?: string; addNewVehicle?: string; fromVehicle?: string }>();
+  const [actionMenuOpen, setActionMenuOpen] = useState(false);
+  const menuDotsRef = useRef<View>(null);
+  const [menuCoords, setMenuCoords] = useState<{ top: number; right: number }>({ top: 160, right: 16 });
+
+  const handleOpenActionMenu = () => {
+    if (menuDotsRef.current) {
+      menuDotsRef.current.measureInWindow((x, y, width, height) => {
+        setMenuCoords({
+          top: y + height + 4,
+          right: Math.max(16, Dimensions.get('window').width - (x + width)),
+        });
+        setActionMenuOpen(true);
+      });
+    } else {
+      setActionMenuOpen(true);
+    }
+  };
+  const searchParams = useLocalSearchParams<{
+    vehicleIndex?: string;
+    addNewVehicle?: string;
+    fromVehicle?: string;
+    showLangModal?: string;
+  }>();
+  const [isLangModalOpen, setIsLangModalOpen] = useState(false);
+
+  // Check if initial language selection popup is needed (shown once for new drivers)
+  useEffect(() => {
+    let active = true;
+    const checkDriverLang = async () => {
+      try {
+        const phone = await SecureStore.getItemAsync('kandy_driver_phone');
+        const cleanPhone = (phone || '').replace(/\D/g, '').slice(-10);
+        if (searchParams?.showLangModal === '1' && active) {
+          setTimeout(() => {
+            if (active) setIsLangModalOpen(true);
+          }, 350);
+          return;
+        }
+        const needed = await isNewDriverLangPromptNeeded(cleanPhone);
+        if (needed && active) {
+          setTimeout(() => {
+            if (active) setIsLangModalOpen(true);
+          }, 350);
+        }
+      } catch (e) {
+        console.warn('Driver documents lang prompt check error:', e);
+      }
+    };
+    checkDriverLang();
+    return () => {
+      active = false;
+    };
+  }, [searchParams?.showLangModal]);
   const isVehicleOnlyMode = Boolean(
     (searchParams?.vehicleIndex !== undefined && searchParams?.vehicleIndex !== '') ||
     searchParams?.addNewVehicle === 'true' ||
@@ -1404,24 +1500,20 @@ export default function DriverDocumentsUploadScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" translucent={false} />
+    <View style={styles.container}>
+      <StatusBar barStyle="light-content" backgroundColor="#142735" translucent={false} />
 
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-      >
-        {/* ============================================================ */}
-        {/* TOP BAR: Clean & Compact Header without Car Image Cutout      */}
-        {/* ============================================================ */}
+      {/* ============================================================ */}
+      {/* TOP BAR: Clean & Compact Header with Dark Blue Background    */}
+      {/* ============================================================ */}
+      <View style={[styles.headerContainer, { paddingTop: Math.max(insets.top, 12) + 6 }]}>
         <View style={styles.cleanTopBar}>
           <TouchableOpacity
             style={styles.backCircleBtn}
             onPress={handleGoBack}
             activeOpacity={0.7}
           >
-            <Ionicons name="arrow-back" size={18} color="#0f172a" />
+            <Ionicons name="arrow-back" size={20} color="#ffffff" />
           </TouchableOpacity>
 
           <View style={styles.cleanTopBarTitleBox}>
@@ -1438,17 +1530,24 @@ export default function DriverDocumentsUploadScreen() {
             onPress={handleFillDemoPhotos}
             activeOpacity={0.7}
           >
-            <Ionicons name="flash" size={11} color="rgb(240, 117, 15)" />
+            <Ionicons name="flash" size={12} color="#FBB018" />
             <Text style={styles.demoPillText}>{t('kyc_docs.demo_btn', 'Demo')}</Text>
           </TouchableOpacity>
         </View>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom, 24) + 16 }]}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
 
         {/* ============================================================ */}
         {/* SECURITY & DATA PROTECTION BANNER                            */}
         {/* ============================================================ */}
         <View style={styles.securityBannerCard}>
-          <View style={styles.securityShieldCircle}>
-            <Ionicons name="shield-checkmark" size={16} color="#ffffff" />
+          <View style={styles.securityShieldIconBox}>
+            <Ionicons name="shield-checkmark" size={30} color="#0f2744" />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.securityBannerTitle}>{t('kyc_docs.safe_secure_title', 'Your information is safe and secure')}</Text>
@@ -1650,84 +1749,186 @@ export default function DriverDocumentsUploadScreen() {
         )}
 
         {/* ============================================================ */}
-        {/* FULL-ROW FLEET SELECTOR CARD & DROPDOWN                      */}
+        {/* REGISTERED FLEET & VEHICLE DOCUMENTS (REDESIGNED)            */}
         {/* ============================================================ */}
         {(() => {
           const currentActiveVeh = vehiclesList[activeVehicleIndex] || vehiclesList[0];
-          const activeDocsCount = [
-            rcDocUrl,
-            insuranceDocUrl,
-            fitnessDocUrl,
-            taxDocUrl,
-            permitDocUrl,
-            pucDocUrl,
-          ].filter(Boolean).length;
           const displayPlate = (plateNumber || currentActiveVeh?.plateNumber || `VEHICLE ${activeVehicleIndex + 1}`).trim().toUpperCase();
           const displayCategory = (category || currentActiveVeh?.category || 'SEDAN').trim().toUpperCase();
           const displayModel = (carModel || currentActiveVeh?.carModel || '').trim();
 
+          const vehicleDocs = [
+            { target: 'rc' as const, title: t('kyc_docs.rc_certificate', 'RC Certificate'), type: 'rc' as const, url: rcDocUrl, validTo: docDates.rc?.validTo },
+            { target: 'insurance' as const, title: t('kyc_docs.vehicle_insurance', 'Vehicle Insurance'), type: 'insurance' as const, url: insuranceDocUrl, validTo: docDates.insurance?.validTo },
+            { target: 'fitness' as const, title: t('kyc_docs.fitness_certificate', 'Fitness Certificate'), type: 'fitness' as const, url: fitnessDocUrl, validTo: docDates.fitness?.validTo },
+            { target: 'tax' as const, title: t('kyc_docs.road_tax', 'Road Tax'), type: 'tax' as const, url: taxDocUrl, validTo: docDates.tax?.validTo },
+            { target: 'permit' as const, title: t('kyc_docs.permit', 'Permit'), type: 'permit' as const, url: permitDocUrl, validTo: docDates.permit?.validTo },
+            { target: 'puc' as const, title: t('kyc_docs.puc_certificate', 'PUC Emission Certificate'), type: 'puc' as const, url: pucDocUrl, validTo: docDates.puc?.validTo },
+          ];
+
+          const totalUploaded = vehicleDocs.filter(d => Boolean(d.url)).length;
+          const expiredCount = vehicleDocs.filter(d => Boolean(d.url) && isDateExpired(d.validTo)).length;
+          const validCount = vehicleDocs.filter(d => Boolean(d.url) && !isDateExpired(d.validTo)).length;
+          const isAllValid = totalUploaded === 6 && expiredCount === 0;
+
+          // Find category object for car image
+          const vehCatObj = VEHICLE_CATEGORIES.find((c) => c.id === (category || currentActiveVeh?.category));
+          const carImg = vehCatObj?.image || require('../assets/images/fleet-sedan.webp');
+
           return (
-            <View style={styles.fleetCardSection}>
-              {/* Header Label */}
+            <View style={{ marginTop: 6 }}>
+              {/* Header: Registered Fleet (X) - without View All */}
               <View style={styles.fleetHeaderRow}>
                 <Text style={styles.fleetHeaderTitle}>
-                  {vehiclesList.length > 1
-                    ? t('kyc_docs.registered_fleet_title', { count: vehiclesList.length, defaultValue: `REGISTERED FLEET (${vehiclesList.length})` })
-                    : t('kyc_docs.vehicle_fleet_title', 'VEHICLE FLEET')}
+                  {t('kyc_docs.registered_fleet_title', {
+                    count: vehiclesList.length,
+                    defaultValue: `Registered Fleet (${vehiclesList.length})`
+                  })}
                 </Text>
               </View>
 
-              {/* Full-Row Dark Navy Fleet Card */}
-              <View style={styles.fleetFullRowCard}>
-                {/* Single Row: Icon + Plate Number with SEDAN at the end + Docs Count Badge + Dropdown Trigger */}
-                <TouchableOpacity
-                  style={styles.fleetCardTopRow}
-                  onPress={() => {
-                    if (vehiclesList.length > 1) {
-                      setFleetDropdownOpen(!fleetDropdownOpen);
-                    }
-                  }}
-                  activeOpacity={vehiclesList.length > 1 ? 0.75 : 1}
-                >
-                  <View style={styles.fleetCardIconBox}>
-                    <Ionicons name="car" size={17} color="#0f2744" />
+              {/* Main Fleet Vehicle Card */}
+              <View style={styles.modernFleetCard}>
+                <View style={styles.modernFleetCardTopRow}>
+                  {/* Left: Car image */}
+                  <View style={styles.modernFleetCarImgBox}>
+                    <Image
+                      source={carImg}
+                      style={styles.modernFleetCarImg}
+                      resizeMode="contain"
+                    />
                   </View>
 
-                  <View style={{ flex: 1, marginRight: 8 }}>
-                    <Text style={styles.fleetCardPlateText} numberOfLines={1}>
-                      {displayPlate}
-                      <Text style={styles.fleetCardCategoryInlineText}>
-                        {'  '}•{'  '}{displayCategory}{displayModel && displayModel.toUpperCase() !== displayCategory ? ` (${displayModel})` : ''}
-                      </Text>
-                    </Text>
-                  </View>
+                  {/* Vertical Divider Line */}
+                  <View style={styles.modernFleetVerticalDivider} />
 
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <View style={[
-                      styles.fleetCardDocsBadge,
-                      activeDocsCount === 6 ? styles.fleetCardDocsBadgeComplete : styles.fleetCardDocsBadgeIncomplete
-                    ]}>
-                      <Text style={[
-                        styles.fleetCardDocsBadgeText,
-                        activeDocsCount === 6 ? styles.fleetCardDocsBadgeTextComplete : styles.fleetCardDocsBadgeTextIncomplete
-                      ]}>
-                        {activeDocsCount}/6
-                      </Text>
+                  {/* Right: Info Box */}
+                  <View style={styles.modernFleetInfoBox}>
+                    {/* Top Row: Category Pill + 6/6 Pill + Chevron + 3-dots */}
+                    <View style={styles.modernFleetActionHeader}>
+                      <View style={styles.modernCategoryPill}>
+                        <Text style={styles.modernCategoryPillText}>
+                          {displayCategory === 'SEDAN' ? 'Sedan' :
+                           displayCategory === 'SUV' ? 'SUV' :
+                           displayCategory === 'HATCHBACK' ? 'Hatchback' :
+                           displayCategory === 'SUV_PREMIUM' ? 'SUV Premium' : displayCategory}
+                        </Text>
+                      </View>
+
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                        {/* Completion pill */}
+                        <View style={styles.modernCountPill}>
+                          <Ionicons name="checkmark-circle" size={12} color="#16a34a" />
+                          <Text style={styles.modernCountPillText}>{totalUploaded} / 6</Text>
+                        </View>
+
+                        {/* Chevron dropdown trigger if multiple vehicles */}
+                        {vehiclesList.length > 1 && (
+                          <TouchableOpacity
+                            style={styles.modernChevronBtn}
+                            onPress={() => setFleetDropdownOpen(!fleetDropdownOpen)}
+                            activeOpacity={0.7}
+                            accessibilityLabel="Switch Vehicle"
+                          >
+                            <Ionicons
+                              name={fleetDropdownOpen ? 'chevron-up' : 'chevron-down'}
+                              size={15}
+                              color="#0f2744"
+                            />
+                          </TouchableOpacity>
+                        )}
+
+                        {/* 3-dots action menu */}
+                        <View ref={menuDotsRef} collapsable={false}>
+                          <TouchableOpacity
+                            style={styles.modernMenuDotsBtn}
+                            onPress={handleOpenActionMenu}
+                            activeOpacity={0.7}
+                            accessibilityLabel="Vehicle Actions"
+                          >
+                            <Ionicons name="ellipsis-vertical" size={16} color="#0f2744" />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
                     </View>
 
-                    {vehiclesList.length > 1 && (
-                      <View style={styles.fleetDropdownTriggerBadge}>
-                        <Ionicons
-                          name={fleetDropdownOpen ? 'chevron-up' : 'chevron-down'}
-                          size={16}
-                          color="#0f2744"
-                        />
-                      </View>
-                    )}
-                  </View>
-                </TouchableOpacity>
+                    {/* Middle: Registration Plate Number */}
+                    <Text style={styles.modernPlateText} numberOfLines={1}>
+                      {displayPlate}
+                    </Text>
 
-                {/* Dropdown Items directly inside the same card with line separator */}
+                    {/* Bottom: Subtitle */}
+                    <Text style={styles.modernSubtitleText} numberOfLines={1}>
+                      {displayModel ? `${displayModel} • Commercial Vehicle` : 'Commercial Vehicle'}
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Action Menu Modal Popover */}
+                <Modal
+                  visible={actionMenuOpen}
+                  transparent
+                  animationType="fade"
+                  onRequestClose={() => setActionMenuOpen(false)}
+                >
+                  <TouchableOpacity
+                    style={styles.actionMenuOverlay}
+                    activeOpacity={1}
+                    onPress={() => setActionMenuOpen(false)}
+                  >
+                    <View
+                      style={[
+                        styles.actionMenuPopover,
+                        { top: menuCoords.top, right: menuCoords.right }
+                      ]}
+                      onStartShouldSetResponder={() => true}
+                    >
+                      <TouchableOpacity
+                        style={styles.actionMenuItem}
+                        onPress={() => {
+                          setActionMenuOpen(false);
+                          Alert.alert(
+                            t('vehicles.vehicle_info', 'Vehicle Details'),
+                            `${displayPlate} (${displayCategory})\nModel: ${displayModel || 'Commercial Vehicle'}`
+                          );
+                        }}
+                        activeOpacity={0.7}
+                      >
+                        <Ionicons name="create-outline" size={16} color="#0f2744" style={{ marginRight: 8 }} />
+                        <Text style={styles.actionMenuItemText}>{t('vehicles.edit_vehicle', 'Edit Vehicle')}</Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        style={styles.actionMenuItem}
+                        onPress={() => {
+                          setActionMenuOpen(false);
+                        }}
+                        activeOpacity={0.7}
+                      >
+                        <Ionicons name="document-text-outline" size={16} color="#0f2744" style={{ marginRight: 8 }} />
+                        <Text style={styles.actionMenuItemText}>{t('vehicles.view_docs', 'View Documents')}</Text>
+                      </TouchableOpacity>
+
+                      {vehiclesList.length > 1 && (
+                        <TouchableOpacity
+                          style={[styles.actionMenuItem, { borderTopWidth: 1, borderTopColor: '#f1f5f9' }]}
+                          onPress={() => {
+                            setActionMenuOpen(false);
+                            handleRemoveVehicle(activeVehicleIndex);
+                          }}
+                          activeOpacity={0.7}
+                        >
+                          <Ionicons name="trash-outline" size={16} color="#dc2626" style={{ marginRight: 8 }} />
+                          <Text style={[styles.actionMenuItemText, { color: '#dc2626' }]}>
+                            {t('vehicles.delete_vehicle', 'Delete Vehicle')}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  </TouchableOpacity>
+                </Modal>
+
+                {/* Dropdown for Switching Vehicle if multiple */}
                 {vehiclesList.length > 1 && fleetDropdownOpen && (
                   <View style={styles.fleetDropdownInnerContainer}>
                     <View style={styles.fleetDropdownDividerLine} />
@@ -1743,122 +1944,44 @@ export default function DriverDocumentsUploadScreen() {
                       ].filter(Boolean).length;
                       const vehPlate = (veh.plateNumber || `Vehicle ${idx + 1}`).trim().toUpperCase();
                       const vehCat = (veh.category || 'SEDAN').trim().toUpperCase();
-                      const vehMod = (veh.carModel || '').trim();
 
                       return (
-                        <View
+                        <TouchableOpacity
                           key={veh.id || idx}
                           style={[
                             styles.fleetDropdownItem,
                             isSelected && styles.fleetDropdownItemSelected,
                             idx > 0 && styles.fleetDropdownItemSeparator,
                           ]}
+                          onPress={() => {
+                            handleSwitchVehicle(idx);
+                            setFleetDropdownOpen(false);
+                          }}
+                          activeOpacity={0.7}
                         >
-                          <TouchableOpacity
-                            style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}
-                            onPress={() => {
-                              handleSwitchVehicle(idx);
-                              setFleetDropdownOpen(false);
-                            }}
-                            activeOpacity={0.7}
-                          >
-                            <View
+                          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
+                            <Ionicons
+                              name="car"
+                              size={16}
+                              color={isSelected ? '#0f2744' : '#94a3b8'}
+                              style={{ marginRight: 8 }}
+                            />
+                            <Text
                               style={[
-                                styles.fleetDropdownItemIconBox,
-                                isSelected && styles.fleetDropdownItemIconBoxSelected,
+                                styles.fleetDropdownItemPlate,
+                                isSelected && styles.fleetDropdownItemPlateSelected,
                               ]}
                             >
-                              <Ionicons
-                                name="car"
-                                size={15}
-                                color={isSelected ? '#0f2744' : '#94a3b8'}
-                              />
-                            </View>
-
-                            <View style={{ flex: 1, marginLeft: 10 }}>
-                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                                <Text
-                                  style={[
-                                    styles.fleetDropdownItemPlate,
-                                    isSelected && styles.fleetDropdownItemPlateSelected,
-                                  ]}
-                                  numberOfLines={1}
-                                >
-                                  {vehPlate}
-                                </Text>
-                                {isSelected && (
-                                  <View style={styles.fleetActiveTag}>
-                                    <Text style={styles.fleetActiveTagText}>{t('kyc_docs.active', 'Active')}</Text>
-                                  </View>
-                                )}
-                              </View>
-                              <Text style={styles.fleetDropdownItemSub} numberOfLines={1}>
-                                {vehCat}{vehMod && vehMod.toUpperCase() !== vehCat ? ` • ${vehMod}` : ''}
-                              </Text>
-                            </View>
-                          </TouchableOpacity>
-
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-                            <TouchableOpacity
-                              onPress={() => {
-                                handleSwitchVehicle(idx);
-                                setFleetDropdownOpen(false);
-                              }}
-                              activeOpacity={0.7}
-                            >
-                              <View
-                                style={[
-                                  styles.fleetDropdownItemBadge,
-                                  count === 6
-                                    ? { backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' }
-                                    : { backgroundColor: '#fef2f2', borderColor: '#fca5a5' },
-                                  isSelected && styles.fleetDropdownItemBadgeSelected,
-                                ]}
-                              >
-                                <Text
-                                  style={[
-                                    styles.fleetDropdownItemBadgeText,
-                                    count === 6 ? { color: '#166534' } : { color: '#dc2626' },
-                                    isSelected && styles.fleetDropdownItemBadgeTextSelected,
-                                  ]}
-                                >
-                                  {count}/6
-                                </Text>
-                              </View>
-                            </TouchableOpacity>
-
-                            {/* Delete Fleet Vehicle Button */}
-                            {vehiclesList.length > 1 && (
-                              <TouchableOpacity
-                                style={styles.fleetItemDeleteBtn}
-                                onPress={() => handleRemoveVehicle(idx)}
-                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                                activeOpacity={0.7}
-                                accessibilityLabel={`Delete ${vehPlate}`}
-                              >
-                                <Ionicons name="trash-outline" size={15} color="#dc2626" />
-                              </TouchableOpacity>
-                            )}
-
-                            <TouchableOpacity
-                              onPress={() => {
-                                handleSwitchVehicle(idx);
-                                setFleetDropdownOpen(false);
-                              }}
-                              activeOpacity={0.7}
-                            >
-                              {isSelected ? (
-                                <Ionicons name="checkmark-circle" size={18} color="rgb(240, 117, 15)" />
-                              ) : (
-                                <Ionicons name="chevron-forward" size={14} color="#64748b" />
-                              )}
-                            </TouchableOpacity>
+                              {vehPlate} ({vehCat})
+                            </Text>
                           </View>
-                        </View>
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: isSelected ? '#166534' : '#64748b' }}>
+                            {count}/6 Docs
+                          </Text>
+                        </TouchableOpacity>
                       );
                     })}
 
-                    {/* Quick action to add another vehicle */}
                     <View style={styles.fleetDropdownActionsRow}>
                       <TouchableOpacity
                         style={styles.fleetDropdownAddOptionBtn}
@@ -1877,197 +2000,190 @@ export default function DriverDocumentsUploadScreen() {
                   </View>
                 )}
               </View>
+
+              {/* Summary Stats Row (3 Cards) */}
+              <View style={styles.statsRow}>
+                {/* 1. Valid Documents */}
+                <View style={styles.statCard}>
+                  <View style={styles.statIconRow}>
+                    <View style={styles.statValidCircle}>
+                      <Ionicons name="checkmark" size={13} color="#ffffff" />
+                    </View>
+                    <Text style={styles.statNumberText}>{validCount}</Text>
+                  </View>
+                  <Text style={styles.statLabelText}>
+                    {t('kyc_docs.valid_docs', 'Valid Documents')}
+                  </Text>
+                </View>
+
+                {/* 2. Expired Documents */}
+                <View style={[styles.statCard, expiredCount > 0 && styles.statCardExpired]}>
+                  <View style={styles.statIconRow}>
+                    <View style={[styles.statExpiredCircle, expiredCount === 0 && { backgroundColor: '#94a3b8' }]}>
+                      <Text style={{ color: '#ffffff', fontWeight: '900', fontSize: 13, lineHeight: 15 }}>!</Text>
+                    </View>
+                    <Text style={[styles.statNumberText, expiredCount > 0 && { color: '#dc2626' }]}>
+                      {expiredCount}
+                    </Text>
+                  </View>
+                  <Text style={[styles.statLabelText, expiredCount > 0 && { color: '#dc2626' }]}>
+                    {t('kyc_docs.expired_docs', 'Expired Documents')}
+                  </Text>
+                </View>
+
+                {/* 3. Uploaded */}
+                <View style={styles.statCard}>
+                  <View style={styles.statIconRow}>
+                    <Ionicons name="document-text" size={20} color="#0f2744" />
+                    <Text style={styles.statNumberText}>{totalUploaded} / 6</Text>
+                  </View>
+                  <Text style={styles.statLabelText}>
+                    {t('kyc_docs.uploaded_label', 'Uploaded')}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Section Header: Vehicle Documents + Status Pill */}
+              <View style={styles.docSectionHeaderRow}>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <Ionicons name="document-text" size={19} color="#0f2744" style={{ marginRight: 6 }} />
+                  <Text style={styles.docSectionTitle}>
+                    {t('kyc_docs.vehicle_documents_section', 'Vehicle Documents')}
+                  </Text>
+                </View>
+
+                {isAllValid ? (
+                  <View style={styles.allValidPill}>
+                    <Ionicons name="checkmark-circle" size={14} color="#16a34a" style={{ marginRight: 4 }} />
+                    <Text style={styles.allValidPillText}>
+                      {t('kyc_docs.all_valid', 'All Valid')}
+                    </Text>
+                  </View>
+                ) : expiredCount > 0 ? (
+                  <View style={styles.expiredAlertPill}>
+                    <Ionicons name="alert-circle" size={14} color="#dc2626" style={{ marginRight: 4 }} />
+                    <Text style={styles.expiredAlertPillText}>
+                      {t('kyc_docs.urgent_expired_count', { count: expiredCount, defaultValue: `${expiredCount} Expired` })}
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={styles.pendingPill}>
+                    <Ionicons name="time" size={13} color="#b45309" style={{ marginRight: 4 }} />
+                    <Text style={styles.pendingPillText}>
+                      {t('kyc_docs.pending_status', `${6 - totalUploaded} Pending`)}
+                    </Text>
+                  </View>
+                )}
+              </View>
+
+              {/* 6 Document Cards (3 columns x 2 rows) */}
+              <View style={styles.gridContainer}>
+                {vehicleDocs.map((docItem) => {
+                  const isUploaded = Boolean(docItem.url);
+                  const isExpired = isUploaded && isDateExpired(docItem.validTo);
+                  const isValid = isUploaded && !isExpired;
+
+                  return (
+                    <TouchableOpacity
+                      key={docItem.target}
+                      style={styles.gridDocCard}
+                      onPress={() => openDocModal(docItem.target)}
+                      activeOpacity={0.75}
+                    >
+                      {/* Document Type Icon */}
+                      <View style={styles.gridDocIconBox}>
+                        {docItem.type === 'rc' ? (
+                          <Image
+                            source={require('../assets/images/rc-book-icon.png')}
+                            style={{ width: 28, height: 28, tintColor: '#0f2744' }}
+                            resizeMode="contain"
+                          />
+                        ) : docItem.type === 'insurance' ? (
+                          <Image
+                            source={require('../assets/images/insurance-car-icon.png')}
+                            style={{ width: 28, height: 28, tintColor: '#0f2744' }}
+                            resizeMode="contain"
+                          />
+                        ) : docItem.type === 'tax' ? (
+                          <Image
+                            source={require('../assets/images/tax-paid-icon.png')}
+                            style={{ width: 28, height: 28, tintColor: '#0f2744' }}
+                            resizeMode="contain"
+                          />
+                        ) : docItem.type === 'puc' ? (
+                          <Image
+                            source={require('../assets/images/puc-emission-icon.png')}
+                            style={{ width: 28, height: 28, tintColor: '#0f2744' }}
+                            resizeMode="contain"
+                          />
+                        ) : docItem.type === 'fitness' ? (
+                          <Ionicons name="speedometer-outline" size={26} color="#0f2744" />
+                        ) : (
+                          <Ionicons name="id-card-outline" size={26} color="#0f2744" />
+                        )}
+                      </View>
+
+                      {/* Title */}
+                      <Text style={styles.gridDocTitle} numberOfLines={2}>
+                        {docItem.title}
+                      </Text>
+
+                      {/* Expiry Date */}
+                      <View style={styles.gridDocExpRow}>
+                        <Ionicons name="calendar-outline" size={11} color="#64748b" style={{ marginRight: 3 }} />
+                        <Text style={styles.gridDocExpText} numberOfLines={1}>
+                          {docItem.validTo ? `Exp: ${docItem.validTo}` : 'Exp: --/--/----'}
+                        </Text>
+                      </View>
+
+                      {/* Status Pill: Valid (green) or Expired (red) or Upload (gray) */}
+                      {isValid ? (
+                        <View style={styles.gridDocValidPill}>
+                          <Ionicons name="checkmark-circle" size={11} color="#16a34a" style={{ marginRight: 3 }} />
+                          <Text style={styles.gridDocValidText}>{t('kyc_docs.valid', 'Valid')}</Text>
+                        </View>
+                      ) : isExpired ? (
+                        <View style={styles.gridDocExpiredPill}>
+                          <View style={styles.gridDocExclamationCircle}>
+                            <Text style={styles.gridDocExclamationText}>!</Text>
+                          </View>
+                          <Text style={styles.gridDocExpiredText}>{t('kyc_docs.expired', 'Expired')}</Text>
+                        </View>
+                      ) : (
+                        <View style={styles.gridDocPendingPill}>
+                          <Text style={styles.gridDocPendingText}>{t('kyc_docs.pending', 'Pending')}</Text>
+                        </View>
+                      )}
+
+                      {/* Action Button: View (if valid) or Renew (if expired) or Upload */}
+                      <View style={styles.gridDocActionBtn}>
+                        {isValid ? (
+                          <>
+                            <Ionicons name="eye-outline" size={13} color="#0f2744" style={{ marginRight: 4 }} />
+                            <Text style={styles.gridDocActionBtnText}>{t('kyc_docs.view', 'View')}</Text>
+                          </>
+                        ) : isExpired ? (
+                          <>
+                            <Ionicons name="sync-outline" size={13} color="#0f2744" style={{ marginRight: 4 }} />
+                            <Text style={styles.gridDocActionBtnText}>{t('kyc_docs.renew', 'Renew')}</Text>
+                          </>
+                        ) : (
+                          <>
+                            <Ionicons name="cloud-upload-outline" size={13} color="#0f2744" style={{ marginRight: 4 }} />
+                            <Text style={styles.gridDocActionBtnText}>{t('kyc_docs.upload', 'Upload')}</Text>
+                          </>
+                        )}
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
             </View>
           );
         })()}
 
-
-
         {/* ============================================================ */}
-        {/* STEP 4: Vehicle Compliance & Commercial Permits              */}
-        {/* ============================================================ */}
-        <View style={styles.stepCardWhite}>
-          <View style={styles.step3HeaderBetween}>
-            <View style={{ flex: 1, paddingRight: 6 }}>
-              <Text style={styles.stepTitleText}>{t('kyc_docs.vehicle_docs_title', 'Vehicle Documents & Permits')}</Text>
-              <Text style={styles.stepSubtitleTextMini}>
-                {t('kyc_docs.uploading_for', {
-                  plate: plateNumber || carModel || `Vehicle ${activeVehicleIndex + 1}`,
-                  category: category || 'Sedan',
-                  defaultValue: `Uploading for: ${plateNumber || carModel || `Vehicle ${activeVehicleIndex + 1}`} (${category || 'Sedan'})`
-                })}
-              </Text>
-            </View>
-
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              {(() => {
-                const uploadedCount = [rcDocUrl, insuranceDocUrl, fitnessDocUrl, taxDocUrl, permitDocUrl, pucDocUrl].filter(Boolean).length;
-                const isAllDone = uploadedCount === 6;
-                return (
-                  <View style={[
-                    styles.verificationBadgeBlue,
-                    isAllDone
-                      ? { backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' }
-                      : { backgroundColor: '#fef2f2', borderColor: '#fca5a5' }
-                  ]}>
-                    <Ionicons
-                      name={isAllDone ? 'checkmark-circle' : 'alert-circle'}
-                      size={12}
-                      color={isAllDone ? '#16a34a' : '#dc2626'}
-                      style={{ marginRight: 4 }}
-                    />
-                    <Text style={[
-                      styles.verificationBadgeBlueText,
-                      { color: isAllDone ? '#166534' : '#dc2626' }
-                    ]}>
-                      {t('kyc_docs.vehicle_uploaded_count', {
-                        count: uploadedCount,
-                        defaultValue: `${uploadedCount}/6 Uploaded`
-                      })}
-                    </Text>
-                  </View>
-                );
-              })()}
-
-              {vehiclesList.length > 1 && (
-                <TouchableOpacity
-                  style={styles.stepDeleteVehBtn}
-                  onPress={() => handleRemoveVehicle(activeVehicleIndex)}
-                  activeOpacity={0.7}
-                  accessibilityLabel="Delete Fleet Vehicle"
-                >
-                  <Ionicons name="trash-outline" size={13} color="#dc2626" />
-                  <Text style={styles.stepDeleteVehBtnText}>
-                    {t('kyc_docs.delete_fleet_btn', 'Delete Fleet')}
-                  </Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          </View>
-
-
-
-          {/* Row 1: RC Certificate, Insurance, Fitness Certificate */}
-          <View style={styles.docsRowGrid}>
-            {[
-              { target: 'rc' as const, title: t('kyc_docs.rc_certificate', 'RC Certificate'), icon: 'rc-book' as const, url: rcDocUrl },
-              { target: 'insurance' as const, title: t('kyc_docs.vehicle_insurance', 'Vehicle Insurance'), icon: 'insurance-car' as const, url: insuranceDocUrl },
-              { target: 'fitness' as const, title: t('kyc_docs.fitness_certificate', 'Fitness Certificate'), icon: 'speedometer-outline' as const, url: fitnessDocUrl },
-            ].map((item) => (
-              <TouchableOpacity
-                key={item.target}
-                style={styles.docUploadCard}
-                onPress={() => openDocModal(item.target)}
-                activeOpacity={0.8}
-              >
-                <View style={styles.docCardTopBlock}>
-                  <View style={styles.docIconCircle}>
-                    {item.target === 'rc' ? (
-                      <Image
-                        source={require('../assets/images/rc-book-icon.png')}
-                        style={{ width: 36, height: 36, tintColor: '#0f2744' }}
-                        resizeMode="contain"
-                      />
-                    ) : item.target === 'insurance' ? (
-                      <Image
-                        source={require('../assets/images/insurance-car-icon.png')}
-                        style={{ width: 36, height: 36, tintColor: '#0f2744' }}
-                        resizeMode="contain"
-                      />
-                    ) : (
-                      <Ionicons name={item.icon} size={32} color="#0f2744" />
-                    )}
-                  </View>
-                  <Text style={styles.docCardTitle} numberOfLines={2}>
-                    {item.title}
-                  </Text>
-                  {docDates[item.target]?.validTo ? (
-                    <View style={styles.cardExpPill}>
-                      <Text style={styles.cardExpPillText} numberOfLines={1}>
-                        {t('kyc_docs.exp_date', { date: docDates[item.target]?.validTo, defaultValue: `Exp: ${docDates[item.target]?.validTo}` })}
-                      </Text>
-                    </View>
-                  ) : null}
-                </View>
-                {item.url ? (
-                  <View style={styles.docCardUploadedBtn}>
-                    <Ionicons name="checkmark-circle" size={11} color="#16a34a" />
-                    <Text style={styles.docCardUploadedText}>{t('kyc_docs.uploaded', 'Uploaded')}</Text>
-                    <Ionicons name="chevron-forward" size={10} color="#16a34a" style={{ marginLeft: 2 }} />
-                  </View>
-                ) : (
-                  <View style={styles.docCardUploadBtn}>
-                    <Ionicons name="cloud-upload-outline" size={12} color="#dc2626" />
-                    <Text style={styles.docCardUploadText}>{t('kyc_docs.upload', 'Upload')}</Text>
-                    <Ionicons name="chevron-forward" size={10} color="#dc2626" style={{ marginLeft: 2 }} />
-                  </View>
-                )}
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          {/* Row 2: Road Tax, Permit, PUC Certificate */}
-          <View style={[styles.docsRowGrid, { marginTop: 10 }]}>
-            {[
-              { target: 'tax' as const, title: t('kyc_docs.road_tax', 'Road Tax'), icon: 'tax-paid' as const, url: taxDocUrl },
-              { target: 'permit' as const, title: t('kyc_docs.permit', 'Permit'), icon: 'newspaper-outline' as const, url: permitDocUrl },
-              { target: 'puc' as const, title: t('kyc_docs.puc_certificate', 'PUC Emission Certificate'), icon: 'puc-emission' as const, url: pucDocUrl },
-            ].map((item) => (
-              <TouchableOpacity
-                key={item.target}
-                style={styles.docUploadCard}
-                onPress={() => openDocModal(item.target)}
-                activeOpacity={0.8}
-              >
-                <View style={styles.docCardTopBlock}>
-                  <View style={styles.docIconCircle}>
-                    {item.target === 'tax' ? (
-                      <Image
-                        source={require('../assets/images/tax-paid-icon.png')}
-                        style={{ width: 36, height: 36, tintColor: '#0f2744' }}
-                        resizeMode="contain"
-                      />
-                    ) : item.target === 'puc' ? (
-                      <Image
-                        source={require('../assets/images/puc-emission-icon.png')}
-                        style={{ width: 36, height: 36, tintColor: '#0f2744' }}
-                        resizeMode="contain"
-                      />
-                    ) : (
-                      <Ionicons name={item.icon} size={32} color="#0f2744" />
-                    )}
-                  </View>
-                  <Text style={styles.docCardTitle} numberOfLines={2}>
-                    {item.title}
-                  </Text>
-                  {docDates[item.target]?.validTo ? (
-                    <View style={styles.cardExpPill}>
-                      <Text style={styles.cardExpPillText} numberOfLines={1}>
-                        {t('kyc_docs.exp_date', { date: docDates[item.target]?.validTo, defaultValue: `Exp: ${docDates[item.target]?.validTo}` })}
-                      </Text>
-                    </View>
-                  ) : null}
-                </View>
-                {item.url ? (
-                  <View style={styles.docCardUploadedBtn}>
-                    <Ionicons name="checkmark-circle" size={11} color="#16a34a" />
-                    <Text style={styles.docCardUploadedText}>{t('kyc_docs.uploaded', 'Uploaded')}</Text>
-                    <Ionicons name="chevron-forward" size={10} color="#16a34a" style={{ marginLeft: 2 }} />
-                  </View>
-                ) : (
-                  <View style={styles.docCardUploadBtn}>
-                    <Ionicons name="cloud-upload-outline" size={12} color="#dc2626" />
-                    <Text style={styles.docCardUploadText}>{t('kyc_docs.upload', 'Upload')}</Text>
-                    <Ionicons name="chevron-forward" size={10} color="#dc2626" style={{ marginLeft: 2 }} />
-                  </View>
-                )}
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
-
-        {/* ============================================================ */}
-        {/* SUBMIT BUTTON: Vibrant Orange with Arrow Circle              */}
+        {/* SUBMIT BUTTON: Dark Navy Pill with Save Icon                 */}
         {/* ============================================================ */}
         <TouchableOpacity
           style={[styles.submitButton, submitting && { opacity: 0.7 }]}
@@ -2078,16 +2194,14 @@ export default function DriverDocumentsUploadScreen() {
           {submitting ? (
             <ActivityIndicator color="#ffffff" size="small" />
           ) : (
-            <Text style={styles.submitButtonText}>
-              {isVehicleOnlyMode ? t('kyc_docs.save_vehicle_docs', 'Save Vehicle Documents') : t('kyc_docs.save_and_submit', 'Save & Submit')}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="save-outline" size={19} color="#ffffff" style={{ marginRight: 8 }} />
+              <Text style={styles.submitButtonText}>
+                {isVehicleOnlyMode ? t('kyc_docs.save_vehicle_docs', 'Save Vehicle Documents') : t('kyc_docs.save_and_submit', 'Save & Submit')}
+              </Text>
+            </View>
           )}
         </TouchableOpacity>
-
-        {/* Footer Note */}
-        <Text style={styles.footerNoteText}>
-          {t('kyc_docs.review_footer_note', 'ⓘ Once submitted, your details will be reviewed by the admin panel.')}
-        </Text>
 
         <View style={{ height: 28 }} />
       </ScrollView>
@@ -2672,7 +2786,27 @@ export default function DriverDocumentsUploadScreen() {
         </TouchableOpacity>
         )}
       </Modal>
-    </SafeAreaView>
+
+      {/* Language Selection Modal */}
+      <LanguageSelectionModal
+        visible={isLangModalOpen}
+        isFirstTime={true}
+        onClose={async () => {
+          const phone = await SecureStore.getItemAsync('kandy_driver_phone');
+          const cleanPhone = (phone || '').replace(/\D/g, '').slice(-10);
+          await markNewDriverLangPromptDone(cleanPhone);
+          await clearNewDriverFlag(cleanPhone);
+          setIsLangModalOpen(false);
+        }}
+        onLanguageSelected={async () => {
+          const phone = await SecureStore.getItemAsync('kandy_driver_phone');
+          const cleanPhone = (phone || '').replace(/\D/g, '').slice(-10);
+          await markNewDriverLangPromptDone(cleanPhone);
+          await clearNewDriverFlag(cleanPhone);
+          setIsLangModalOpen(false);
+        }}
+      />
+    </View>
   );
 }
 
@@ -2682,32 +2816,37 @@ const styles = StyleSheet.create({
     backgroundColor: '#f8fafc',
   },
   scrollContent: {
-    paddingHorizontal: 14,
+    paddingHorizontal: 10,
     paddingTop: Platform.OS === 'android' ? 6 : 10,
     paddingBottom: 24,
+  },
+
+  headerContainer: {
+    backgroundColor: '#142735',
+    paddingHorizontal: 16,
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
   },
 
   /* Clean Compact Top Bar */
   cleanTopBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 2,
-    paddingTop: 2,
-    paddingBottom: 10,
   },
   cleanTopBarTitleBox: {
     flex: 1,
     paddingRight: 8,
   },
   cleanTopBarTitle: {
-    fontSize: 18,
+    fontSize: 19,
     fontWeight: '800',
-    color: '#0f172a',
+    color: '#ffffff',
     letterSpacing: -0.2,
   },
   cleanTopBarSubtitle: {
     fontSize: 12,
-    color: '#64748b',
+    color: 'rgba(255, 255, 255, 0.72)',
     fontWeight: '500',
     marginTop: 2,
   },
@@ -2715,16 +2854,9 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowOffset: { width: 0, height: 2 },
-    shadowRadius: 4,
-    elevation: 3,
     marginRight: 12,
   },
 
@@ -2741,14 +2873,10 @@ const styles = StyleSheet.create({
     marginTop: 12,
     marginBottom: 12,
   },
-  securityShieldCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: '#0f2744',
+  securityShieldIconBox: {
+    marginRight: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 10,
   },
   securityBannerTitle: {
     fontSize: 13,
@@ -3355,17 +3483,17 @@ const styles = StyleSheet.create({
   demoPillBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff7ed',
+    backgroundColor: 'rgba(251, 176, 24, 0.15)',
     borderWidth: 1,
-    borderColor: '#fed7aa',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 12,
+    borderColor: 'rgba(251, 176, 24, 0.35)',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
   },
   demoPillText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '800',
-    color: 'rgb(240, 117, 15)',
+    color: '#FBB018',
     marginLeft: 3,
   },
 
@@ -4107,13 +4235,384 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 8,
-    paddingHorizontal: 2,
+    marginTop: 6,
   },
   fleetHeaderTitle: {
-    fontSize: 12,
+    fontSize: 16,
     fontWeight: '800',
+    color: '#0f2744',
+    letterSpacing: -0.2,
+  },
+
+  /* Modern Fleet Card */
+  modernFleetCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#e8edf5',
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+    shadowColor: '#0f2744',
+    shadowOpacity: 0.05,
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 6,
+    elevation: 2,
+    position: 'relative',
+  },
+  modernFleetCardTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  modernFleetCarImgBox: {
+    width: 96,
+    height: 68,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modernFleetCarImg: {
+    width: '100%',
+    height: '100%',
+  },
+  modernFleetVerticalDivider: {
+    width: 1,
+    height: 56,
+    backgroundColor: '#e2e8f0',
+    marginHorizontal: 8,
+    alignSelf: 'center',
+  },
+  modernFleetInfoBox: {
+    flex: 1,
+    marginLeft: 2,
+    justifyContent: 'center',
+  },
+  modernFleetActionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 2,
+  },
+  modernCategoryPill: {
+    backgroundColor: '#0f2744',
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 12,
+  },
+  modernCategoryPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#ffffff',
+  },
+  modernCountPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#dcfce7',
+    borderWidth: 1,
+    borderColor: '#bbf7d0',
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    borderRadius: 12,
+  },
+  modernCountPillText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#15803d',
+  },
+  modernChevronBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modernMenuDotsBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modernPlateText: {
+    fontSize: 17,
+    fontWeight: '900',
+    color: '#0f2744',
+    letterSpacing: 0.3,
+    marginTop: 3,
+  },
+  modernSubtitleText: {
+    fontSize: 12,
+    fontWeight: '500',
     color: '#64748b',
-    letterSpacing: 0.6,
+    marginTop: 2,
+  },
+
+  /* Action Menu Modal Popover */
+  actionMenuOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.04)',
+  },
+  actionMenuPopover: {
+    position: 'absolute',
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
+    paddingVertical: 5,
+    paddingHorizontal: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.18,
+    shadowRadius: 14,
+    elevation: 16,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    minWidth: 165,
+  },
+  actionMenuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 8,
+  },
+  actionMenuItemText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0f2744',
+  },
+
+  /* Stats Row */
+  statsRow: {
+    flexDirection: 'row',
+    gap: 6,
+    marginTop: 8,
+  },
+  statCard: {
+    flex: 1,
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#e8edf5',
+    shadowColor: '#0f2744',
+    shadowOpacity: 0.03,
+    shadowOffset: { width: 0, height: 1 },
+    shadowRadius: 3,
+    elevation: 1,
+  },
+  statCardExpired: {
+    backgroundColor: '#fff5f5',
+    borderColor: '#fecaca',
+  },
+  statIconRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statValidCircle: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#16a34a',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statExpiredCircle: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#dc2626',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statNumberText: {
+    fontSize: 18,
+    fontWeight: '900',
+    color: '#0f2744',
+    marginLeft: 5,
+  },
+  statLabelText: {
+    fontSize: 9.5,
+    fontWeight: '600',
+    color: '#64748b',
+    marginTop: 2,
+    textAlign: 'center',
+  },
+
+  /* Vehicle Documents Section Header */
+  docSectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 12,
+    marginBottom: 8,
+  },
+  docSectionTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0f2744',
+  },
+  allValidPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#dcfce7',
+    borderWidth: 1,
+    borderColor: '#bbf7d0',
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: 10,
+  },
+  allValidPillText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#15803d',
+  },
+  expiredAlertPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fee2e2',
+    borderWidth: 1,
+    borderColor: '#fca5a5',
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: 10,
+  },
+  expiredAlertPillText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#dc2626',
+  },
+  pendingPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fef3c7',
+    borderWidth: 1,
+    borderColor: '#fde68a',
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: 10,
+  },
+  pendingPillText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#b45309',
+  },
+
+  /* 6-Doc Grid */
+  gridContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  gridDocCard: {
+    width: '32%',
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e8edf5',
+    paddingVertical: 7,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    shadowColor: '#0f2744',
+    shadowOpacity: 0.03,
+    shadowOffset: { width: 0, height: 1 },
+    shadowRadius: 3,
+    elevation: 1,
+  },
+  gridDocIconBox: {
+    height: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  gridDocTitle: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#0f2744',
+    textAlign: 'center',
+    marginTop: 2,
+    minHeight: 24,
+  },
+  gridDocExpRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 2,
+  },
+  gridDocExpText: {
+    fontSize: 9,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  gridDocValidPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#dcfce7',
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 6,
+    marginTop: 3,
+  },
+  gridDocValidText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#15803d',
+  },
+  gridDocExpiredPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fee2e2',
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 6,
+    marginTop: 3,
+  },
+  gridDocExclamationCircle: {
+    width: 11,
+    height: 11,
+    borderRadius: 5.5,
+    backgroundColor: '#dc2626',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 2.5,
+  },
+  gridDocExclamationText: {
+    fontSize: 8,
+    fontWeight: '900',
+    color: '#ffffff',
+    lineHeight: 9.5,
+  },
+  gridDocExpiredText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#dc2626',
+  },
+  gridDocPendingPill: {
+    backgroundColor: '#f1f5f9',
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 6,
+    marginTop: 3,
+  },
+  gridDocPendingText: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#64748b',
+  },
+  gridDocActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#eff6ff',
+    width: '100%',
+    paddingVertical: 3.5,
+    borderRadius: 6,
+    marginTop: 5,
+  },
+  gridDocActionBtnText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#0f2744',
   },
   fleetAddBtn: {
     flexDirection: 'row',

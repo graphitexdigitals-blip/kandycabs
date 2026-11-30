@@ -59,6 +59,13 @@ function AdminLoginForm() {
           setError('Access Denied: This account does not have ADMIN privileges.');
           return;
         }
+        if (typeof window !== 'undefined' && res.user) {
+          localStorage.setItem('kandy_user', JSON.stringify(res.user));
+          if (res.token) {
+            localStorage.setItem('kandy_token', res.token);
+            document.cookie = `kandy_session=${res.token}; path=/; max-age=2592000; SameSite=Lax`;
+          }
+        }
         setMessage('Logged in successfully! Redirecting to Dashboard...');
         const redirectParam = searchParams.get('redirect');
         const target = redirectParam && redirectParam !== '/' ? redirectParam : '/bookings';

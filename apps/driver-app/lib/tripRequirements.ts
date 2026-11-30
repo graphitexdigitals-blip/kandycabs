@@ -526,8 +526,10 @@ export function getFleetDisplay(b: any): FleetInfo {
       return { display: 'Force Urbania', category: 'URBANIA' };
 
     default:
-      if (model) return { display: model, category: rawCat };
-      return { display: rawCat.replace(/_/g, ' '), category: rawCat };
+      if (model && model.trim().length > 0) return { display: normalizeFleetName(model), category: rawCat || 'VEHICLE' };
+      if (rawCat && rawCat.trim().length > 0) return { display: normalizeFleetName(rawCat.replace(/_/g, ' ')), category: rawCat };
+      if (b?.vehicle?.plateNumber) return { display: `Vehicle (${b.vehicle.plateNumber})`, category: 'VEHICLE' };
+      return { display: 'Sedan – Swift Dzire', category: 'SWIFT_DZIRE' };
   }
 }
 

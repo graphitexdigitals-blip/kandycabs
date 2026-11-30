@@ -521,6 +521,18 @@ export default function AdminLiveMapPage() {
                     {selectedDriver.vehicles[0]?.plateNumber || 'N/A'} ({selectedDriver.vehicles[0]?.category || 'Standard'})
                   </span>
                 </div>
+                {Array.isArray(selectedDriver.languages) && selectedDriver.languages.length > 0 && (
+                  <div className="flex justify-between items-center pt-1 border-t border-slate-100">
+                    <span className="text-slate-500 font-sans text-xs">Languages:</span>
+                    <div className="flex flex-wrap gap-1 justify-end max-w-[180px]">
+                      {selectedDriver.languages.map((l) => (
+                        <span key={l} className="px-1.5 py-0.2 bg-blue-50 text-blue-700 rounded text-[10px] font-bold border border-blue-200/80">
+                          {l}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Active Assigned Booking */}

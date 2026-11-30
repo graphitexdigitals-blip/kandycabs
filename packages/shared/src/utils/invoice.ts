@@ -102,7 +102,7 @@ export const OFFICIAL_KANDY_COMPANY: KandyInvoiceCompany = {
   addressLine1: '',
   addressLine2: '',
   gstin: '29AIEPR4688P1Z4',
-  website: 'www.kandycabs.in',
+  website: 'www.kandycabs.com',
   email: 'kandycabsmlr@gmail.com',
 };
 

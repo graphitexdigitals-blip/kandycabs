@@ -55,7 +55,6 @@ export async function GET(req: NextRequest) {
         tripEvents: {
           select: { id: true, type: true, payloadJson: true, createdAt: true },
           orderBy: { createdAt: 'desc' },
-          take: 10,
         },
       },
       orderBy: { scheduledAt: 'asc' },
@@ -75,6 +74,22 @@ export async function GET(req: NextRequest) {
     const parsedAssignedBookings = activeAssignedBookings.map((b) => {
       const bAny = b as any;
       const createdPayload = (b?.tripEvents?.find((e: any) => e.type === 'BOOKING_CREATED')?.payloadJson as any) || {};
+      const vehicleAny = (b?.vehicle || (driverRecord.vehicles && driverRecord.vehicles.length > 0 ? driverRecord.vehicles[0] : null)) as any;
+      const vehicleModel = vehicleAny?.model || vehicleAny?.category || null;
+      const category = createdPayload.category || createdPayload.fleetId || bAny.category || bAny.fleetId || b?.vehicle?.category || null;
+      const fleetName = createdPayload.fleetName || createdPayload.selectedVehicleName || bAny.fleetName || bAny.selectedVehicleName || vehicleModel || null;
+      const selectedVehicleName = createdPayload.selectedVehicleName || createdPayload.fleetName || bAny.selectedVehicleName || null;
+      const fleetId = createdPayload.fleetId || bAny.fleetId || category || null;
+
+      let assignedVehicle = b.vehicle;
+      if (!assignedVehicle && driverRecord.vehicles?.length > 0) {
+        if (category) {
+          assignedVehicle = driverRecord.vehicles.find((v: any) => String(v.category).toUpperCase() === String(category).toUpperCase()) || driverRecord.vehicles[0];
+        } else {
+          assignedVehicle = driverRecord.vehicles[0];
+        }
+      }
+
       let viaStops: any[] = [];
       if (Array.isArray(createdPayload.viaStops) && createdPayload.viaStops.length > 0) {
         viaStops = createdPayload.viaStops;
@@ -101,6 +116,12 @@ export async function GET(req: NextRequest) {
 
       return {
         ...b,
+        vehicle: assignedVehicle,
+        fleetName: fleetName || vehicleModel,
+        selectedVehicleName: selectedVehicleName || fleetName || null,
+        fleetId: fleetId || (assignedVehicle?.category ? assignedVehicle.category : null),
+        category: category || (assignedVehicle?.category ? assignedVehicle.category : null),
+        vehicleName: fleetName || selectedVehicleName || vehicleModel,
         isPayLater,
         customerPaysLater: isPayLater,
         viaStops,
@@ -183,6 +204,29 @@ export async function GET(req: NextRequest) {
         activeBookingWithOtp = {
           ...activeBookingWithOtp,
           isDestinationReached: true,
+        };
+      }
+
+      const waitingEvent = await prisma.tripEvent.findFirst({
+        where: {
+          bookingId: activeBooking.id,
+          type: 'WAITING_RECORDED',
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (waitingEvent) {
+        const payload: any = waitingEvent.payloadJson || {};
+        activeBookingWithOtp = {
+          ...activeBookingWithOtp,
+          waitingState: {
+            isWaitingActive: Boolean(payload.isWaitingActive),
+            isWaitingPaused: Boolean(payload.isWaitingPaused),
+            totalAccumulatedSeconds: Number(payload.totalAccumulatedSeconds || payload.durationSeconds || 0),
+            sessions: Array.isArray(payload.sessions) ? payload.sessions : [],
+            startedAt: payload.startedAt || null,
+            stoppedAt: payload.stoppedAt || null,
+            currentSessionStartTime: payload.currentSessionStartTime || payload.startedAt || null,
+          },
         };
       }
     }

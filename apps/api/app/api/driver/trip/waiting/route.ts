@@ -24,11 +24,15 @@ export async function POST(req: NextRequest) {
     const {
       bookingId,
       durationSeconds = 0,
+      totalAccumulatedSeconds = 0,
       waitingMinutes = 0,
       sessions = [],
       startedAt,
       stoppedAt,
       action = 'RECORD_WAITING',
+      isWaitingActive,
+      isWaitingPaused,
+      currentSessionStartTime,
       lat,
       lng,
       address,
@@ -60,6 +64,7 @@ export async function POST(req: NextRequest) {
     const calculatedMinutes = waitingMinutes || Math.round(durationSeconds / 60);
     const nowIso = new Date().toISOString();
 
+    const effectiveSecs = totalAccumulatedSeconds || durationSeconds || calculatedMinutes * 60;
     const tripEvent = await prisma.tripEvent.create({
       data: {
         bookingId,
@@ -67,10 +72,14 @@ export async function POST(req: NextRequest) {
         payloadJson: {
           driverId: session.driverId,
           waitingMinutes: calculatedMinutes,
-          durationSeconds: durationSeconds || calculatedMinutes * 60,
-          sessions,
-          startedAt: startedAt || null,
+          durationSeconds: effectiveSecs,
+          totalAccumulatedSeconds: effectiveSecs,
+          sessions: Array.isArray(sessions) ? sessions : [],
+          startedAt: startedAt || currentSessionStartTime || null,
           stoppedAt: stoppedAt || null,
+          isWaitingActive: isWaitingActive !== undefined ? Boolean(isWaitingActive) : action === 'START',
+          isWaitingPaused: isWaitingPaused !== undefined ? Boolean(isWaitingPaused) : action === 'PAUSE',
+          currentSessionStartTime: currentSessionStartTime || startedAt || null,
           lat: lat != null ? lat : null,
           lng: lng != null ? lng : null,
           address: address || null,

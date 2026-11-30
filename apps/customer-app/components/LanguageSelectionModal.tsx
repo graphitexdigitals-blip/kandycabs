@@ -25,12 +25,14 @@ interface LanguageSelectionModalProps {
   visible: boolean;
   onClose: () => void;
   onLanguageSelected?: (lang: AppLanguage) => void;
+  isFirstTime?: boolean;
 }
 
 export function LanguageSelectionModal({
   visible,
   onClose,
   onLanguageSelected,
+  isFirstTime = true,
 }: LanguageSelectionModalProps) {
   const { i18n, t } = useTranslation();
   const [selectedLang, setSelectedLang] = useState<AppLanguage>(
@@ -53,7 +55,34 @@ export function LanguageSelectionModal({
     setSelectedLang(code);
   };
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
+    const saveAndApply = async () => {
+      await changeAppLanguage(selectedLang);
+      const user = customerTokenStorage.getUser();
+      if (user?.phone) {
+        await saveUserLanguagePreference(user.phone, selectedLang);
+      }
+      if (user?.id) {
+        await saveUserLanguagePreference(user.id, selectedLang);
+      }
+      customerApiClient
+        .fetch('/api/auth/update-profile', {
+          method: 'POST',
+          body: JSON.stringify({ preferredLanguage: selectedLang }),
+        })
+        .catch(() => {});
+
+      if (onLanguageSelected) {
+        onLanguageSelected(selectedLang);
+      }
+      onClose();
+    };
+
+    if (isFirstTime) {
+      await saveAndApply();
+      return;
+    }
+
     // Render confirmation alert using the TARGET (selected) language
     const targetT = i18n.getFixedT(selectedLang);
     const targetLangMeta = SUPPORTED_LANGUAGES.find((l) => l.code === selectedLang);
@@ -74,27 +103,7 @@ export function LanguageSelectionModal({
         },
         {
           text: targetT('common.confirm', { defaultValue: 'Confirm' }),
-          onPress: async () => {
-            await changeAppLanguage(selectedLang);
-            const user = customerTokenStorage.getUser();
-            if (user?.phone) {
-              await saveUserLanguagePreference(user.phone, selectedLang);
-            }
-            if (user?.id) {
-              await saveUserLanguagePreference(user.id, selectedLang);
-            }
-            customerApiClient
-              .fetch('/api/auth/update-profile', {
-                method: 'POST',
-                body: JSON.stringify({ preferredLanguage: selectedLang }),
-              })
-              .catch(() => {});
-
-            if (onLanguageSelected) {
-              onLanguageSelected(selectedLang);
-            }
-            onClose();
-          },
+          onPress: saveAndApply,
         },
       ]
     );

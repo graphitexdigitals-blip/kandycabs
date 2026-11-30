@@ -28,7 +28,13 @@ import { locationTracker, LocationState } from '../lib/location-tracker';
 import { driverRealtimeClient } from '../lib/realtime-client';
 import { BookingStatus, parseSafeIsoDate } from '@kandy-cabs/shared';
 import { useTranslation } from 'react-i18next';
-import { SUPPORTED_LANGUAGES, changeAppLanguage } from '../lib/i18n';
+import {
+  SUPPORTED_LANGUAGES,
+  changeAppLanguage,
+  isNewDriverLangPromptNeeded,
+  markNewDriverLangPromptDone,
+  clearNewDriverFlag,
+} from '../lib/i18n';
 import { SlideToAccept } from '../components/SlideToAccept';
 import { LanguageSelectionModal } from '../components/LanguageSelectionModal';
 import { NotificationsModal } from '../components/NotificationsModal';
@@ -102,7 +108,7 @@ const parseSafeDate = (val?: string | Date | null): Date | null => {
 
 export default function DriverDashboardScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ openNotifications?: string; inspectionSaved?: string }>();
+  const params = useLocalSearchParams<{ openNotifications?: string; inspectionSaved?: string; showLangModal?: string }>();
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const isSmallDevice = windowWidth < 375;
@@ -225,6 +231,37 @@ export default function DriverDashboardScreen() {
       router.setParams({ inspectionSaved: undefined });
     }
   }, [params?.inspectionSaved, router]);
+
+  // Check if initial language selection popup is needed (shown once for new drivers)
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      const checkDriverLang = async () => {
+        try {
+          const cleanPhone = (driver?.phone || '').replace(/\D/g, '').slice(-10);
+          if (params?.showLangModal === '1' && active) {
+            setTimeout(() => {
+              if (active) setIsLangModalOpen(true);
+            }, 350);
+            return;
+          }
+          const needed = await isNewDriverLangPromptNeeded(cleanPhone);
+          if (needed && active) {
+            setTimeout(() => {
+              if (active) setIsLangModalOpen(true);
+            }, 350);
+          }
+        } catch (err) {
+          console.warn('Driver language prompt check error:', err);
+        }
+      };
+
+      checkDriverLang();
+      return () => {
+        active = false;
+      };
+    }, [driver?.phone, params?.showLangModal])
+  );
 
   // Request runtime notification permission on Android 13+ (API 33+)
   useEffect(() => {
@@ -2334,6 +2371,69 @@ export default function DriverDashboardScreen() {
                 </View>
               ) : (
                 <View style={styles.homeMenuSectionWrapper}>
+                  {/* Auto Document Expiry Reminder Card (Auto-reminded before 5 days of expiry until updated) */}
+                  {expiringDocuments.length > 0 && (
+                    <View style={{ paddingHorizontal: 16 }}>
+                      <View style={styles.expiryReminderCard}>
+                        <View style={styles.expiryReminderHeader}>
+                          <View style={styles.expiryReminderIconCircle}>
+                            <Ionicons name="warning" size={20} color="#b45309" />
+                          </View>
+                          <View style={{ flex: 1 }}>
+                            <View style={styles.expiryHeaderTitleRow}>
+                              <Text style={styles.expiryReminderTitle}>
+                                Document Expiry Notice
+                              </Text>
+                              <View style={styles.expiryCountBadge}>
+                                <Text style={styles.expiryCountBadgeText}>
+                                  {expiringDocuments.length} Urgent
+                                </Text>
+                              </View>
+                            </View>
+                          </View>
+                        </View>
+
+                        {/* List of Expiring Documents */}
+                        <View style={styles.expiryDocsList}>
+                          {expiringDocuments.map((item: any, idx: number) => {
+                            const isExp = item.status === 'EXPIRED';
+                            return (
+                              <View key={item.docKey || idx} style={[styles.expiryDocRow, isExp && styles.expiryDocRowExpired]}>
+                                <View style={{ flex: 1, paddingRight: 8 }}>
+                                  <Text style={styles.expiryDocName} numberOfLines={1}>
+                                    {item.docName}
+                                  </Text>
+                                  <Text style={[styles.expiryDocDateText, isExp && { color: '#dc2626' }]}>
+                                    {item.label} • {item.expiryDateFormatted}
+                                  </Text>
+                                </View>
+                                <TouchableOpacity
+                                  style={styles.expiryDocUpdateBtn}
+                                  onPress={() => router.push('/documents')}
+                                  activeOpacity={0.8}
+                                >
+                                  <Text style={styles.expiryDocUpdateBtnText}>Update</Text>
+                                  <Ionicons name="chevron-forward" size={12} color="#ffffff" />
+                                </TouchableOpacity>
+                              </View>
+                            );
+                          })}
+                        </View>
+
+                        {/* Primary Update Button */}
+                        <TouchableOpacity
+                          style={styles.expiryMainCtaBtn}
+                          onPress={() => router.push('/documents')}
+                          activeOpacity={0.85}
+                        >
+                          <Ionicons name="cloud-upload-outline" size={17} color="#ffffff" style={{ marginRight: 6 }} />
+                          <Text style={styles.expiryMainCtaBtnText}>Upload Renewed Documents</Text>
+                          <Ionicons name="arrow-forward" size={15} color="#ffffff" style={{ marginLeft: 4 }} />
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  )}
+
                   {/* Trips: New Trips & Upcoming Trips (1 Section Per Row, White Card) */}
                   <View style={styles.heroTripsSummaryRow}>
                     {/* 1. Assigned Trips */}
@@ -2537,70 +2637,6 @@ export default function DriverDashboardScreen() {
 
             {/* FLOATING CARD CONTAINER */}
             <View style={styles.homeCardsContainer}>
-            {/* Auto Document Expiry Reminder Card (Auto-reminded before 5 days of expiry until updated) */}
-            {expiringDocuments.length > 0 && (
-              <View style={styles.expiryReminderCard}>
-                <View style={styles.expiryReminderHeader}>
-                  <View style={styles.expiryReminderIconCircle}>
-                    <Ionicons name="warning" size={20} color="#b45309" />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <View style={styles.expiryHeaderTitleRow}>
-                      <Text style={styles.expiryReminderTitle}>
-                        Document Expiry Notice
-                      </Text>
-                      <View style={styles.expiryCountBadge}>
-                        <Text style={styles.expiryCountBadgeText}>
-                          {expiringDocuments.length} Urgent
-                        </Text>
-                      </View>
-                    </View>
-                    <Text style={styles.expiryReminderSub}>
-                      Documents expiring within 5 days or expired. Please upload updated copies to stay active.
-                    </Text>
-                  </View>
-                </View>
-
-                {/* List of Expiring Documents */}
-                <View style={styles.expiryDocsList}>
-                  {expiringDocuments.map((item: any, idx: number) => {
-                    const isExp = item.status === 'EXPIRED';
-                    return (
-                      <View key={item.docKey || idx} style={[styles.expiryDocRow, isExp && styles.expiryDocRowExpired]}>
-                        <View style={{ flex: 1, paddingRight: 8 }}>
-                          <Text style={styles.expiryDocName} numberOfLines={1}>
-                            {item.docName}
-                          </Text>
-                          <Text style={[styles.expiryDocDateText, isExp && { color: '#dc2626' }]}>
-                            {item.label} • {item.expiryDateFormatted}
-                          </Text>
-                        </View>
-                        <TouchableOpacity
-                          style={styles.expiryDocUpdateBtn}
-                          onPress={() => router.push('/documents')}
-                          activeOpacity={0.8}
-                        >
-                          <Text style={styles.expiryDocUpdateBtnText}>Update</Text>
-                          <Ionicons name="chevron-forward" size={12} color="#ffffff" />
-                        </TouchableOpacity>
-                      </View>
-                    );
-                  })}
-                </View>
-
-                {/* Primary Update Button */}
-                <TouchableOpacity
-                  style={styles.expiryMainCtaBtn}
-                  onPress={() => router.push('/documents')}
-                  activeOpacity={0.85}
-                >
-                  <Ionicons name="cloud-upload-outline" size={17} color="#ffffff" style={{ marginRight: 6 }} />
-                  <Text style={styles.expiryMainCtaBtnText}>Upload Renewed Documents</Text>
-                  <Ionicons name="arrow-forward" size={15} color="#ffffff" style={{ marginLeft: 4 }} />
-                </TouchableOpacity>
-              </View>
-            )}
-
             {/* Top Priority KYC Rejection Banner on Home Tab (Redesigned per Reference) */}
             {driver?.verificationStatus === 'REJECTED' && (
               <View style={styles.dashboardRejectionCard}>
@@ -3789,6 +3825,8 @@ export default function DriverDashboardScreen() {
         acceptingId={acceptingId}
         decliningId={decliningId}
         driver={driver}
+        onlineStatus={onlineStatus}
+        onToggleOnline={handleToggleOnline}
       />
 
       {/* Dedicated Upcoming Scheduled Trips Modal (With Closer Before 1 Day Highlight) */}
@@ -3798,6 +3836,8 @@ export default function DriverDashboardScreen() {
         upcomingBookings={allUpcomingTrips}
         activeBooking={activeBooking}
         driver={driver}
+        onlineStatus={onlineStatus}
+        onToggleOnline={handleToggleOnline}
         onSelectBooking={() => {
           setActiveBottomTab('HOME');
         }}
@@ -3830,7 +3870,19 @@ export default function DriverDashboardScreen() {
       {/* Language Selection Modal */}
       <LanguageSelectionModal
         visible={isLangModalOpen}
-        onClose={() => setIsLangModalOpen(false)}
+        isFirstTime={true}
+        onClose={async () => {
+          const cleanPhone = (driver?.phone || '').replace(/\D/g, '').slice(-10);
+          await markNewDriverLangPromptDone(cleanPhone);
+          await clearNewDriverFlag(cleanPhone);
+          setIsLangModalOpen(false);
+        }}
+        onLanguageSelected={async () => {
+          const cleanPhone = (driver?.phone || '').replace(/\D/g, '').slice(-10);
+          await markNewDriverLangPromptDone(cleanPhone);
+          await clearNewDriverFlag(cleanPhone);
+          setIsLangModalOpen(false);
+        }}
       />
     </View>
   );
@@ -3900,8 +3952,8 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-start',
   },
   driverHeaderLogo: {
-    width: 80,
-    height: 40,
+    width: 60,
+    height: 31,
   },
   headerLogoDivider: {
     width: 1.5,
@@ -7980,34 +8032,28 @@ const styles = StyleSheet.create({
   },
   /* Document Expiry Reminder Card */
   expiryReminderCard: {
-    backgroundColor: '#fffdf5',
-    borderWidth: 1.5,
-    borderColor: '#fcd34d',
-    borderRadius: 20,
+    backgroundColor: '#ffffff',
+    borderWidth: 1.2,
+    borderColor: '#BFCCDF',
+    borderRadius: 16,
     paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 14,
-    marginBottom: 16,
-    shadowColor: '#b45309',
-    shadowOpacity: 0.08,
+    marginBottom: 12,
+    shadowColor: '#5A7CA6',
     shadowOffset: { width: 0, height: 4 },
-    shadowRadius: 10,
-    elevation: 3,
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
   },
   expiryReminderHeader: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
+    alignItems: 'center',
+    gap: 8,
   },
   expiryReminderIconCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#fef3c7',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#fde68a',
   },
   expiryHeaderTitleRow: {
     flexDirection: 'row',
@@ -8044,7 +8090,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#fef3c7',
+    borderColor: '#e2e8f0',
     overflow: 'hidden',
   },
   expiryDocRow: {

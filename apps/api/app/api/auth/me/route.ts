@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
 import { verifyAuthToken, UserRole } from '@kandy-cabs/shared';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
-import { isSessionSuperceded } from '@/lib/auth';
+import { isSessionSuperceded, resolveCustomerSession } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,27 +30,8 @@ export async function GET(req: NextRequest) {
       return setCorsHeaders(res);
     }
 
-    // 2. Verify JWT token or dev/offline token
-    let payload = await verifyAuthToken(token);
-    if ((!payload || !payload.userId) && token.startsWith('token-')) {
-      const phoneDigits = token.replace('token-', '').replace(/\D/g, '').slice(-10);
-      const matchedUser = await prisma.user.findFirst({
-        where: {
-          OR: [
-            { phone: `+91${phoneDigits}` },
-            { phone: phoneDigits },
-            { phone: { contains: phoneDigits } },
-          ],
-        },
-      });
-      if (matchedUser) {
-        payload = {
-          userId: matchedUser.id,
-          phone: matchedUser.phone,
-          roles: matchedUser.roles as any,
-        };
-      }
-    }
+    // 2. Verify JWT token or dev/offline token with resilient fallback
+    let payload = await resolveCustomerSession(token);
 
     if (!payload || !payload.userId) {
       const res = NextResponse.json(

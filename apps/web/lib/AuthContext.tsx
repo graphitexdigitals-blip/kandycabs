@@ -89,6 +89,8 @@ export function AuthProvider({
     setIsLoading(true);
     try {
       await client.auth.logout();
+    } catch (err) {
+      console.warn('Backend logout warning:', err);
     } finally {
       setUser(null);
       setIsLoading(false);

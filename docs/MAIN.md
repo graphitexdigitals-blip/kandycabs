@@ -19,8 +19,13 @@ driver-app ─┘
 - [main/deployment.md](main/deployment.md): Vercel/Railway/EAS, env per deploy, go-live order
 - [api/routes.md](api/routes.md): route groups, auth model, `/api/web/*` variants
 - [assets/images.md](assets/images.md): image formats, what must stay PNG, the converter script
+- [cms/blog-seo.md](cms/blog-seo.md): Admin CMS, blog engine, sitemap & SEO schema
 
 ## Change log
+- **2026-11-29: Blog & SEO CMS Implemented (Approach B).**
+  - Added `BlogPost` Prisma model, public `/api/blog` and protected `/api/admin/blog` API endpoints.
+  - Added Admin Panel CMS (`/blog`) with live Google SERP preview and metrics.
+  - Added customer website blog pages (`/blog` and `/blog/[slug]`), dynamic `sitemap.xml`, `robots.txt`, and rich JSON-LD schemas.
 - **2026-11-28: backend extracted, envs split, images cleaned.**
   - `apps/web/app/api` and `apps/admin/app/api` moved into a new `apps/api` app.
   - Web and admin now proxy to it. Admin dev moved to port 3002.

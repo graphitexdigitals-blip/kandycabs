@@ -105,12 +105,12 @@ export default function PayoutDetailsScreen() {
       setBankIfsc('HDFC0001234');
       setBankName('HDFC Bank');
       setPayoutPhone('9587425635');
-      setPayoutEmail('driver@kandycabs.in');
+      setPayoutEmail('driver@kandycabs.com');
     } else {
       setUpiFullName('Ramesh Kumar');
       setPayoutUpiId('rameshkumar@oksbi');
       setPayoutPhone('9587425635');
-      setPayoutEmail('driver@kandycabs.in');
+      setPayoutEmail('driver@kandycabs.com');
     }
   };
 
@@ -621,7 +621,7 @@ export default function PayoutDetailsScreen() {
                 </View>
                 <TextInput
                   style={styles.textInput}
-                  placeholder={t('payout.email_placeholder', 'e.g. driver@kandycabs.in')}
+                  placeholder={t('payout.email_placeholder', 'e.g. driver@kandycabs.com')}
                   placeholderTextColor="#94a3b8"
                   value={payoutEmail}
                   onChangeText={setPayoutEmail}

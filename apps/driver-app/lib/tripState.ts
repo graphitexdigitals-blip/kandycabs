@@ -217,6 +217,10 @@ export interface TripCompletionDraft {
   statePermitAmount?: string;
   airportFeeAmount?: string;
   parkingAmount?: string;
+  chargingAmount?: string;
+  foodAmount?: string;
+  generalAmount?: string;
+  addedExpenses?: { id: string; type: string; title: string; amount: number }[];
   photoLocation?: { lat: number; lng: number; time: string } | null;
   ocrResultText?: any;
 }
@@ -418,31 +422,105 @@ export interface TripWaitingState {
   sessions: WaitingSession[];
 }
 
+const TRIP_WAITING_KEY = 'kandy_trip_waiting_';
 const memoryWaitingStates: Record<string, TripWaitingState> = {};
 
-export function setTripWaitingState(bookingId: string, state: Partial<TripWaitingState>) {
+export async function setTripWaitingState(bookingId: string, state: Partial<TripWaitingState>): Promise<void> {
   if (!bookingId) return;
-  memoryWaitingStates[bookingId] = {
-    ...(memoryWaitingStates[bookingId] || {
-      isWaitingActive: false,
-      isWaitingPaused: false,
-      totalAccumulatedSeconds: 0,
-      activeRunningStartedAt: null,
-      currentSessionStartTime: null,
-      sessions: [],
-    }),
-    ...state,
+  const current = memoryWaitingStates[bookingId] || getTripWaitingStateSync(bookingId) || {
+    isWaitingActive: false,
+    isWaitingPaused: false,
+    totalAccumulatedSeconds: 0,
+    activeRunningStartedAt: null,
+    currentSessionStartTime: null,
+    sessions: [],
   };
+  const updated: TripWaitingState = {
+    ...current,
+    ...state,
+    sessions: state.sessions !== undefined ? state.sessions : current.sessions,
+  };
+  memoryWaitingStates[bookingId] = updated;
+
+  const key = `${TRIP_WAITING_KEY}${bookingId}`;
+  try {
+    const jsonStr = JSON.stringify(updated);
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        localStorage.setItem(key, jsonStr);
+      }
+    } else {
+      await SecureStore.setItemAsync(key, jsonStr);
+    }
+  } catch (_) {}
+  notifyTripState();
+}
+
+export function getTripWaitingStateSync(bookingId: string): TripWaitingState | null {
+  if (!bookingId) return null;
+  if (memoryWaitingStates[bookingId]) {
+    return memoryWaitingStates[bookingId];
+  }
+  const key = `${TRIP_WAITING_KEY}${bookingId}`;
+  try {
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed) {
+          memoryWaitingStates[bookingId] = parsed;
+          return parsed;
+        }
+      }
+    }
+  } catch (_) {}
+  return null;
 }
 
 export function getTripWaitingState(bookingId: string): TripWaitingState | null {
-  if (!bookingId) return null;
-  return memoryWaitingStates[bookingId] || null;
+  return getTripWaitingStateSync(bookingId);
 }
 
-export function clearTripWaitingState(bookingId: string) {
+export async function getTripWaitingStateAsync(bookingId: string): Promise<TripWaitingState | null> {
+  if (!bookingId) return null;
+  if (memoryWaitingStates[bookingId]) {
+    return memoryWaitingStates[bookingId];
+  }
+  const key = `${TRIP_WAITING_KEY}${bookingId}`;
+  try {
+    let raw: string | null = null;
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        raw = localStorage.getItem(key);
+      }
+    } else {
+      raw = await SecureStore.getItemAsync(key);
+    }
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed) {
+        memoryWaitingStates[bookingId] = parsed;
+        return parsed;
+      }
+    }
+  } catch (_) {}
+  return null;
+}
+
+export async function clearTripWaitingState(bookingId: string): Promise<void> {
   if (!bookingId) return;
   delete memoryWaitingStates[bookingId];
+  const key = `${TRIP_WAITING_KEY}${bookingId}`;
+  try {
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        localStorage.removeItem(key);
+      }
+    } else {
+      await SecureStore.deleteItemAsync(key);
+    }
+  } catch (_) {}
+  notifyTripState();
 }
 
 const memoryOdometerCompleted: Record<string, boolean> = {};

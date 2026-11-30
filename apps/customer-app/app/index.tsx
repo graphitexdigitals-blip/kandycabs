@@ -2092,6 +2092,7 @@ export default function HomeScreen() {
       {/* New User Initial Language Selection Modal (Shown Once) */}
       <LanguageSelectionModal
         visible={isLangPromptModalOpen}
+        isFirstTime={true}
         onClose={() => {
           const activeUser = customerTokenStorage.getUser() || currentUser;
           markNewUserLangPromptDone(activeUser?.id);

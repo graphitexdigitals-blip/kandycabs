@@ -22,12 +22,14 @@ interface LanguageSelectionModalProps {
   visible: boolean;
   onClose: () => void;
   onLanguageSelected?: (lang: AppLanguage) => void;
+  isFirstTime?: boolean;
 }
 
 export function LanguageSelectionModal({
   visible,
   onClose,
   onLanguageSelected,
+  isFirstTime = true,
 }: LanguageSelectionModalProps) {
   const { i18n, t } = useTranslation();
   const [selectedLang, setSelectedLang] = useState<AppLanguage>(
@@ -46,7 +48,20 @@ export function LanguageSelectionModal({
     setSelectedLang(code);
   };
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
+    const saveAndApply = async () => {
+      await changeAppLanguage(selectedLang);
+      if (onLanguageSelected) {
+        onLanguageSelected(selectedLang);
+      }
+      onClose();
+    };
+
+    if (isFirstTime) {
+      await saveAndApply();
+      return;
+    }
+
     const targetT = i18n.getFixedT(selectedLang);
     const targetLangMeta = SUPPORTED_LANGUAGES.find((l) => l.code === selectedLang);
     const targetName = targetT(`common.langName_${selectedLang}`, {
@@ -66,13 +81,7 @@ export function LanguageSelectionModal({
         },
         {
           text: targetT('common.confirm', { defaultValue: 'Confirm' }),
-          onPress: async () => {
-            await changeAppLanguage(selectedLang);
-            if (onLanguageSelected) {
-              onLanguageSelected(selectedLang);
-            }
-            onClose();
-          },
+          onPress: saveAndApply,
         },
       ]
     );

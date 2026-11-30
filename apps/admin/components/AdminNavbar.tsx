@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/AuthContext';
 import {
   IconDashboard,
@@ -35,11 +35,20 @@ interface NavItem {
 
 export function AdminNavbar() {
   const pathname = usePathname();
+  const router = useRouter();
   const { user, logout } = useAuth();
   const [isMobileOpen, setIsMobileOpen] = useState(false);
-  const [isHovered, setIsHovered] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(false);
   const [expiringDocsCount, setExpiringDocsCount] = useState<number>(0);
-  const hoverTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem('kandy_admin_sidebar_collapsed');
+      if (stored === 'true') {
+        setIsCollapsed(true);
+      }
+    } catch (_) {}
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -162,6 +171,13 @@ export function AdminNavbar() {
       section: 'SYSTEM & ANALYTICS',
     },
     {
+      href: '/blog',
+      label: 'Blog & SEO CMS',
+      description: 'Manage articles, travel guides & search metadata',
+      icon: IconFileText,
+      section: 'SYSTEM & ANALYTICS',
+    },
+    {
       href: '/audit-logs',
       label: 'Audit Trail',
       description: 'Cryptographically preserved activity log',
@@ -175,7 +191,6 @@ export function AdminNavbar() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIsMobileOpen(false);
-        setIsHovered(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -185,29 +200,25 @@ export function AdminNavbar() {
   // Close on route change
   useEffect(() => {
     setIsMobileOpen(false);
-    setIsHovered(false);
   }, [pathname]);
 
   const activeItem = navLinks.find(
     (item) => pathname === item.href || (item.href !== '/bookings' && pathname.startsWith(item.href))
   );
 
-  const handleMouseEnter = () => {
-    if (hoverTimeoutRef.current) clearTimeout(hoverTimeoutRef.current);
-    setIsHovered(true);
-  };
-
-  const handleMouseLeave = () => {
-    hoverTimeoutRef.current = setTimeout(() => {
-      setIsHovered(false);
-    }, 150);
+  const toggleSidebarCollapse = () => {
+    const next = !isCollapsed;
+    setIsCollapsed(next);
+    try {
+      localStorage.setItem('kandy_admin_sidebar_collapsed', String(next));
+    } catch (_) {}
   };
 
   return (
     <>
-      {/* 1. Top Header Bar - Full Width with Reduced Side Padding */}
+      {/* 1. Top Header Bar - Full Width with Responsive Side Padding */}
       <header className="bg-white border-b border-[#E2E8F0] text-[#0F172A] sticky top-0 z-30 shadow-2xs transition-all w-full">
-        <div className="w-full px-3 sm:px-6 lg:pl-6 lg:pr-24">
+        <div className={`w-full px-3 sm:px-6 lg:pl-6 ${isCollapsed ? 'lg:pr-24' : 'lg:pr-72'} transition-all`}>
           <div className="flex items-center justify-between h-16 gap-3">
             {/* Left: Brand Logo + ADMIN Pill + Breadcrumbs */}
             <div className="flex items-center space-x-3 shrink-0">
@@ -263,46 +274,28 @@ export function AdminNavbar() {
         </div>
       </header>
 
-      {/* 2. Desktop/Laptop Right-Side Menu: Slim Icon Dock that Expands on Hover */}
-      <div
-        className="hidden lg:block fixed top-0 bottom-0 right-0 z-50 pointer-events-auto"
-        onMouseEnter={handleMouseEnter}
-        onMouseLeave={handleMouseLeave}
-      >
+      {/* 2. Desktop/Laptop Right-Side Menu: Pinned Stable Navigation Dock */}
+      <div className="hidden lg:block fixed top-0 bottom-0 right-0 z-50 pointer-events-auto">
         <aside
-          className={`h-full bg-[#0F172A] text-white shadow-2xl border-l border-slate-800 flex flex-col transition-all duration-300 ease-out overflow-hidden ${
-            isHovered ? 'w-72 shadow-[0_0_50px_rgba(0,0,0,0.5)]' : 'w-[68px]'
+          className={`h-full bg-[#0F172A] text-white shadow-2xl border-l border-slate-800 flex flex-col transition-all duration-200 ease-in-out overflow-hidden ${
+            isCollapsed ? 'w-[68px]' : 'w-64 shadow-[0_0_50px_rgba(0,0,0,0.5)]'
           }`}
         >
-          {/* Top Brand Area of the Right Dock */}
-          <div className="h-16 border-b border-slate-800/90 flex items-center px-2.5 shrink-0 bg-[#0b1120]">
-            <Link
-              href="/dashboard"
-              className="flex items-center space-x-2.5 w-full group overflow-hidden"
-              title="Kandy Cabs Admin"
+          {/* Top Header & Collapse Toggle */}
+          <div className={`h-16 border-b border-slate-800/90 flex items-center shrink-0 bg-[#0b1120] ${!isCollapsed ? 'justify-between px-4' : 'justify-center px-2'}`}>
+            {!isCollapsed && (
+              <span className="text-[11px] font-extrabold uppercase tracking-widest text-slate-400">
+                Menu
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={toggleSidebarCollapse}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer shrink-0"
+              title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             >
-              {isHovered ? (
-                <div className="flex items-center space-x-2.5 min-w-0 transition-opacity duration-200">
-                  <img
-                    src="/images/logo-white.png"
-                    alt="Kandy Cabs"
-                    className="h-8 w-auto object-contain shrink-0"
-                    style={{ maxHeight: 32 }}
-                  />
-                  <span className="text-[9px] font-extrabold bg-[#F95700]/20 text-[#F95700] border border-[#F95700]/30 px-1.5 py-0.5 rounded uppercase shrink-0">
-                    Admin
-                  </span>
-                </div>
-              ) : (
-                <div className="w-full flex items-center justify-center">
-                  <img
-                    src="/images/logo-white.png"
-                    alt="Kandy Cabs"
-                    className="h-6 w-auto max-w-[48px] object-contain shrink-0"
-                  />
-                </div>
-              )}
-            </Link>
+              <IconMenu className="w-4 h-4" />
+            </button>
           </div>
 
           {/* Navigation Links Column */}
@@ -312,8 +305,8 @@ export function AdminNavbar() {
 
               return (
                 <div key={section} className="space-y-1">
-                  {isHovered && (
-                    <div className="px-3 text-[10px] font-extrabold uppercase tracking-widest text-slate-500 pb-1 truncate animate-fadeIn">
+                  {!isCollapsed && (
+                    <div className="px-3 text-[10px] font-extrabold uppercase tracking-widest text-slate-500 pb-1 truncate">
                       {section}
                     </div>
                   )}
@@ -329,10 +322,9 @@ export function AdminNavbar() {
                         <Link
                           key={link.href}
                           href={link.href}
-                          prefetch={false}
-                          title={!isHovered ? link.label : undefined}
-                          className={`flex items-center rounded-xl transition-all duration-150 group cursor-pointer ${
-                            isHovered ? 'px-3 py-2 space-x-3 w-full' : 'w-11 h-11 justify-center mx-auto'
+                          title={isCollapsed ? link.label : undefined}
+                          className={`flex items-center rounded-xl transition-colors duration-150 group cursor-pointer ${
+                            !isCollapsed ? 'px-3 py-2.5 space-x-3 w-full' : 'w-11 h-11 justify-center mx-auto'
                           } ${
                             isActive
                               ? 'bg-[#F95700] text-white font-bold shadow-md shadow-[#F95700]/30'
@@ -345,13 +337,13 @@ export function AdminNavbar() {
                                 isActive ? 'text-white' : 'text-slate-400 group-hover:text-[#F95700]'
                               }`}
                             />
-                            {!isHovered && link.href === '/vehicle-evidence' && expiringDocsCount > 0 && (
+                            {link.href === '/vehicle-evidence' && expiringDocsCount > 0 && (
                               <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-[#0F172A] animate-pulse" />
                             )}
                           </div>
 
-                          {isHovered && (
-                            <div className="min-w-0 flex-1 truncate animate-fadeIn">
+                          {!isCollapsed && (
+                            <div className="min-w-0 flex-1 truncate">
                               <div className="text-xs font-semibold leading-tight flex items-center justify-between">
                                 <span className="truncate">{link.label}</span>
                                 {link.href === '/vehicle-evidence' && expiringDocsCount > 0 && (
@@ -373,13 +365,13 @@ export function AdminNavbar() {
 
           {/* Drawer Bottom Profile Area */}
           {user && (
-            <div className={`border-t border-slate-800 bg-[#0b1120] transition-all ${isHovered ? 'p-3' : 'p-2'}`}>
+            <div className={`border-t border-slate-800 bg-[#0b1120] ${!isCollapsed ? 'p-3' : 'p-2'}`}>
               <div className="flex items-center justify-between min-w-0">
                 <div className="flex items-center space-x-2.5 min-w-0">
                   <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-[#F95700] to-amber-500 text-white flex items-center justify-center font-bold text-xs shadow-xs shrink-0 mx-auto">
                     {user.fullName ? user.fullName.substring(0, 2).toUpperCase() : 'MA'}
                   </div>
-                  {isHovered && (
+                  {!isCollapsed && (
                     <div className="min-w-0 flex-1 truncate">
                       <div className="text-xs font-bold text-white truncate">
                         {user.fullName || 'Master Admin'}
@@ -388,11 +380,20 @@ export function AdminNavbar() {
                     </div>
                   )}
                 </div>
-                {isHovered && (
+                {!isCollapsed ? (
                   <button
                     type="button"
                     onClick={() => logout()}
                     className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-slate-800/80 rounded-lg transition shrink-0 cursor-pointer"
+                    title="Sign out of Admin"
+                  >
+                    <IconLogout className="w-3.5 h-3.5" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => logout()}
+                    className="mt-2 w-full flex items-center justify-center p-1.5 text-slate-400 hover:text-rose-400 hover:bg-slate-800/80 rounded-lg transition cursor-pointer"
                     title="Sign out of Admin"
                   >
                     <IconLogout className="w-3.5 h-3.5" />
@@ -455,7 +456,6 @@ export function AdminNavbar() {
                           <Link
                             key={link.href}
                             href={link.href}
-                            prefetch={false}
                             onClick={() => setIsMobileOpen(false)}
                             className={`flex items-center space-x-3 px-3 py-2.5 rounded-xl text-xs font-semibold ${
                               isActive

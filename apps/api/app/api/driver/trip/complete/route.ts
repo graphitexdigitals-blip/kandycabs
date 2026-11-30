@@ -36,6 +36,10 @@ export async function POST(req: NextRequest) {
       statePermitAmount = 0,
       airportFeeAmount = 0,
       parkingAmount = 0,
+      chargingAmount = 0,
+      foodAmount = 0,
+      generalAmount = 0,
+      addedExpenses = [],
       paymentMethod = 'CASH', // CASH or UPI_QR
       actualDropLat,
       actualDropLng,
@@ -125,6 +129,9 @@ export async function POST(req: NextRequest) {
     const parsedStatePermit = Math.max(0, parseFloat(String(statePermitAmount)) || 0);
     const parsedAirportFee = Math.max(0, parseFloat(String(airportFeeAmount)) || 0);
     const parsedParking = Math.max(0, parseFloat(String(parkingAmount)) || 0);
+    const parsedCharging = Math.max(0, parseFloat(String(chargingAmount)) || 0);
+    const parsedFood = Math.max(0, parseFloat(String(foodAmount)) || 0);
+    const parsedGeneral = Math.max(0, parseFloat(String(generalAmount)) || 0);
 
     const calculatedToll =
       parsedNhToll +
@@ -133,7 +140,7 @@ export async function POST(req: NextRequest) {
       parsedStatePermit +
       parsedAirportFee;
     const parsedToll = calculatedToll > 0 ? calculatedToll : Math.max(0, parseFloat(String(tollAmount)) || 0);
-    const totalExtraCharges = parsedToll + parsedParking;
+    const totalExtraCharges = parsedToll + parsedParking + parsedCharging + parsedFood + parsedGeneral;
 
     const isPayLater =
       paymentMethod === 'PAY_LATER' ||
@@ -235,6 +242,10 @@ export async function POST(req: NextRequest) {
               statePermitAmount: parsedStatePermit,
               airportFeeAmount: parsedAirportFee,
               parkingAmount: parsedParking,
+              chargingAmount: parsedCharging,
+              foodAmount: parsedFood,
+              generalAmount: parsedGeneral,
+              addedExpenses: Array.isArray(addedExpenses) ? addedExpenses : [],
               totalExtraCharges,
               driverPayeeAmount: updatedDriverPayee,
               totalBalanceCollected: isPayLater ? 0 : totalBalanceCollected,

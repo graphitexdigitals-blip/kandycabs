@@ -1,0 +1,17 @@
+<svg viewBox="0 0 1400 120" preserveAspectRatio="none" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <!-- Arabian Sea subtle coastal fill -->
+    <path d="M 0 0 L 130 0 Q 140 30 130 65 Q 120 90 125 120 L 0 120 Z" fill="#ffffff" fill-opacity="0.04" />
+
+    <!-- Netravati & Gurupura Rivers -->
+    <path d="M 1420 75 Q 1150 65 950 82 T 650 78 T 380 92 Q 240 100 130 96 L 120 115 Q 240 120 390 108 T 660 92 T 960 96 T 1420 88 Z" fill="#ffffff" fill-opacity="0.07" stroke="#ffffff" stroke-width="0.75" stroke-opacity="0.12" />
+    <path d="M 130 92 Q 135 60 145 35 T 210 -10 L 225 -10 Q 160 35 150 62 T 140 94 Z" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-width="0.75" stroke-opacity="0.12" />
+
+    <!-- Minor City Streets (barely visible, faint texture) -->
+    <path d="M 140 10 L 152 85 M 156 10 L 168 85 M 172 10 L 184 85 M 188 10 L 200 85 M 204 10 L 216 85 M 220 10 L 232 85 M 236 10 L 248 85 M 252 10 L 264 85 M 268 10 L 280 85 M 284 10 L 296 85 M 300 10 L 312 85 M 316 10 L 328 85 M 332 10 L 344 85 M 348 10 L 360 85 M 140 15 L 360 23 M 140 29 L 360 37 M 140 43 L 360 51 M 140 57 L 360 65 M 140 71 L 360 79 M 360 5 L 375 115 M 392 5 L 407 115 M 424 5 L 439 115 M 456 5 L 471 115 M 488 5 L 503 115 M 520 5 L 535 115 M 552 5 L 567 115 M 584 5 L 599 115 M 616 5 L 631 115 M 648 5 L 663 115 M 680 5 L 695 115 M 712 5 L 727 115 M 744 5 L 759 115 M 776 5 L 791 115 M 808 5 L 823 115 M 840 5 L 855 115 M 872 5 L 887 115 M 904 5 L 919 115 M 936 5 L 951 115 M 968 5 L 983 115 M 1000 5 L 1015 115 M 1032 5 L 1047 115 M 1064 5 L 1079 115 M 1096 5 L 1111 115 M 1128 5 L 1143 115 M 1160 5 L 1175 115 M 1192 5 L 1207 115 M 1224 5 L 1239 115 M 1256 5 L 1271 115 M 1288 5 L 1303 115 M 1320 5 L 1335 115 M 1352 5 L 1367 115 M 1384 5 L 1399 115 M 360 10 L 1400 15 M 360 32 L 1400 37 M 360 54 L 1400 59 M 360 76 L 1400 81 M 360 98 L 1400 103" stroke="#ffffff" stroke-width="0.45" stroke-opacity="0.08" />
+
+    <!-- Secondary Roads -->
+    <path d="M 150 45 Q 220 55 260 70 M 140 85 Q 210 80 250 100 M 180 65 Q 240 50 310 40 T 480 35 M 250 100 Q 320 110 450 115 T 720 105 M 310 40 Q 420 25 580 40 T 820 30 T 1100 40 M 480 35 Q 560 60 650 62 M 680 -10 Q 720 35 750 65 T 780 130 M 920 -10 Q 950 40 980 75 T 1020 130 M 1180 -10 Q 1210 45 1240 80 T 1280 130" stroke="#ffffff" stroke-width="0.7" stroke-opacity="0.15" stroke-linecap="round" />
+
+    <!-- Major Highways (NH-66, NH-73, Airport Road) -->
+    <path d="M 160 -10 Q 170 30 180 65 Q 185 90 190 130 M 163 -10 Q 173 30 183 65 Q 188 90 193 130 M 180 65 Q 380 70 650 62 T 1050 68 T 1420 55 M 180 68 Q 380 73 650 65 T 1050 71 T 1420 58 M 180 65 Q 260 30 350 -10 M 182 66 Q 262 31 352 -10" stroke="#ffffff" stroke-width="0.9" stroke-opacity="0.22" stroke-linecap="round" />
+  </svg>

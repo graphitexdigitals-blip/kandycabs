@@ -297,7 +297,7 @@ function normalizeInvoiceData(raw: any): any {
       addressLine1: '',
       addressLine2: '',
       gstin: '29AIEPR4688P1Z4',
-      website: 'www.kandycabs.in',
+      website: 'www.kandycabs.com',
       email: 'kandycabsmlr@gmail.com',
     },
   };
@@ -421,7 +421,7 @@ export function TaxInvoiceModal({
                   GSTIN: 29AIEPR4688P1Z4
                 </p>
                 <p className="text-[10px] text-slate-500 mt-0.5">
-                  Website: www.kandycabs.in &nbsp;|&nbsp; Email: kandycabsmlr@gmail.com
+                  Website: www.kandycabs.com &nbsp;|&nbsp; Email: kandycabsmlr@gmail.com
                 </p>
               </div>
             </div>

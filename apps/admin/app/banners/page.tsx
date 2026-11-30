@@ -70,7 +70,7 @@ const PRESET_TEMPLATES = [
     bannerType: 'PROMO_GRAPHIC' as const,
     showTextOverlay: false,
     showCtaButton: true,
-    linkUrl: 'https://kandycabs.com/offers',
+    linkUrl: 'https://www.kandycabs.com/offers',
     image: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=1200&auto=format&fit=crop&q=80',
   },
 ];
@@ -242,7 +242,7 @@ export default function AdminBannersPage() {
     <div className="min-h-screen bg-[#f4f7fc] flex flex-col font-sans">
       <AdminNavbar />
 
-      <main className="flex-1 w-full px-4 sm:px-6 lg:pl-6 lg:pr-24 py-4 sm:py-6 space-y-4">
+      <main className="flex-1 w-full px-4 sm:px-6 lg:pl-6 lg:pr-72 py-4 sm:py-6 space-y-4">
         {/* Header Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-3.5 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
           <div>

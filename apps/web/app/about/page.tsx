@@ -9,129 +9,174 @@ export default function AboutPage() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
+    <div className="min-h-screen bg-white flex flex-col font-sans">
       <CustomerHeader activeNav="about" onOpenAuth={() => setAuthModalOpen(true)} />
 
-      {/* Hero Section */}
-      <section className="bg-[#162232] text-white py-12 sm:py-16 px-4">
-        <div className="max-w-5xl mx-auto text-center space-y-4">
-          <span className="inline-block px-3 py-1 bg-orange-500/20 text-[#f0750f] rounded-full text-xs font-bold uppercase tracking-wider border border-orange-500/30">
+      {/* Main Content Area - Simple, Editorial & Clean (No Cards, No Fleets) */}
+      <main className="flex-1 max-w-4xl mx-auto w-full px-4 sm:px-6 py-10 sm:py-16">
+        {/* Header Title Section */}
+        <div className="border-b border-slate-200 pb-8 mb-10">
+          <span className="text-xs font-semibold text-[#f0750f] tracking-widest uppercase block mb-2">
             About Kandy Cabs
           </span>
-          <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white">
-            Safe, Reliable & Hassle-Free Rides
+          <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-slate-900 tracking-tight leading-snug">
+            Safe, Reliable & Hassle-Free Travel Since 2012
           </h1>
-          <p className="text-slate-300 text-sm sm:text-lg max-w-2xl mx-auto font-normal leading-relaxed">
-            Karnataka’s premier intercity & local cab service — providing clean AC vehicles, transparent pricing, verified drivers, and 24/7 dedicated travel assistance.
+          <p className="text-sm sm:text-base text-slate-500 mt-2 font-normal">
+            14 Years of Experience on the Roads of Karnataka and South India
           </p>
         </div>
-      </section>
 
-      {/* Main Content */}
-      <main className="max-w-5xl mx-auto px-4 py-10 sm:py-14 space-y-12 flex-1">
-        {/* Core Values / Why Choose Us */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition-shadow space-y-3">
-            <div className="w-12 h-12 bg-orange-50 rounded-xl flex items-center justify-center text-[#f0750f]">
-              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-              </svg>
-            </div>
-            <h3 className="text-lg font-bold text-slate-900">Safety & Verification First</h3>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Every driver partner undergoes background checks and commercial vehicle verification. Your rides are monitored with live GPS tracking for complete peace of mind.
+        {/* Narrative & Founder Image Section */}
+        <section className="grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-12 items-start mb-12">
+          {/* Left: Detailed Story Prose */}
+          <div className="md:col-span-7 lg:col-span-8 space-y-5 text-slate-700 text-sm sm:text-base leading-relaxed">
+            <p>
+              <strong>Kandy Cabs</strong> is a trusted travel and transportation service provider, established in 2012, committed to delivering safe, reliable, and hassle-free travel experiences. With 14 years of experience on the roads, we strive to provide professional service, comfortable journeys, and dependable transportation solutions for individuals, families, businesses, and groups.
+            </p>
+            <p>
+              We specialize in <strong>Outstation One-Way Drops, Outstation Round Trips, Local Travel Packages, Airport Transfers, Corporate Travel Services, and Pilgrimage Tours</strong>. Our services are designed to meet diverse travel needs with a focus on punctuality, customer satisfaction, safety, and transparency.
+            </p>
+            <p>
+              At Kandy Cabs, we believe every journey deserves care, comfort, and reliability. Our commitment is to make every trip smooth and convenient through professional coordination, well-maintained vehicles, and dedicated customer support.
+            </p>
+            <p>
+              Whether you are travelling for business, leisure, airport transfers, or religious visits, Kandy Cabs is committed to making your journey comfortable and worry-free.
             </p>
           </div>
 
-          <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition-shadow space-y-3">
-            <div className="w-12 h-12 bg-emerald-50 rounded-xl flex items-center justify-center text-emerald-600">
-              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
+          {/* Right: Founder Sample Image & Caption */}
+          <div className="md:col-span-5 lg:col-span-4">
+            <div className="bg-slate-50 rounded-2xl p-3 border border-slate-100">
+              <div className="relative aspect-[4/5] w-full rounded-xl overflow-hidden bg-slate-200">
+                <img
+                  src="/images/founder-sample.jpg"
+                  alt="Founder, Kandy Cabs"
+                  className="w-full h-full object-cover object-top"
+                />
+              </div>
+              <div className="mt-3 px-1">
+                <h3 className="text-sm font-bold text-slate-900">Leadership & Founder</h3>
+                <span className="text-xs text-[#f0750f] font-semibold block">Founder & Managing Director</span>
+                <p className="text-xs text-slate-500 italic mt-2 leading-relaxed border-t border-slate-200/80 pt-2">
+                  &ldquo;Every trip is a personal responsibility. From our very first ride in 2012 to today, our philosophy remains unchanged: treat every traveler with care, transparency, and dependable punctuality.&rdquo;
+                </p>
+              </div>
             </div>
-            <h3 className="text-lg font-bold text-slate-900">Transparent Pricing</h3>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              No hidden charges, surge surprises, or last-minute cancellation penalties. All toll taxes, driver allowances, and GST rates are displayed upfront before booking.
-            </p>
           </div>
+        </section>
 
-          <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition-shadow space-y-3">
-            <div className="w-12 h-12 bg-blue-50 rounded-xl flex items-center justify-center text-blue-600">
-              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
-            <h3 className="text-lg font-bold text-slate-900">Guaranteed On-Time Pickups</h3>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              We understand the urgency of catching flights or reaching meetings on time. Our drivers arrive at least 15 minutes before scheduled pickup times.
-            </p>
-          </div>
-        </div>
-
-        {/* Our Story / Who We Are */}
-        <div className="bg-white rounded-2xl p-6 sm:p-10 border border-slate-100 shadow-sm space-y-4">
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-            Our Mission & Commitment
+        {/* Extended Section: Our Journey & Milestones */}
+        <section className="border-t border-slate-200 pt-10 mb-12">
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 mb-4">
+            Our Journey & Milestone Timeline
           </h2>
-          <p className="text-sm sm:text-base text-slate-700 leading-relaxed">
-            Founded with a vision to redefine outstation and intercity travel in South India, Kandy Cabs connects travelers between key hubs like <strong>Mangalore, Bangalore, Mysore, Udupi, Coorg, Chikmagalur, Kasaragod, and Goa</strong>.
-          </p>
-          <p className="text-sm sm:text-base text-slate-700 leading-relaxed">
-            Whether you need a quick airport transfer to Mangalore International Airport (IXE) or Kempegowda International Airport (BLR), a scenic family pilgrimage, or a multi-day corporate booking, our dedicated fleet of Sedans, SUVs, and Crystas ensures comfort at every mile.
-          </p>
-        </div>
-
-        {/* Fleet Range */}
-        <div className="space-y-6">
-          <div className="text-center">
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">Our Premium Fleet</h2>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">Well-maintained, clean, air-conditioned cabs for every requirement</p>
+          <div className="space-y-4 text-sm sm:text-base text-slate-700 leading-relaxed">
+            <p>
+              Starting in 2012 with a modest fleet and a passionate team in Mangaluru, Kandy Cabs recognized the critical need for transparent, surge-free travel across the Coastal Karnataka and Western Ghats corridors. Over the past 14 years, we have safely chauffeured tens of thousands of passengers across Bengaluru, Mysuru, Udupi, Coorg, Chikmagalur, Kasaragod, Goa, and beyond.
+            </p>
+            <p>
+              Today, our operations blend experienced highway drivers with digital pre-booking convenience, ensuring round-the-clock availability for family vacations, emergency airport departures, corporate events, and sacred pilgrimage circuits.
+            </p>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white p-5 rounded-xl border border-slate-100 shadow-sm text-center space-y-2">
-              <span className="text-2xl">🚗</span>
-              <h4 className="font-bold text-slate-900 text-base">Hatchback</h4>
-              <p className="text-xs text-slate-500">WagonR, Tiago • 4 Seats • Budget-friendly</p>
-            </div>
-            <div className="bg-white p-5 rounded-xl border border-slate-100 shadow-sm text-center space-y-2">
-              <span className="text-2xl">🚘</span>
-              <h4 className="font-bold text-slate-900 text-base">Prime Sedan</h4>
-              <p className="text-xs text-slate-500">Dzire, Etios • 4 Seats • Top comfort & boot space</p>
-            </div>
-            <div className="bg-white p-5 rounded-xl border border-slate-100 shadow-sm text-center space-y-2">
-              <span className="text-2xl">🚙</span>
-              <h4 className="font-bold text-slate-900 text-base">Family SUV</h4>
-              <p className="text-xs text-slate-500">Ertiga, Rumion • 6-7 Seats • Group travel</p>
-            </div>
-            <div className="bg-white p-5 rounded-xl border border-slate-100 shadow-sm text-center space-y-2">
-              <span className="text-2xl">🚐</span>
-              <h4 className="font-bold text-slate-900 text-base">Innova Crysta</h4>
-              <p className="text-xs text-slate-500">Innova Crysta • 7 Seats • Ultimate luxury</p>
-            </div>
-          </div>
-        </div>
+        </section>
 
-        {/* Book Now Call to Action */}
-        <div className="bg-[#162232] text-white rounded-2xl p-6 sm:p-10 text-center space-y-4">
-          <h3 className="text-xl sm:text-3xl font-black">Ready for your journey?</h3>
-          <p className="text-xs sm:text-sm text-slate-300 max-w-lg mx-auto">
-            Book your cab online in seconds with zero hassle and instant driver confirmation.
-          </p>
-          <div className="pt-2">
+        {/* Extended Section: What We Specialize In */}
+        <section className="border-t border-slate-200 pt-10 mb-12">
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 mb-4">
+            Our Comprehensive Travel Services
+          </h2>
+          <ul className="space-y-3 text-sm sm:text-base text-slate-700 leading-relaxed list-disc list-inside">
+            <li>
+              <strong>Outstation One-Way Drops:</strong> Pay only for the distance you travel with zero return fare charges between key South Indian cities.
+            </li>
+            <li>
+              <strong>Outstation Round Trips & Sightseeing:</strong> Multi-day holiday packages with experienced drivers who double as local route advisors.
+            </li>
+            <li>
+              <strong>24/7 Airport Transfers:</strong> Punctual pickups and drops for Mangaluru International Airport (IXE) and Kempegowda International Airport (BLR) with flight tracking.
+            </li>
+            <li>
+              <strong>Temple & Pilgrimage Circuits:</strong> Respectful, unhurried darshan tours covering Kukke Subramanya, Dharmasthala, Kateel, Kollur Mookambika, Murudeshwar, and Gokarna.
+            </li>
+            <li>
+              <strong>Corporate & Executive Travel:</strong> Clean, quiet, and air-conditioned travel solutions tailored for business meetings, conferences, and delegatory visits.
+            </li>
+            <li>
+              <strong>Local Hourly City Rentals:</strong> Flexible 4-hour, 8-hour, and full-day cabs for hospital visits, shopping tours, and family outings.
+            </li>
+          </ul>
+        </section>
+
+        {/* Extended Section: The Kandy Cabs Promise */}
+        <section className="border-t border-slate-200 pt-10 mb-12">
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 mb-4">
+            The Kandy Cabs Core Promise
+          </h2>
+          <div className="space-y-4 text-sm sm:text-base text-slate-700 leading-relaxed">
+            <p>
+              <strong>1. Zero Hidden Charges:</strong> All tolls, driver allowances, state permits, and GST are calculated upfront with 100% transparency.
+            </p>
+            <p>
+              <strong>2. Punctuality Guarantee:</strong> Our chauffeurs arrive at least 15 minutes before your scheduled departure time so you never miss a flight, train, or meeting.
+            </p>
+            <p>
+              <strong>3. Verified Chauffeurs:</strong> Every driver partner undergoes background verification, commercial license vetting, and defensive highway training.
+            </p>
+            <p>
+              <strong>4. Vehicle Sanitation & Safety:</strong> Every cab is thoroughly cleaned, mechanically inspected, and GPS-monitored before dispatch.
+            </p>
+          </div>
+        </section>
+
+        {/* Brand Contact & Details */}
+        <section className="border-t border-slate-200 pt-10 pb-6">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+            <div>
+              <h3 className="text-xl font-extrabold text-slate-900 tracking-tight">
+                KANDY CABS
+              </h3>
+              <p className="text-xs font-bold text-[#f0750f] uppercase tracking-wider mt-0.5">
+                Safe | Reliable | Hassle-Free
+              </p>
+              <div className="mt-3 text-xs sm:text-sm text-slate-600 space-y-1">
+                <p>
+                  <strong>Website:</strong>{' '}
+                  <a href="https://www.kandycabs.com" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+                    www.kandycabs.com
+                  </a>
+                </p>
+                <p>
+                  <strong>Email:</strong>{' '}
+                  <a href="mailto:kandycabsmlr@gmail.com" className="text-blue-600 hover:underline">
+                    kandycabsmlr@gmail.com
+                  </a>
+                </p>
+                <p>
+                  <strong>Customer Helpline:</strong> +91 9481086058
+                </p>
+              </div>
+            </div>
+
             <Link
               href="/"
-              className="inline-block bg-[#f0750f] hover:bg-[#d96509] text-white font-extrabold text-sm sm:text-base px-6 py-3 rounded-xl shadow-lg transition-all active:scale-95"
+              className="inline-flex items-center gap-2 px-6 py-3 bg-[#f0750f] hover:bg-[#d96509] text-white font-bold text-sm rounded-xl shadow-sm transition active:scale-95 flex-shrink-0"
             >
-              Book a Cab Now →
+              <span>Book Your Cab Online</span>
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+              </svg>
             </Link>
           </div>
-        </div>
+        </section>
       </main>
 
-      {/* Footer */}
-      <footer className="bg-white border-t border-slate-200 py-6 text-center text-xs text-slate-500">
-        <p>© {new Date().getFullYear()} Kandy Cabs. Safe | Reliable | Hassle-Free. All rights reserved.</p>
-        <p className="mt-1">Website: www.kandycabs.in • Email: kandycabsmlr@gmail.com • Contact: +91 9481086058</p>
+      {/* Simple Footer */}
+      <footer className="bg-slate-50 border-t border-slate-200 py-6 text-center text-xs text-slate-500">
+        <p>&copy; {new Date().getFullYear()} Kandy Cabs. Safe | Reliable | Hassle-Free. All rights reserved.</p>
+        <p className="mt-1">
+          Website: <a href="https://www.kandycabs.com" className="hover:underline">www.kandycabs.com</a> &bull; Email: <a href="mailto:kandycabsmlr@gmail.com" className="hover:underline">kandycabsmlr@gmail.com</a>
+        </p>
       </footer>
 
       {/* Web Auth Modal */}

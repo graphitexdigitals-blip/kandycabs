@@ -271,7 +271,7 @@ export function AdminTaxInvoiceModal({
                     GSTIN: {invoice.company?.gstin || '29AIEPR4688P1Z4'}
                   </p>
                   <p className="text-[10px] text-slate-500">
-                    {invoice.company?.website || 'www.kandycabs.in'} • {invoice.company?.email || 'kandycabsmlr@gmail.com'}
+                    {invoice.company?.website || 'www.kandycabs.com'} • {invoice.company?.email || 'kandycabsmlr@gmail.com'}
                   </p>
                 </div>
               </div>
@@ -558,7 +558,7 @@ export function AdminTaxInvoiceModal({
                   Thank you for choosing {invoice.company?.name || 'KANDY CABS'}
                 </p>
                 <p className="text-[10px] font-semibold text-slate-600 mt-0.5">
-                  {invoice.company?.tagline || 'Safe | Reliable | Hassle-Free'} • {invoice.company?.website || 'www.kandycabs.in'} • {invoice.company?.email || 'kandycabsmlr@gmail.com'}
+                  {invoice.company?.tagline || 'Safe | Reliable | Hassle-Free'} • {invoice.company?.website || 'www.kandycabs.com'} • {invoice.company?.email || 'kandycabsmlr@gmail.com'}
                 </p>
                 <p className="text-[9px] text-slate-400 text-right mt-2">
                   {invoice.company?.name || 'KANDY CABS'} | GSTIN: {invoice.company?.gstin || '29AIEPR4688P1Z4'}

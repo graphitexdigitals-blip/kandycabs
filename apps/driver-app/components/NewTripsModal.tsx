@@ -61,6 +61,8 @@ interface NewTripsModalProps {
   decliningId?: string | null;
   driver?: any;
   acceptedDispatches?: Record<string, string>;
+  onlineStatus?: boolean;
+  onToggleOnline?: (val: boolean) => Promise<void>;
 }
 
 export function NewTripsModal({
@@ -76,6 +78,8 @@ export function NewTripsModal({
   decliningId,
   driver,
   acceptedDispatches,
+  onlineStatus = false,
+  onToggleOnline,
 }: NewTripsModalProps) {
   const { t } = useTranslation();
   const router = useRouter();
@@ -237,6 +241,8 @@ export function NewTripsModal({
                       isOnTrip={false}
                       activeBooking={activeBooking}
                       driver={driver}
+                      onlineStatus={onlineStatus}
+                      onToggleOnline={onToggleOnline}
                       onClose={onClose}
                       onSelectBooking={onSelectBooking}
                       router={router}

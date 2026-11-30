@@ -107,6 +107,8 @@ interface UpcomingTripsModalProps {
   upcomingBookings: any[];
   activeBooking?: any;
   driver?: any;
+  onlineStatus?: boolean;
+  onToggleOnline?: (val: boolean) => Promise<void>;
   onSelectBooking?: (bookingId: string) => void;
   onOpenAssignedBooking?: (bookingId?: string) => void;
   onCancelBooking?: (bookingId: string, reason?: string) => Promise<void>;
@@ -118,6 +120,8 @@ export function UpcomingTripsModal({
   upcomingBookings = [],
   activeBooking,
   driver,
+  onlineStatus = false,
+  onToggleOnline,
   onSelectBooking,
   onOpenAssignedBooking,
   onCancelBooking,
@@ -484,6 +488,8 @@ export function UpcomingTripsModal({
                           isOnTrip={true}
                           activeBooking={activeBooking}
                           driver={driver}
+                          onlineStatus={onlineStatus}
+                          onToggleOnline={onToggleOnline}
                           onClose={onClose}
                           onSelectBooking={onSelectBooking}
                           onOpenAssignedBooking={onOpenAssignedBooking}
@@ -507,6 +513,8 @@ export function UpcomingTripsModal({
                           isOnTrip={false}
                           activeBooking={activeBooking}
                           driver={driver}
+                          onlineStatus={onlineStatus}
+                          onToggleOnline={onToggleOnline}
                           onClose={onClose}
                           onSelectBooking={onSelectBooking}
                           onOpenAssignedBooking={onOpenAssignedBooking}
@@ -542,6 +550,8 @@ export function UpcomingTripsModal({
                           isOnTrip={false}
                           activeBooking={activeBooking}
                           driver={driver}
+                          onlineStatus={onlineStatus}
+                          onToggleOnline={onToggleOnline}
                           onClose={onClose}
                           onSelectBooking={onSelectBooking}
                           onOpenAssignedBooking={onOpenAssignedBooking}
@@ -617,6 +627,8 @@ export function UpcomingTripsModal({
                         isOnTrip={isTripInProcess}
                         activeBooking={activeBooking}
                         driver={driver}
+                        onlineStatus={onlineStatus}
+                        onToggleOnline={onToggleOnline}
                         onClose={onClose}
                         onSelectBooking={onSelectBooking}
                         onOpenAssignedBooking={onOpenAssignedBooking}
@@ -643,6 +655,8 @@ export function UpcomingTripCard({
   isOnTrip,
   activeBooking,
   driver,
+  onlineStatus = false,
+  onToggleOnline,
   onClose,
   onSelectBooking,
   onOpenAssignedBooking,
@@ -656,6 +670,8 @@ export function UpcomingTripCard({
   isOnTrip?: boolean;
   activeBooking?: any;
   driver?: any;
+  onlineStatus?: boolean;
+  onToggleOnline?: (val: boolean) => Promise<void>;
   onClose: () => void;
   onSelectBooking?: (id: string) => void;
   onOpenAssignedBooking?: (bookingId?: string) => void;
@@ -874,7 +890,24 @@ export function UpcomingTripCard({
       : trip.tripType.replace(/_/g, ' ')
     : 'ONEWAY';
 
-  const vehicleDisplay = getFleetDisplay(trip).display;
+  const fleetInfo = getFleetDisplay(trip);
+  const vehicleDisplay =
+    fleetInfo.display ||
+    trip?.fleetName ||
+    trip?.selectedVehicleName ||
+    trip?.vehicleName ||
+    trip?.vehicle?.model ||
+    (trip?.vehicle?.plateNumber ? `Vehicle (${trip.vehicle.plateNumber})` : '') ||
+    (driver?.vehicles?.[0]?.plateNumber
+      ? `${driver.vehicles[0].category || 'Vehicle'} (${driver.vehicles[0].plateNumber})`
+      : 'Sedan – Swift Dzire');
+
+  const vehiclePlate =
+    trip?.vehicle?.plateNumber ||
+    trip?.plateNumber ||
+    (driver?.vehicles && Array.isArray(driver.vehicles) && driver.vehicles.length > 0
+      ? driver.vehicles.find((v: any) => v.category === fleetInfo.category)?.plateNumber || driver.vehicles[0]?.plateNumber
+      : null);
 
   const activeVendorCost = Math.round(
     Number(trip?.driverPayeeAmount || 0) > 0
@@ -888,14 +921,7 @@ export function UpcomingTripCard({
   );
   const activeVehicleCharges = Math.max(0, activeVendorCost - activeAllowance);
 
-  const handleSlideStartTrip = async () => {
-    if (driver?.verificationStatus !== 'APPROVED') {
-      Alert.alert(
-        'Account Pending Approval',
-        'Your account is currently under Admin Review. You cannot start any trip until the admin approves your account.'
-      );
-      return;
-    }
+  const executeSlideStartTrip = async () => {
     setIsStartingTrip(true);
     try {
       if (trip?.id) {
@@ -945,6 +971,38 @@ export function UpcomingTripCard({
     } finally {
       setIsStartingTrip(false);
     }
+  };
+
+  const handleSlideStartTrip = async () => {
+    if (driver?.verificationStatus !== 'APPROVED') {
+      Alert.alert(
+        'Account Pending Approval',
+        'Your account is currently under Admin Review. You cannot start any trip until the admin approves your account.'
+      );
+      return;
+    }
+
+    if (!onlineStatus) {
+      Alert.alert(
+        'Please Go Online',
+        'You are currently Offline. Please go Online before starting the trip.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Go Online & Start',
+            onPress: async () => {
+              if (onToggleOnline) {
+                await onToggleOnline(true);
+              }
+              await executeSlideStartTrip();
+            },
+          },
+        ]
+      );
+      return;
+    }
+
+    await executeSlideStartTrip();
   };
 
   return (
@@ -1044,9 +1102,14 @@ export function UpcomingTripCard({
             <Ionicons name="car-sport" size={22} color="#0f2744" style={styles.infoCellIcon} />
             <View style={styles.infoCellContent}>
               <Text style={styles.infoCellLabel}>Vehicle</Text>
-              <Text style={styles.infoCellValue} numberOfLines={2}>
+              <Text style={styles.infoCellValue} numberOfLines={1}>
                 {vehicleDisplay}
               </Text>
+              {Boolean(vehiclePlate) && (
+                <Text style={styles.infoCellSubPhone} numberOfLines={1}>
+                  {vehiclePlate}
+                </Text>
+              )}
             </View>
           </View>
 
@@ -1197,6 +1260,14 @@ export function UpcomingTripCard({
             </View>
           ) : isPhoneReleased ? (
             <View style={styles.sliderContainer}>
+              {!onlineStatus && (
+                <View style={{ marginBottom: 8, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: '#fef2f2', borderRadius: 8, borderWidth: 1, borderColor: '#fecaca', flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
+                  <Ionicons name="alert-circle" size={14} color="#dc2626" style={{ marginRight: 6 }} />
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#dc2626' }}>
+                    You are Offline — Switch to Online to start trip
+                  </Text>
+                </View>
+              )}
               <SlideToAccept
                 onAccept={handleSlideStartTrip}
                 isAccepting={isStartingTrip}

@@ -627,7 +627,7 @@ Support: +91 9786452563`;
     <div className="min-h-screen bg-[#f8fafc] text-[#0F172A] flex flex-col font-sans">
       <AdminNavbar />
 
-      <main className="flex-1 w-full px-4 sm:px-6 lg:pl-6 lg:pr-24 py-6 sm:py-7 space-y-6">
+      <main className="flex-1 w-full px-4 sm:px-6 lg:pl-6 lg:pr-72 py-6 sm:py-7 space-y-6">
         {/* Page Title & Top Actions Bar */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-1">
           <div>

@@ -8,7 +8,7 @@ import { useAuth } from '@/lib/AuthContext';
 
 interface CustomerHeaderProps {
   onOpenAuth?: () => void;
-  activeNav?: 'home' | 'about' | 'support' | 'booking' | 'fleets' | 'bookings';
+  activeNav?: 'home' | 'about' | 'support' | 'blog' | 'booking' | 'fleets' | 'bookings';
 }
 
 export function CustomerHeader({ onOpenAuth, activeNav = 'home' }: CustomerHeaderProps) {
@@ -91,6 +91,16 @@ export function CustomerHeader({ onOpenAuth, activeNav = 'home' }: CustomerHeade
           >
             Support
           </Link>
+          <Link
+            href="/blog"
+            className={`text-sm lg:text-base font-bold tracking-wide transition-all py-1 ${
+              activeNav === 'blog'
+                ? 'text-[#f0750f] border-b-2 border-[#f0750f]'
+                : 'text-slate-200 hover:text-white hover:text-[#f0750f]'
+            }`}
+          >
+            Blog
+          </Link>
         </nav>
 
         {/* Right Section: Download App, Good Evening [User] (Desktop), and Hamburger Toggle (Mobile/Tab) */}
@@ -147,7 +157,9 @@ export function CustomerHeader({ onOpenAuth, activeNav = 'home' }: CustomerHeade
                   <button
                     onClick={async () => {
                       setShowUserMenu(false);
-                      await logout();
+                      try {
+                        await logout();
+                      } catch (_) {}
                       router.push('/');
                     }}
                     className="w-full text-left flex items-center gap-2 px-4 py-2.5 text-xs font-medium text-red-600 hover:bg-red-50"
@@ -311,6 +323,21 @@ export function CustomerHeader({ onOpenAuth, activeNav = 'home' }: CustomerHeade
                   Support
                 </Link>
 
+                <Link
+                  href="/blog"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-bold transition-all ${
+                    activeNav === 'blog'
+                      ? 'bg-[#f0750f] text-white shadow-md shadow-orange-500/20'
+                      : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100'
+                  }`}
+                >
+                  <svg className="w-5 h-5 text-current flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" />
+                  </svg>
+                  Blog & Travel Guides
+                </Link>
+
                 {isAuthenticated && (
                   <Link
                     href="/customer/dashboard"
@@ -348,7 +375,9 @@ export function CustomerHeader({ onOpenAuth, activeNav = 'home' }: CustomerHeade
                 <button
                   onClick={async () => {
                     setMobileMenuOpen(false);
-                    await logout();
+                    try {
+                      await logout();
+                    } catch (_) {}
                     router.push('/');
                   }}
                   className="w-full flex items-center justify-center gap-2 px-4 py-3 text-sm font-bold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 rounded-xl border border-red-200 transition-colors active:scale-98"

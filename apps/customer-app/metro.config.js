@@ -27,7 +27,11 @@ config.resolver.blockList = [
   /[\\\/]apps[\\\/]admin[\\\/]\.next[\\\/]/,
 ];
 
-const projectReact = path.resolve(projectRoot, 'node_modules/react');
+const fs = require('fs');
+let projectReact = path.resolve(projectRoot, 'node_modules/react');
+if (!fs.existsSync(projectReact)) {
+  projectReact = path.resolve(monorepoRoot, 'node_modules/react');
+}
 
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (moduleName === 'react') {

@@ -951,6 +951,7 @@ export default function MyBookingsScreen() {
               isSmallDevice && { padding: 8 },
             ]}
             showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
             refreshControl={
               <RefreshControl
                 refreshing={refreshing}

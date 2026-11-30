@@ -33,6 +33,8 @@ import {
 import {
   setTripWaitingState,
   getTripWaitingState,
+  getTripWaitingStateSync,
+  getTripWaitingStateAsync,
   clearTripWaitingState,
   setTripDestinationReached,
   isTripDestinationReached,
@@ -73,6 +75,20 @@ const formatSessionDuration = (totalSecs: number) => {
   return `${secs}s`;
 };
 
+const formatSessionTimeRange = (s: any) => {
+  const sessionDate = s.id && !isNaN(Number(s.id)) ? new Date(Number(s.id)) : new Date();
+  const dayName = sessionDate.toLocaleDateString('en-US', { weekday: 'short' });
+  const dayNum = sessionDate.getDate();
+  const ordinal = getOrdinal(dayNum);
+  const hours = sessionDate.getHours();
+  const ampm = hours >= 12 ? 'PM' : 'AM';
+
+  const start = String(s.startedAt || '—').trim();
+  const stop = String(s.stoppedAt || '—').trim();
+  const cleanStart = start.replace(/\s*(AM|PM)/i, '');
+  return `${dayName}, ${ordinal} ${ampm} • ${cleanStart}–${stop}`;
+};
+
 export default function DriverTripActiveScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -111,6 +127,17 @@ export default function DriverTripActiveScreen() {
           return;
         }
         setBooking(res.activeBooking);
+        if (res.activeBooking?.waitingState) {
+          const ws = res.activeBooking.waitingState;
+          const id = res.activeBooking.id;
+          const currentLocal = getTripWaitingStateSync(id);
+          if (!currentLocal || (!currentLocal.sessions?.length && ws.sessions?.length)) {
+            setTripWaitingState(id, ws);
+            setWaitingSessions(ws.sessions || []);
+            setTotalAccumulatedSeconds(ws.totalAccumulatedSeconds || 0);
+            setDisplaySeconds(ws.totalAccumulatedSeconds || 0);
+          }
+        }
       } else if (res.success && !res.activeBooking) {
         // No active booking — trip must be done, go home
         router.replace('/dashboard');
@@ -270,20 +297,68 @@ export default function DriverTripActiveScreen() {
   const movementAlertCountRef = useRef<number>(0);
   const lastMovementAlertTimeRef = useRef<number>(0);
 
-  // Restore saved waiting state for this booking
+  const isWaitingActiveRef = useRef(isWaitingActive);
+  const isWaitingPausedRef = useRef(isWaitingPaused);
+  const totalAccumulatedSecondsRef = useRef(totalAccumulatedSeconds);
+  const activeRunningStartedAtRef = useRef(activeRunningStartedAt);
+  const currentSessionStartTimeRef = useRef(currentSessionStartTime);
+  const waitingSessionsRef = useRef(waitingSessions);
+
+  useEffect(() => {
+    isWaitingActiveRef.current = isWaitingActive;
+    isWaitingPausedRef.current = isWaitingPaused;
+    totalAccumulatedSecondsRef.current = totalAccumulatedSeconds;
+    activeRunningStartedAtRef.current = activeRunningStartedAt;
+    currentSessionStartTimeRef.current = currentSessionStartTime;
+    waitingSessionsRef.current = waitingSessions;
+  }, [
+    isWaitingActive,
+    isWaitingPaused,
+    totalAccumulatedSeconds,
+    activeRunningStartedAt,
+    currentSessionStartTime,
+    waitingSessions,
+  ]);
+
+  // Persist current waiting timer on unmount / navigation back
+  useEffect(() => {
+    return () => {
+      const id = bookingId || booking?.id;
+      if (!id) return;
+      if (
+        isWaitingActiveRef.current ||
+        waitingSessionsRef.current.length > 0 ||
+        totalAccumulatedSecondsRef.current > 0
+      ) {
+        setTripWaitingState(id, {
+          isWaitingActive: isWaitingActiveRef.current,
+          isWaitingPaused: isWaitingPausedRef.current,
+          totalAccumulatedSeconds: totalAccumulatedSecondsRef.current,
+          activeRunningStartedAt: activeRunningStartedAtRef.current,
+          currentSessionStartTime: currentSessionStartTimeRef.current,
+          sessions: waitingSessionsRef.current,
+        });
+      }
+    };
+  }, [bookingId, booking?.id]);
+
+  // Restore saved waiting state for this booking (Sync + Async SecureStore + Server DB)
   useEffect(() => {
     const id = bookingId || booking?.id;
     if (!id) return;
-    const saved = getTripWaitingState(id);
-    if (saved) {
-      setIsWaitingActive(saved.isWaitingActive);
-      setIsWaitingPaused(saved.isWaitingPaused);
-      setTotalAccumulatedSeconds(saved.totalAccumulatedSeconds);
-      setActiveRunningStartedAt(saved.activeRunningStartedAt);
-      setCurrentSessionStartTime(saved.currentSessionStartTime);
-      setWaitingSessions(saved.sessions || []);
 
-      let initialSecs = saved.totalAccumulatedSeconds;
+    const applySavedState = (saved: any) => {
+      if (!saved) return;
+      setIsWaitingActive(Boolean(saved.isWaitingActive));
+      setIsWaitingPaused(Boolean(saved.isWaitingPaused));
+      const accSecs = Number(saved.totalAccumulatedSeconds || 0);
+      setTotalAccumulatedSeconds(accSecs);
+      setActiveRunningStartedAt(saved.activeRunningStartedAt || null);
+      setCurrentSessionStartTime(saved.currentSessionStartTime || null);
+      const sess = Array.isArray(saved.sessions) ? saved.sessions : [];
+      setWaitingSessions(sess);
+
+      let initialSecs = accSecs;
       let sessionSecs = 0;
       if (saved.isWaitingActive && !saved.isWaitingPaused && saved.activeRunningStartedAt) {
         sessionSecs = Math.max(0, Math.floor((Date.now() - saved.activeRunningStartedAt) / 1000));
@@ -291,8 +366,24 @@ export default function DriverTripActiveScreen() {
       }
       setCurrentSessionSeconds(sessionSecs);
       setDisplaySeconds(initialSecs);
+    };
+
+    // 1. Synchronous restore from memory or localStorage
+    const syncSaved = getTripWaitingStateSync(id);
+    if (syncSaved && (syncSaved.sessions?.length > 0 || syncSaved.totalAccumulatedSeconds > 0 || syncSaved.isWaitingActive)) {
+      applySavedState(syncSaved);
     }
-  }, [bookingId, booking?.id]);
+
+    // 2. Async restore from SecureStore (native mobile)
+    getTripWaitingStateAsync(id).then((asyncSaved) => {
+      if (asyncSaved && (asyncSaved.sessions?.length > 0 || asyncSaved.totalAccumulatedSeconds > 0 || asyncSaved.isWaitingActive)) {
+        applySavedState(asyncSaved);
+      } else if (booking?.waitingState) {
+        // 3. Server fallback if local storage was cleared
+        applySavedState(booking.waitingState);
+      }
+    });
+  }, [bookingId, booking?.id, booking?.waitingState]);
 
   // Live timer interval
   useEffect(() => {
@@ -407,6 +498,8 @@ export default function DriverTripActiveScreen() {
         isWaitingPaused: false,
         activeRunningStartedAt: now,
         currentSessionStartTime: timeStr,
+        totalAccumulatedSeconds,
+        sessions: waitingSessions,
       });
       driverApiClient.fetch('/api/driver/trip/waiting', {
         method: 'POST',
@@ -445,6 +538,8 @@ export default function DriverTripActiveScreen() {
         isWaitingPaused: true,
         totalAccumulatedSeconds: newTotal,
         activeRunningStartedAt: null,
+        currentSessionStartTime,
+        sessions: waitingSessions,
       });
       driverApiClient.fetch('/api/driver/trip/waiting', {
         method: 'POST',
@@ -481,6 +576,9 @@ export default function DriverTripActiveScreen() {
         isWaitingActive: true,
         isWaitingPaused: false,
         activeRunningStartedAt: now,
+        currentSessionStartTime,
+        totalAccumulatedSeconds,
+        sessions: waitingSessions,
       });
       driverApiClient.fetch('/api/driver/trip/waiting', {
         method: 'POST',
@@ -687,178 +785,144 @@ export default function DriverTripActiveScreen() {
             />
           </View>
 
-          {/* Quick Actions Row: Vehicle Breakdown & Call KandyCabs */}
+          {/* Row 1: Quick Actions (Breakdown & Call KandyCabs) */}
           <View style={styles.emergencyActionsRow}>
-            {/* Breakdown Button */}
+            {/* 1. Breakdown Pill */}
             <TouchableOpacity
               style={styles.breakdownPillButton}
               onPress={handleVehicleBreakdown}
               activeOpacity={0.82}
             >
-              <View style={styles.breakdownGradient}>
-                <Ionicons name="warning" size={16} color="#e11d48" style={{ marginRight: 6 }} />
-                <Text
-                  style={styles.breakdownPillText}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit={true}
-                  minimumFontScale={0.8}
-                >
-                  {t('active_trip.vehicle_breakdown', 'Breakdown')}
-                </Text>
-                <Ionicons name="chevron-forward" size={15} color="#be123c" />
-              </View>
+              <Ionicons name="warning" size={16} color="#dc2626" style={{ marginRight: 6 }} />
+              <Text
+                style={styles.breakdownPillText}
+                numberOfLines={1}
+              >
+                {t('active_trip.vehicle_breakdown', 'Breakdown')}
+              </Text>
+              <Ionicons name="chevron-forward" size={14} color="#64748b" style={{ marginLeft: 'auto' }} />
             </TouchableOpacity>
 
-            {/* KandyCabs Helpline Button */}
+            {/* 2. KandyCabs Helpline Pill */}
             <TouchableOpacity
               style={styles.callSupportPillButton}
               onPress={handleCallKandyCabs}
               activeOpacity={0.82}
             >
-              <View style={styles.callSupportGradient}>
-                <Ionicons name="call" size={17} color="#059669" style={{ marginRight: 6 }} />
-                <Text
-                  style={styles.callSupportPillText}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit={true}
-                  minimumFontScale={0.8}
-                >
-                  {t('active_trip.call_kandy_cabs', 'KandyCabs')}
-                </Text>
-                <Ionicons name="chevron-forward" size={15} color="#047857" />
-              </View>
+              <Ionicons name="call" size={16} color="#16a34a" style={{ marginRight: 6 }} />
+              <Text
+                style={styles.callSupportPillText}
+                numberOfLines={1}
+              >
+                {t('active_trip.call_kandy_cabs', 'KandyCabs')}
+              </Text>
+              <Ionicons name="chevron-forward" size={14} color="#64748b" style={{ marginLeft: 'auto' }} />
             </TouchableOpacity>
           </View>
 
-          {/* Customer Waiting Timer Section */}
-          <View style={styles.waitingSectionWrapper}>
-            <View
-              style={[
-                styles.waitingCardCompact,
-                isWaitingActive && styles.waitingCardActiveBorder,
-                waitingSessions.length > 0 && !isWaitingActive && styles.waitingCardRecordedBorder,
-              ]}
+          {/* Row 2: Customer Waiting + Start Capsule (Redesigned Pill with Orange Clock & Rounded Gradient CTA) */}
+          <View style={styles.waitingCapsuleCombined}>
+            <TouchableOpacity
+              style={styles.waitingCapsuleNavySide}
+              onPress={isWaitingActive ? handleStopWaiting : handleStartWaiting}
+              activeOpacity={0.85}
             >
-              {/* Header row: Status / Timer / Action Button */}
-              <View style={styles.waitingHeaderRow}>
-                <View style={styles.waitingTriggerLeft}>
-                  <Ionicons
-                    name={
-                      isWaitingActive
-                        ? 'time'
-                        : waitingSessions.length > 0
-                        ? 'checkmark-circle'
-                        : 'time-outline'
-                    }
-                    size={22}
-                    color={
-                      isWaitingActive
-                        ? '#2563eb'
-                        : waitingSessions.length > 0
-                        ? '#059669'
-                        : '#d97706'
-                    }
-                    style={styles.waitingIconPlain}
-                  />
-                  <View style={styles.waitingTriggerTexts}>
-                    <Text
-                      style={[
-                        styles.waitingTriggerTitle,
-                        isWaitingActive && { color: '#1d4ed8' },
-                        waitingSessions.length > 0 && !isWaitingActive && { color: '#047857' },
-                      ]}
-                    >
-                      {isWaitingActive
-                        ? `${getOrdinal(waitingSessions.length + 1)} Waiting in Progress`
-                        : waitingSessions.length > 0
-                        ? `Waiting Recorded (${waitingSessions.length})`
-                        : 'Customer Waiting'}
-                    </Text>
-                    {isWaitingActive ? (
-                      <View style={styles.waitingLiveTimerRow}>
-                        <Text style={styles.waitingTimerBig}>
-                          {formatTimerDisplay(currentSessionSeconds)}
-                        </Text>
-                        {totalAccumulatedSeconds > 0 && (
-                          <Text style={styles.waitingTotalSubTimer}>
-                            (Total: {formatTimerDisplay(displaySeconds)})
-                          </Text>
-                        )}
-                      </View>
-                    ) : totalAccumulatedSeconds > 0 ? (
-                      <Text style={styles.waitingTotalBadgeText}>
-                        Total: {formatTimerDisplay(totalAccumulatedSeconds)}
-                      </Text>
-                    ) : null}
-                  </View>
-                </View>
+              <Ionicons
+                name={isWaitingActive ? 'time' : 'time-outline'}
+                size={20}
+                color="#FF6500"
+                style={{ marginRight: 8 }}
+              />
+              <Text
+                style={styles.waitingCapsuleNavyLabel}
+                numberOfLines={1}
+              >
+                {isWaitingActive
+                  ? `${getOrdinal(waitingSessions.length + 1)} Waiting: ${formatTimerDisplay(currentSessionSeconds)}`
+                  : waitingSessions.length > 0
+                  ? `Customer Waiting (${formatTimerDisplay(totalAccumulatedSeconds)})`
+                  : 'Customer Waiting'}
+              </Text>
+            </TouchableOpacity>
 
-                {/* Actions on right */}
-                <View style={styles.waitingActionsRight}>
-                  {isWaitingActive ? (
-                    <TouchableOpacity
-                      style={styles.waitingStopBtnCompact}
-                      onPress={handleStopWaiting}
-                      activeOpacity={0.8}
-                    >
-                      <Ionicons name="stop" size={13} color="#ffffff" style={{ marginRight: 4 }} />
-                      <Text style={styles.waitingStopBtnTextCompact}>Stop</Text>
-                    </TouchableOpacity>
-                  ) : (
-                    <TouchableOpacity
-                      style={styles.waitingStartBtnCompact}
-                      onPress={handleStartWaiting}
-                      activeOpacity={0.8}
-                    >
-                      <Ionicons name="play" size={13} color="#ffffff" style={{ marginRight: 4 }} />
-                      <Text style={styles.waitingStartBtnTextCompact}>
-                        {waitingSessions.length === 0
-                          ? 'Start'
-                          : `Start ${getOrdinal(waitingSessions.length + 1)}`}
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
+            <TouchableOpacity
+              onPress={isWaitingActive ? handleStopWaiting : handleStartWaiting}
+              activeOpacity={0.88}
+              style={styles.waitingStartBtnTouchWrap}
+            >
+              <LinearGradient
+                colors={isWaitingActive ? ['#ef4444', '#dc2626'] : ['#FFA000', '#FF4E00']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0.8 }}
+                style={styles.waitingStartBtnGradient}
+              >
+                <Ionicons
+                  name={isWaitingActive ? 'stop' : 'play'}
+                  size={13}
+                  color="#ffffff"
+                  style={{ marginRight: 6 }}
+                />
+                <Text style={styles.waitingCapsuleActionLabel}>
+                  {isWaitingActive ? 'Stop' : 'Start'}
+                </Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          </View>
+
+          {/* Recorded Sessions Breakdown (Redesigned with Green Accent & Clean Time Range) */}
+          {waitingSessions.length > 0 && (
+            <View style={styles.waitingRecordedDrawer}>
+              <View style={styles.waitingRecordedLeftBar} />
+              <View style={styles.waitingRecordedDrawerHeader}>
+                <View style={styles.waitingRecordedDot} />
+                <Text style={styles.waitingRecordedDrawerTitle}>
+                  Recorded Meeting{' '}
+                  <Text style={styles.waitingRecordedTotalTime}>
+                    {formatTimerDisplay(totalAccumulatedSeconds)}
+                  </Text>{' '}
+                  <Text style={styles.waitingRecordedSessionCount}>
+                    ({waitingSessions.length} {waitingSessions.length === 1 ? 'session' : 'sessions'})
+                  </Text>
+                </Text>
               </View>
 
-              {/* Recorded Sessions Breakdown (shows 1, 2, 3 instead of 1st waiting, etc.) */}
-              {waitingSessions.length > 0 && (
-                <View style={styles.waitingSessionsListWrap}>
-                  {waitingSessions.map((s, idx) => (
-                    <View key={s.id || String(idx)} style={styles.waitingSessionItemRow}>
-                      <View style={styles.waitingSessionOrdinalBadge}>
-                        <Text style={styles.waitingSessionOrdinalText}>
-                          {idx + 1}
-                        </Text>
-                      </View>
-                      <View style={styles.waitingSessionTimesCol}>
-                        <View style={styles.waitingTimePillGroup}>
-                          <Text style={styles.waitingTimeLabel}>Start: </Text>
-                          <Text style={styles.waitingTimeValue}>{s.startedAt}</Text>
-                          <Text style={styles.waitingTimeArrow}>  ➔  </Text>
-                          <Text style={styles.waitingTimeLabel}>Stop: </Text>
-                          <Text style={styles.waitingTimeValue}>{s.stoppedAt || '—'}</Text>
-                        </View>
-                        {(s.address || s.location?.address) && (
-                          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
-                            <Ionicons name="location-sharp" size={10} color="#ef4444" style={{ marginRight: 3 }} />
-                            <Text style={{ fontSize: 10, color: '#64748b', fontWeight: '500' }} numberOfLines={1}>
-                              {s.address || s.location?.address}
-                            </Text>
-                          </View>
-                        )}
-                      </View>
-                      <View style={styles.waitingSessionDurationWrap}>
-                        <Text style={styles.waitingSessionDurationText}>
-                          {formatSessionDuration(s.durationSeconds)}
+              <View style={styles.waitingSessionsListWrap}>
+                {waitingSessions.map((s, idx) => (
+                  <View
+                    key={s.id || String(idx)}
+                    style={[
+                      styles.waitingSessionItemRow,
+                      idx > 0 && styles.waitingSessionItemRowBorder,
+                    ]}
+                  >
+                    <View style={styles.waitingSessionTimesCol}>
+                      <Text style={styles.waitingSessionTimeRangeText} numberOfLines={1}>
+                        {formatSessionTimeRange(s)}
+                      </Text>
+                      <View style={styles.waitingSessionLocationRow}>
+                        <Ionicons
+                          name="location-sharp"
+                          size={12}
+                          color="#ef4444"
+                          style={{ marginRight: 3, marginTop: 1 }}
+                        />
+                        <Text style={styles.waitingSessionLocationText} numberOfLines={1}>
+                          {s.address || s.location?.address || booking?.pickupAddress || 'Current Location'}
                         </Text>
                       </View>
                     </View>
-                  ))}
-                </View>
-              )}
+
+                    <View style={styles.waitingSessionDurationCol}>
+                      <View style={styles.waitingSessionVerticalDivider} />
+                      <Text style={styles.waitingSessionDurationText}>
+                        {formatSessionDuration(s.durationSeconds)}
+                      </Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
             </View>
-          </View>
+          )}
         </View>
 
         {/* Multi-Drop Route Stops Card (if customer selected multiple locations, placed below main destination) */}
@@ -1318,236 +1382,149 @@ const styles = StyleSheet.create({
   },
   breakdownPillButton: {
     flex: 1,
-    borderRadius: 24,
+    height: 42,
+    borderRadius: 22,
     backgroundColor: '#ffffff',
-    shadowColor: '#e11d48',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  breakdownGradient: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 10,
-    paddingLeft: 12,
-    paddingRight: 10,
-    borderRadius: 24,
-    backgroundColor: '#fff5f5',
-    borderWidth: 1,
-    borderColor: '#fecdd3',
-    height: 46,
-  },
-  breakdownDividerV: {
-    width: 1,
-    height: 18,
-    backgroundColor: '#fca5a5',
-    marginHorizontal: 8,
+    paddingLeft: 14,
+    paddingRight: 14,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 1.5 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 2,
   },
   breakdownPillText: {
     fontSize: 13,
-    fontWeight: '800',
-    color: '#881337',
+    fontWeight: '700',
+    color: '#0f172a',
     letterSpacing: -0.2,
-    flex: 1,
   },
   callSupportPillButton: {
     flex: 1,
-    borderRadius: 24,
+    height: 42,
+    borderRadius: 22,
     backgroundColor: '#ffffff',
-    shadowColor: '#16a34a',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  callSupportGradient: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 10,
-    paddingLeft: 12,
-    paddingRight: 10,
-    borderRadius: 24,
-    backgroundColor: '#f0fdf4',
-    borderWidth: 1,
-    borderColor: '#bbf7d0',
-    height: 46,
-  },
-  callSupportDividerV: {
-    width: 1,
-    height: 18,
-    backgroundColor: '#86efac',
-    marginHorizontal: 8,
+    paddingLeft: 14,
+    paddingRight: 14,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 1.5 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 2,
   },
   callSupportPillText: {
     fontSize: 13,
-    fontWeight: '800',
-    color: '#064e3b',
+    fontWeight: '700',
+    color: '#0f172a',
     letterSpacing: -0.2,
-    flex: 1,
   },
-  waitingSectionWrapper: {
-    marginTop: 10,
-  },
-  waitingCardCompact: {
-    flexDirection: 'column',
-    paddingVertical: 11,
-    paddingHorizontal: 14,
-    borderRadius: 18,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#fde68a',
-    shadowColor: '#d97706',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 5,
-    elevation: 2,
-  },
-  waitingCardActiveBorder: {
-    borderColor: '#93c5fd',
-    backgroundColor: '#eff6ff',
-  },
-  waitingCardRecordedBorder: {
-    borderColor: '#a7f3d0',
-    backgroundColor: '#ffffff',
-  },
-  waitingHeaderRow: {
+  waitingCapsuleCombined: {
+    width: '100%',
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#0a1728',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    width: '100%',
+    overflow: 'hidden',
+    marginTop: 10,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.16,
+    shadowRadius: 5,
+    elevation: 4,
   },
-  waitingTriggerLeft: {
+  waitingCapsuleNavySide: {
+    flex: 1,
+    height: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    flex: 1,
+    paddingLeft: 16,
+    paddingRight: 8,
+  },
+  waitingCapsuleNavyLabel: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#ffffff',
+    letterSpacing: -0.1,
+  },
+  waitingStartBtnTouchWrap: {
+    height: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  waitingStartBtnGradient: {
+    height: '100%',
+    borderRadius: 24,
+    paddingHorizontal: 22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  waitingCapsuleActionLabel: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#ffffff',
+    letterSpacing: 0.2,
+  },
+  waitingRecordedDrawer: {
+    marginTop: 10,
+    borderRadius: 14,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    overflow: 'hidden',
+    position: 'relative',
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    paddingLeft: 16,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 1.5 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  waitingRecordedLeftBar: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 4.5,
+    backgroundColor: '#059669',
+    borderTopLeftRadius: 14,
+    borderBottomLeftRadius: 14,
+  },
+  waitingRecordedDrawerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  waitingRecordedDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#059669',
     marginRight: 8,
   },
-  waitingIconPlain: {
-    marginRight: 10,
+  waitingRecordedDrawerTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#064e3b',
   },
-  waitingTriggerTexts: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flexWrap: 'wrap',
-  },
-  waitingTriggerTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#92400e',
-    letterSpacing: -0.2,
-  },
-  waitingLiveTimerRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 6,
-  },
-  waitingTimerBig: {
-    fontSize: 16,
-    fontWeight: '900',
-    color: '#000000',
-    fontVariant: ['tabular-nums'],
-    letterSpacing: 0.5,
-  },
-  waitingTotalSubTimer: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#64748b',
-  },
-  waitingTotalBadgeText: {
+  waitingRecordedTotalTime: {
     fontSize: 13.5,
     fontWeight: '800',
-    color: '#0f172a',
+    color: '#064e3b',
     fontVariant: ['tabular-nums'],
   },
-  waitingTriggerSub: {
-    fontSize: 11,
-    color: '#78350f',
+  waitingRecordedSessionCount: {
+    fontSize: 12,
     fontWeight: '500',
-    marginTop: 2,
-  },
-  waitingActionsRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  waitingStartBtnCompact: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#d97706',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-  },
-  waitingStartBtnTextCompact: {
-    color: '#ffffff',
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 0.2,
-  },
-  waitingStopBtnCompact: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#dc2626',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-  },
-  waitingStopBtnTextCompact: {
-    color: '#ffffff',
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 0.2,
-  },
-  waitingPauseBtnCompact: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fef3c7',
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#fde68a',
-  },
-  waitingPauseBtnTextCompact: {
-    color: '#92400e',
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  waitingResumeBtnCompact: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#d97706',
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 14,
-  },
-  waitingResumeBtnTextCompact: {
-    color: '#ffffff',
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  waitingFinishBtnCompact: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#fee2e2',
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#fca5a5',
-  },
-  waitingResetBtnCompact: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#f1f5f9',
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
+    color: '#64748b',
   },
   waitingActiveSessionBanner: {
     flexDirection: 'row',
@@ -1602,61 +1579,56 @@ const styles = StyleSheet.create({
     color: '#ffffff',
   },
   waitingSessionsListWrap: {
-    marginTop: 8,
+    marginTop: 2,
   },
   waitingSessionItemRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 8,
-    paddingHorizontal: 2,
+    paddingVertical: 9,
+  },
+  waitingSessionItemRowBorder: {
     borderTopWidth: 1,
-    borderTopColor: '#e2e8f0',
-  },
-  waitingSessionOrdinalBadge: {
-    backgroundColor: '#e0f2fe',
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 8,
-  },
-  waitingSessionOrdinalText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#0369a1',
+    borderTopColor: '#f1f5f9',
   },
   waitingSessionTimesCol: {
     flex: 1,
+    marginRight: 6,
   },
-  waitingTimePillGroup: {
+  waitingSessionTimeRangeText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#0f172a',
+    letterSpacing: -0.2,
+  },
+  waitingSessionLocationRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexWrap: 'wrap',
+    marginTop: 3,
   },
-  waitingTimeLabel: {
-    fontSize: 10.5,
-    color: '#64748b',
-    fontWeight: '600',
-  },
-  waitingTimeValue: {
+  waitingSessionLocationText: {
     fontSize: 11,
-    color: '#0f172a',
-    fontWeight: '700',
+    fontWeight: '500',
+    color: '#475569',
+    flex: 1,
   },
-  waitingTimeArrow: {
-    fontSize: 10.5,
-    color: '#94a3b8',
-    marginHorizontal: 2,
+  waitingSessionDurationCol: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
-  waitingSessionDurationWrap: {
-    paddingLeft: 6,
+  waitingSessionVerticalDivider: {
+    width: 1,
+    height: 24,
+    backgroundColor: '#e2e8f0',
+    marginRight: 12,
   },
   waitingSessionDurationText: {
-    fontSize: 11.5,
+    fontSize: 14.5,
     fontWeight: '800',
     color: '#0f172a',
+    fontVariant: ['tabular-nums'],
+    minWidth: 32,
+    textAlign: 'right',
   },
   metaCard: {
     backgroundColor: '#ffffff',

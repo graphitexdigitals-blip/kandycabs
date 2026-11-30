@@ -9,6 +9,7 @@ const PUBLIC_PATHS = [
   '/api/payments',
   '/api/auth',
   '/api/banners',
+  '/api/blog',
   '/api/driver',
   '/api/customer',
   '/api/settings/pet-rates',

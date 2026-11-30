@@ -64,6 +64,7 @@ export const HELP_CATEGORIES: HelpCategory[] = [
 export interface FAQItem {
   id: string;
   category: 'booking' | 'payment' | 'cancellation' | 'driver' | 'app';
+  secondaryCategory?: 'booking' | 'payment' | 'cancellation' | 'driver' | 'app';
   question: string;
   answer: string;
   tags: string[];
@@ -110,6 +111,15 @@ export const FAQ_DATA: FAQItem[] = [
     answer:
       'Yes. In the Additional Details step during booking, enter the actual passenger\'s name and mobile number. All trip updates, driver assignment details, and OTP will be sent directly to their phone.',
     tags: ['someone else', 'friend', 'family', 'guest', 'passenger', 'book for other'],
+  },
+  {
+    id: 'faq-l1',
+    category: 'app',
+    secondaryCategory: 'booking',
+    question: 'How do I change or select my preferred language?',
+    answer:
+      'Open the Profile tab from the bottom navigation or menu, tap "App Language", choose your preferred language (English, ಕನ್ನಡ - Kannada, or हिन्दी - Hindi), and tap "Apply Language". The app will instantly update to your chosen language.',
+    tags: ['language', 'change language', 'select language', 'kannada', 'hindi', 'english', 'preferred language', 'translate'],
   },
 
   // Payment Issues

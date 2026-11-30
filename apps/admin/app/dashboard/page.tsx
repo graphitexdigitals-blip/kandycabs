@@ -206,7 +206,7 @@ export default function AdminDashboardPage() {
     <div className="min-h-screen bg-[#f4f7fc] text-slate-900 flex flex-col font-sans">
       <AdminNavbar />
 
-      <main className="flex-1 w-full px-4 sm:px-6 lg:pl-6 lg:pr-24 py-5 sm:py-6 space-y-4">
+      <main className="flex-1 w-full px-4 sm:px-6 lg:pl-6 lg:pr-72 py-5 sm:py-6 space-y-4">
         {/* Top Header & Quick Action Bar */}
         <div className="bg-white border border-[#E2E8F0] rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-xs">
           <div className="flex items-center justify-between gap-1.5">

@@ -347,7 +347,7 @@ export async function POST(req: NextRequest) {
 
     const driverName = driver.bankAccountHolderName || driver.user.fullName || 'Driver Partner';
     const driverPhone = (driver.payoutPhone || driver.user.phone || '').replace(/\D/g, '').slice(-10) || '9587425635';
-    const driverEmail = driver.payoutEmail || 'driver@kandycabs.in';
+    const driverEmail = driver.payoutEmail || 'driver@kandycabs.com';
     const accountNumber = process.env.RAZORPAYX_ACCOUNT_NUMBER || '2323230008938044';
 
     // 1. Create or ensure Contact in RazorpayX

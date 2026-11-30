@@ -68,7 +68,7 @@ export default function SupportScreen() {
 
     // Apply category filter if not "all" and not "contact"
     if (selectedCategory !== 'all' && selectedCategory !== 'contact') {
-      list = list.filter((item) => item.category === selectedCategory);
+      list = list.filter((item) => item.category === selectedCategory || item.secondaryCategory === selectedCategory);
     }
 
     // Apply search filter if query is present
@@ -90,7 +90,7 @@ export default function SupportScreen() {
     if (searchQuery.trim().length > 0 || showAllFaqs) {
       return filteredFaqs;
     }
-    return filteredFaqs.slice(0, 5);
+    return filteredFaqs.slice(0, 6);
   }, [filteredFaqs, searchQuery, showAllFaqs]);
 
   // Actions

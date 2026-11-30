@@ -20,6 +20,7 @@ interface DriverOption {
   currentLat?: number | null;
   currentLng?: number | null;
   assignedBookings?: any[];
+  languages?: string[];
 }
 
 interface BroadcastDispatchModalProps {
@@ -645,6 +646,16 @@ export function BroadcastDispatchModal({
                           ? `${vehicle.category} (${vehicle.plateNumber || 'No Plate'})`
                           : 'No Vehicle Assigned'}
                       </p>
+                      {Array.isArray(driver.languages) && driver.languages.length > 0 && (
+                        <div className="flex items-center gap-1 flex-wrap mt-1">
+                          <span className="text-[10px] text-slate-400 font-semibold">🗣️</span>
+                          {driver.languages.map((l) => (
+                            <span key={l} className="px-1.5 py-0.2 bg-blue-50 text-blue-700 border border-blue-200/80 rounded text-[9px] font-bold">
+                              {l}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>

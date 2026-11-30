@@ -70,12 +70,24 @@ function getDocValidityStatus(validTo?: string | null, validFrom?: string | null
   return null;
 }
 
+const ALL_AVAILABLE_LANGUAGES = [
+  { id: 'Kannada', label: 'Kannada (ಕನ್ನಡ)' },
+  { id: 'English', label: 'English' },
+  { id: 'Hindi', label: 'Hindi (हिन्दी)' },
+  { id: 'Tulu', label: 'Tulu (ತುಳು)' },
+  { id: 'Tamil', label: 'Tamil (தமிழ்)' },
+  { id: 'Telugu', label: 'Telugu (తెలుగు)' },
+  { id: 'Malayalam', label: 'Malayalam (മലയാളം)' },
+  { id: 'Konkani', label: 'Konkani (ಕೊಂಕಣಿ)' },
+  { id: 'Marathi', label: 'Marathi (मराठी)' },
+];
+
 export const dynamic = 'force-dynamic';
 
 function AdminVehicleEvidenceContent() {
   const searchParams = useSearchParams();
   const [drivers, setDrivers] = useState<any[]>([]);
-  const [counts, setCounts] = useState({ all: 0, pending: 0, approved: 0, rejected: 0, expiringSoon: 0 });
+  const [counts, setCounts] = useState({ all: 0, online: 0, pending: 0, approved: 0, rejected: 0, expiringSoon: 0 });
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('ALL');
 
@@ -104,7 +116,26 @@ function AdminVehicleEvidenceContent() {
   const [isModalEditing, setIsModalEditing] = useState(false);
   const [editDriverLoading, setEditDriverLoading] = useState(false);
   const [editDriverError, setEditDriverError] = useState('');
-  const [editDriverData, setEditDriverData] = useState({
+  const [editDriverData, setEditDriverData] = useState<{
+    fullName: string;
+    phone: string;
+    licenseNumber: string;
+    category: string;
+    carModel: string;
+    fuelType: string;
+    carriageCapacity: string;
+    plateNumber: string;
+    payoutMethod: string;
+    bankAccountHolderName: string;
+    bankAccountNumber: string;
+    bankIfsc: string;
+    bankName: string;
+    payoutUpiId: string;
+    payoutPhone: string;
+    payoutEmail: string;
+    payoutStatus: string;
+    languages: string[];
+  }>({
     fullName: '',
     phone: '',
     licenseNumber: '',
@@ -122,6 +153,7 @@ function AdminVehicleEvidenceContent() {
     payoutPhone: '',
     payoutEmail: '',
     payoutStatus: 'PENDING',
+    languages: [],
   });
 
   // Delete Driver modal state
@@ -200,6 +232,7 @@ function AdminVehicleEvidenceContent() {
       payoutPhone: driver.payoutPhone || '',
       payoutEmail: driver.payoutEmail || '',
       payoutStatus: driver.payoutStatus || 'PENDING',
+      languages: Array.isArray(driver.languages) ? driver.languages : [],
     });
     setEditDriverError('');
     setEditModalOpen(true);
@@ -473,6 +506,17 @@ function AdminVehicleEvidenceContent() {
                     <h2 className="text-base sm:text-lg font-bold text-slate-900 truncate">
                       {driver.fullName}
                     </h2>
+                    {driver.onlineStatus ? (
+                      <span className="px-2.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-300 rounded-full text-xs font-bold flex items-center gap-1.5 shadow-2xs">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                        Online Now
+                      </span>
+                    ) : (
+                      <span className="px-2.5 py-0.5 bg-slate-100 text-slate-600 border border-slate-300 rounded-full text-xs font-semibold flex items-center gap-1.5 shadow-2xs">
+                        <span className="w-2 h-2 rounded-full bg-slate-400" />
+                        Offline
+                      </span>
+                    )}
                     {driver.verificationStatus === 'APPROVED' ? (
                       <span className="px-2.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full text-xs font-semibold flex items-center gap-1.5 shadow-2xs">
                         <svg className="w-3.5 h-3.5 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -516,6 +560,26 @@ function AdminVehicleEvidenceContent() {
                       {hasPlate ? `Reg: ${driver.vehicle.plateNumber}` : 'Reg: KA19D2025'}
                     </span>
                   </div>
+
+                  {/* Languages Known Badges */}
+                  {Array.isArray(driver.languages) && driver.languages.length > 0 && (
+                    <div className="flex items-center gap-1.5 flex-wrap mt-2">
+                      <span className="text-[11px] font-semibold text-slate-500 flex items-center gap-1">
+                        <svg className="w-3.5 h-3.5 text-blue-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                        </svg>
+                        Languages:
+                      </span>
+                      {driver.languages.map((lang: string) => (
+                        <span
+                          key={lang}
+                          className="px-2 py-0.5 bg-blue-50 text-blue-700 border border-blue-200/80 rounded-md text-[10px] font-bold shadow-2xs"
+                        >
+                          {lang}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -1225,7 +1289,7 @@ function AdminVehicleEvidenceContent() {
     <div className="min-h-screen bg-[#f4f7fc] text-slate-900 flex flex-col font-sans">
       <AdminNavbar />
 
-      <main className="flex-1 w-full px-4 sm:px-6 lg:pl-6 lg:pr-24 py-4 sm:py-6 space-y-4">
+      <main className="flex-1 w-full px-4 sm:px-6 lg:pl-6 lg:pr-72 py-4 sm:py-6 space-y-4">
         {/* Page Header: Single aligned row on all devices */}
         <div className="flex items-center justify-between gap-1.5 sm:gap-3">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
@@ -1268,6 +1332,7 @@ function AdminVehicleEvidenceContent() {
           <div className="flex overflow-x-auto no-scrollbar gap-2 pb-1 md:pb-0 -mx-1 px-1">
             {[
               { id: 'ALL', label: 'All Drivers', count: counts.all },
+              { id: 'ONLINE', label: 'Online Now', count: counts.online || 0, badgeBg: 'bg-emerald-100 text-emerald-800' },
               { id: 'PENDING', label: 'Pending Review', count: counts.pending, badgeBg: 'bg-amber-100 text-amber-800' },
               { id: 'APPROVED', label: 'Approved', count: counts.approved, badgeBg: 'bg-emerald-100 text-emerald-800' },
               { id: 'REJECTED', label: 'Rejected', count: counts.rejected, badgeBg: 'bg-rose-100 text-rose-800' },
@@ -1369,17 +1434,25 @@ function AdminVehicleEvidenceContent() {
                     }`}
                   >
                     <div className="flex items-start gap-2.5">
-                      <div className={`w-10 h-10 rounded-full bg-slate-100 border-2 flex-shrink-0 overflow-hidden flex items-center justify-center shadow-2xs ${
-                        d.verificationStatus === 'APPROVED' ? 'border-emerald-400' :
-                        d.verificationStatus === 'REJECTED' ? 'border-rose-400' : 'border-amber-400'
-                      }`}>
-                        {d.profilePhotoUrl ? (
-                          <img src={d.profilePhotoUrl} alt={d.fullName} className="w-full h-full object-cover" />
-                        ) : (
-                          <svg className="w-5 h-5 text-slate-400" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
-                          </svg>
-                        )}
+                      <div className="relative shrink-0">
+                        <div className={`w-10 h-10 rounded-full bg-slate-100 border-2 flex-shrink-0 overflow-hidden flex items-center justify-center shadow-2xs ${
+                          d.verificationStatus === 'APPROVED' ? 'border-emerald-400' :
+                          d.verificationStatus === 'REJECTED' ? 'border-rose-400' : 'border-amber-400'
+                        }`}>
+                          {d.profilePhotoUrl ? (
+                            <img src={d.profilePhotoUrl} alt={d.fullName} className="w-full h-full object-cover" />
+                          ) : (
+                            <svg className="w-5 h-5 text-slate-400" viewBox="0 0 24 24" fill="currentColor">
+                              <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
+                            </svg>
+                          )}
+                        </div>
+                        <span
+                          className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${
+                            d.onlineStatus ? 'bg-emerald-500' : 'bg-slate-300'
+                          }`}
+                          title={d.onlineStatus ? 'Online' : 'Offline'}
+                        />
                       </div>
 
                       <div className="flex-1 min-w-0">
@@ -1394,29 +1467,33 @@ function AdminVehicleEvidenceContent() {
                             )}
                           </div>
                           <div className="flex items-center gap-1 shrink-0">
+                            {d.onlineStatus ? (
+                              <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase border bg-emerald-100 text-emerald-800 border-emerald-300 flex items-center gap-1">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                Online
+                              </span>
+                            ) : (
+                              <span className="px-1.5 py-0.5 rounded-full text-[9px] font-semibold uppercase border bg-slate-100 text-slate-600 border-slate-300 flex items-center gap-1">
+                                <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+                                Offline
+                              </span>
+                            )}
                             {d.payoutStatus === 'PENDING' && (
                               <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase border bg-amber-100 text-amber-900 border-amber-300">
                                 {d.payoutMethod === 'UPI' ? 'UPI Pending' : 'Bank Pending'}
                               </span>
                             )}
-                            <div className="flex items-center gap-1 shrink-0">
-                              {d.payoutStatus === 'PENDING' && (
-                                <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase border bg-amber-100 text-amber-900 border-amber-300">
-                                  {d.payoutMethod === 'UPI' ? 'UPI Pending' : 'Bank Pending'}
-                                </span>
-                              )}
-                              <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border flex-shrink-0 ${
-                                  d.verificationStatus === 'APPROVED'
-                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                    : d.verificationStatus === 'REJECTED'
-                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                    : 'bg-amber-50 text-amber-700 border-amber-200'
-                                }`}
-                              >
-                                {d.verificationStatus}
-                              </span>
-                            </div>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border flex-shrink-0 ${
+                                d.verificationStatus === 'APPROVED'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : d.verificationStatus === 'REJECTED'
+                                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                  : 'bg-amber-50 text-amber-700 border-amber-200'
+                              }`}
+                            >
+                              {d.verificationStatus}
+                            </span>
                           </div>
                         </div>
 
@@ -1446,6 +1523,20 @@ function AdminVehicleEvidenceContent() {
                             {hasPlate ? d.vehicle.plateNumber : 'KA 19 2025'}
                           </span>
                         </div>
+
+                        {/* Languages Known Badges */}
+                        {Array.isArray(d.languages) && d.languages.length > 0 && (
+                          <div className="flex items-center gap-1 flex-wrap mt-1.5">
+                            {d.languages.map((lang: string) => (
+                              <span
+                                key={lang}
+                                className="px-1.5 py-0.2 bg-blue-50 text-blue-700 border border-blue-200/80 rounded text-[9px] font-bold"
+                              >
+                                {lang}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -1602,6 +1693,25 @@ function AdminVehicleEvidenceContent() {
                             </span>
                             <span className="text-[11px] text-slate-500 whitespace-nowrap shrink-0">{hasPlate ? d.vehicle.plateNumber : 'KA 19 2025'}</span>
                           </div>
+
+                          {/* Languages Known Badges */}
+                          {Array.isArray(d.languages) && d.languages.length > 0 && (
+                            <div className="flex items-center gap-1 flex-wrap mt-1.5">
+                              {d.languages.slice(0, 3).map((lang: string) => (
+                                <span
+                                  key={lang}
+                                  className="px-1.5 py-0.2 bg-blue-50 text-blue-700 border border-blue-200/80 rounded text-[9px] font-bold"
+                                >
+                                  {lang}
+                                </span>
+                              ))}
+                              {d.languages.length > 3 && (
+                                <span className="text-[9px] font-bold text-slate-400">
+                                  +{d.languages.length - 3}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1843,6 +1953,38 @@ function AdminVehicleEvidenceContent() {
                       <div className="text-xs font-mono font-bold text-slate-900 mt-0.5 uppercase">{editDriverData.licenseNumber || 'Not Provided'}</div>
                     </div>
                   </div>
+
+                  {/* Languages Known Display in View Mode */}
+                  <div className="mt-3 bg-white p-2.5 rounded-lg border border-slate-200 shadow-2xs">
+                    <div className="text-[10px] text-slate-400 font-semibold uppercase flex items-center justify-between mb-2">
+                      <span className="flex items-center gap-1.5">
+                        <svg className="w-3.5 h-3.5 text-blue-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                        </svg>
+                        Languages Known
+                      </span>
+                      <span className="px-2 py-0.5 bg-blue-50 text-blue-700 border border-blue-200 rounded-full text-[10px] font-bold">
+                        {editDriverData.languages?.length || 0} Selected
+                      </span>
+                    </div>
+                    {editDriverData.languages && editDriverData.languages.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {editDriverData.languages.map((lang: string) => (
+                          <span
+                            key={lang}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-900 text-white rounded-md text-xs font-bold shadow-2xs"
+                          >
+                            <svg className="w-3 h-3 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                              <polyline points="20 6 9 17 4 12" />
+                            </svg>
+                            {lang}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="text-xs text-slate-400 italic">No languages specified by driver</div>
+                    )}
+                  </div>
                 </div>
 
                 {/* Section 2: Vehicle & Carriage Specifications */}
@@ -2036,6 +2178,59 @@ function AdminVehicleEvidenceContent() {
                       placeholder="e.g. KA 01 2023 0089745"
                       className="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-slate-900 placeholder-slate-400 focus:ring-2 focus:ring-amber-500 focus:outline-none uppercase"
                     />
+                  </div>
+
+                  {/* Languages Known Selection in Edit Mode */}
+                  <div className="mt-3">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-slate-700 font-bold">
+                        Languages Known
+                      </label>
+                      <span className="text-[11px] text-blue-600 font-semibold">
+                        {editDriverData.languages?.length || 0} Selected
+                      </span>
+                    </div>
+                    <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                      <p className="text-[11px] text-slate-500">
+                        Select all languages this driver can comfortably speak with passengers:
+                      </p>
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {ALL_AVAILABLE_LANGUAGES.map((lang) => {
+                          const isSelected = editDriverData.languages?.includes(lang.id);
+                          return (
+                            <button
+                              key={lang.id}
+                              type="button"
+                              onClick={() => {
+                                const current = editDriverData.languages || [];
+                                const updated = isSelected
+                                  ? current.filter((l) => l !== lang.id)
+                                  : [...current, lang.id];
+                                setEditDriverData({ ...editDriverData, languages: updated });
+                              }}
+                              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                                isSelected
+                                  ? 'bg-slate-900 text-white shadow-2xs'
+                                  : 'bg-white text-slate-700 border border-slate-300 hover:border-slate-400'
+                              }`}
+                            >
+                              {isSelected ? (
+                                <svg className="w-3.5 h-3.5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                                  <polyline points="20 6 9 17 4 12" />
+                                </svg>
+                              ) : (
+                                <svg className="w-3.5 h-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                  <circle cx="12" cy="12" r="10" />
+                                  <line x1="12" y1="8" x2="12" y2="16" />
+                                  <line x1="8" y1="12" x2="16" y2="12" />
+                                </svg>
+                              )}
+                              <span>{lang.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -2251,7 +2446,7 @@ function AdminVehicleEvidenceContent() {
                         type="email"
                         value={editDriverData.payoutEmail}
                         onChange={(e) => setEditDriverData({ ...editDriverData, payoutEmail: e.target.value })}
-                        placeholder="e.g. driver@kandycabs.in"
+                        placeholder="e.g. driver@kandycabs.com"
                         className="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-slate-900 placeholder-slate-400 focus:ring-2 focus:ring-amber-500 focus:outline-none"
                       />
                     </div>

@@ -72,10 +72,23 @@ export async function GET(req: NextRequest) {
           lng = 77.5946;
         }
       }
+
+      let languages: string[] = [];
+      if (d.adminNotes) {
+        const langMatch = d.adminNotes.match(/\[Languages:\s*(\[[\s\S]*?\])\]/);
+        if (langMatch && langMatch[1]) {
+          try {
+            const parsed = JSON.parse(langMatch[1]);
+            if (Array.isArray(parsed)) languages = parsed;
+          } catch {}
+        }
+      }
+
       return {
         ...d,
         currentLat: lat,
         currentLng: lng,
+        languages,
       };
     });
 

@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
-import { verifyAuthToken, BookingStatus } from '@kandy-cabs/shared';
+import { verifyAuthToken, BookingStatus, UserRole } from '@kandy-cabs/shared';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
-import { isSessionSuperceded } from '@/lib/auth';
+import { isSessionSuperceded, resolveCustomerSession } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,38 +21,13 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    if (!token) {
-      const res = NextResponse.json(
-        { error: 'Unauthorized', message: 'Authentication required' },
-        { status: 401 }
-      );
-      return setCorsHeaders(res);
-    }
-
-    let payload = await verifyAuthToken(token);
-    if ((!payload || !payload.userId) && token.startsWith('token-')) {
-      const phoneDigits = token.replace('token-', '').replace(/\D/g, '').slice(-10);
-      const matchedUser = await prisma.user.findFirst({
-        where: {
-          OR: [
-            { phone: `+91${phoneDigits}` },
-            { phone: phoneDigits },
-            { phone: { contains: phoneDigits } },
-          ],
-        },
-      });
-      if (matchedUser) {
-        payload = {
-          userId: matchedUser.id,
-          phone: matchedUser.phone,
-          roles: matchedUser.roles as any,
-        };
-      }
-    }
+    const { searchParams } = new URL(req.url);
+    const phoneParam = searchParams.get('phone');
+    let payload = await resolveCustomerSession(token, phoneParam);
 
     if (!payload || !payload.userId) {
       const res = NextResponse.json(
-        { error: 'Unauthorized', message: 'Invalid or expired token' },
+        { error: 'Unauthorized', message: 'Authentication required' },
         { status: 401 }
       );
       return setCorsHeaders(res);
@@ -90,7 +65,6 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const { searchParams } = new URL(req.url);
     const filterKey = searchParams.get('category') || searchParams.get('status') || 'ALL';
     const category = filterKey.toUpperCase().trim();
     const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10));

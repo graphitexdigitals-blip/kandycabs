@@ -142,7 +142,7 @@ const TERMS_SECTIONS: TermSection[] = [
   {
     id: 13,
     title: 'Complaints and Customer Support',
-    body: 'Customers may report booking issues, billing discrepancies, service complaints, or safety concerns through the support details displayed in the application or on the official website: www.kandycabs.in. Complaints will be handled in accordance with applicable law and the company\'s grievance procedure.',
+    body: 'Customers may report booking issues, billing discrepancies, service complaints, or safety concerns through the support details displayed in the application or on the official website: www.kandycabs.com. Complaints will be handled in accordance with applicable law and the company\'s grievance procedure.',
   },
   {
     id: 14,
@@ -313,7 +313,7 @@ export default function TermsAndConditionsScreen() {
             </Text>
             <Text style={styles.supportFooterText}>
               {t('termsScreen.supportText', {
-                defaultValue: 'Contact 24/7 Support at support@kandycabs.in or visit www.kandycabs.in',
+                defaultValue: 'Contact 24/7 Support at support@kandycabs.com or visit www.kandycabs.com',
               })}
             </Text>
           </View>

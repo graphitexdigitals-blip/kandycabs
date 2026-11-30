@@ -32,6 +32,8 @@ import { APP_FONT, APP_FONT_BOLD, APP_FONT_MEDIUM } from '../constants/typograph
 import {
   changeAppLanguage,
   getPersistedLanguage,
+  flagNewDriverRegistration,
+  isNewDriverLangPromptNeeded,
   AppLanguage,
 } from '../lib/i18n';
 
@@ -332,6 +334,11 @@ export default function DriverLoginScreen() {
         ))
       );
 
+      const isNewDriver = !isApprovedOrSubmitted || !regDriver || Boolean(userData && (userData as any).isNewUser);
+      if (isNewDriver) {
+        await flagNewDriverRegistration(cleanPhone);
+      }
+
       if (isApprovedOrSubmitted && driverToCache) {
         try {
           await SecureStore.setItemAsync('kandy_cached_driver', JSON.stringify(driverToCache));
@@ -339,7 +346,11 @@ export default function DriverLoginScreen() {
             await SecureStore.setItemAsync('kandy_cached_vehicles', JSON.stringify(driverToCache.vehicles));
           }
         } catch (_) {}
-        router.replace('/dashboard');
+        if (isNewDriver) {
+          router.replace({ pathname: '/dashboard', params: { showLangModal: '1' } });
+        } else {
+          router.replace('/dashboard');
+        }
       } else {
         const newDriverProfile = {
           id: `driver_${cleanPhone}`,
@@ -355,7 +366,11 @@ export default function DriverLoginScreen() {
         try {
           await SecureStore.setItemAsync('kandy_cached_driver', JSON.stringify(newDriverProfile));
         } catch (_) {}
-        router.replace('/documents');
+        if (isNewDriver) {
+          router.replace({ pathname: '/documents', params: { showLangModal: '1' } });
+        } else {
+          router.replace('/documents');
+        }
       }
     } catch (err: any) {
       if (err?.code === 'ALREADY_LOGGED_IN_OTHER_DEVICE') {
@@ -396,6 +411,7 @@ export default function DriverLoginScreen() {
             router.replace('/dashboard');
             return;
           } else {
+            await flagNewDriverRegistration(cleanPhone);
             const newDriverProfile = {
               id: `driver_${cleanPhone}`,
               name: '',
@@ -408,11 +424,11 @@ export default function DriverLoginScreen() {
               vehicles: [],
             };
             await SecureStore.setItemAsync('kandy_cached_driver', JSON.stringify(newDriverProfile));
-            router.replace('/documents');
+            router.replace({ pathname: '/documents', params: { showLangModal: '1' } });
             return;
           }
         } catch (_) {}
-        router.replace('/documents');
+        router.replace({ pathname: '/documents', params: { showLangModal: '1' } });
         return;
       }
       setError(err?.message || 'Verification failed. Please check your OTP.');

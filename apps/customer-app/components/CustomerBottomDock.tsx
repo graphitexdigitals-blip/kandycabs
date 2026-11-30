@@ -1,5 +1,5 @@
-import React, { memo } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, Linking, Alert, Platform } from 'react-native';
+import React, { memo, useState, useEffect } from 'react';
+import { StyleSheet, Text, View, TouchableOpacity, Linking, Alert, Platform, Keyboard } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,6 +16,7 @@ interface CustomerBottomDockProps {
   onPressProfile?: () => void;
   onPressBookings?: () => void;
   isAbsolute?: boolean;
+  hideOnKeyboard?: boolean;
 }
 
 export const CustomerBottomDock = memo(function CustomerBottomDock({
@@ -23,11 +24,34 @@ export const CustomerBottomDock = memo(function CustomerBottomDock({
   onPressProfile,
   onPressBookings,
   isAbsolute = true,
+  hideOnKeyboard = true,
 }: CustomerBottomDockProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   const bottomPadding = Math.max(6, insets.bottom);
+
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+
+  useEffect(() => {
+    const onShow = () => setIsKeyboardVisible(true);
+    const onHide = () => setIsKeyboardVisible(false);
+
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+
+    const showSub = Keyboard.addListener(showEvent, onShow);
+    const hideSub = Keyboard.addListener(hideEvent, onHide);
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  if (hideOnKeyboard && isKeyboardVisible) {
+    return null;
+  }
 
   const handleSupport = () => {
     safeNavigate(() => {

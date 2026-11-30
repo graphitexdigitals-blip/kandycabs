@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import { BreakdownAlertModal } from './BreakdownAlertModal';
@@ -10,7 +10,12 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, isLoading } = useAuth();
-  const [showSlowNotice, setShowSlowNotice] = React.useState(false);
+  const [showSlowNotice, setShowSlowNotice] = useState(false);
+  const [isMounted, setIsMounted] = useState(false);
+
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
 
   const isLoginPage = pathname === '/login';
   const isPublicPage = isLoginPage || pathname.startsWith('/checkout');
@@ -28,16 +33,17 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   }, [isLoading, isPublicPage]);
 
   useEffect(() => {
-    if (!isLoading && !user && !isPublicPage) {
+    if (isMounted && !isLoading && !user && !isPublicPage) {
       router.replace(`/login?redirect=${encodeURIComponent(pathname)}`);
     }
-  }, [isLoading, user, isPublicPage, pathname, router]);
+  }, [isMounted, isLoading, user, isPublicPage, pathname, router]);
 
   if (isPublicPage) {
     return <>{children}</>;
   }
 
-  if (isLoading) {
+  // Consistent SSR & initial client render until mounted to eliminate hydration mismatch
+  if (!isMounted || isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
         <div className="flex flex-col items-center space-y-3">

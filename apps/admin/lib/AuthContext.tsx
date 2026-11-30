@@ -34,23 +34,39 @@ export function AuthProvider({
   client = apiClient,
   initialUser = null,
 }: AuthProviderProps) {
+  // Pure initial state matching SSR to prevent any hydration mismatch
   const [user, setUser] = useState<UserProfile | null>(initialUser);
   const [isLoading, setIsLoading] = useState<boolean>(!initialUser);
+
   const isMounted = useRef(false);
 
   const refreshUser = useCallback(async (): Promise<UserProfile | null> => {
     try {
-      // 3.5s safety timeout to prevent infinite "Checking authorization..." if backend is slow/unreachable
+      // 12s safety timeout for cross-region Supabase network latency
       const timeoutPromise = new Promise<null>((resolve) =>
-        setTimeout(() => resolve(null), 3500)
+        setTimeout(() => resolve(null), 12000)
       );
       const fetchPromise = client.auth.getMe();
       const currentUser = await Promise.race([fetchPromise, timeoutPromise]);
-      setUser(currentUser);
-      return currentUser;
+      if (currentUser) {
+        setUser(currentUser);
+        if (typeof window !== 'undefined' && window.localStorage) {
+          localStorage.setItem('kandy_user', JSON.stringify(currentUser));
+        }
+        return currentUser;
+      } else {
+        // If server explicitly returned null / 401 unauthenticated
+        const token = await client.getToken();
+        if (!token) {
+          setUser(null);
+          if (typeof window !== 'undefined' && window.localStorage) {
+            localStorage.removeItem('kandy_user');
+          }
+        }
+        return null;
+      }
     } catch (err) {
       console.error('Failed to refresh user session:', err);
-      setUser(null);
       return null;
     } finally {
       setIsLoading(false);
@@ -58,6 +74,24 @@ export function AuthProvider({
   }, [client]);
 
   useEffect(() => {
+    // Client-side hydration from localStorage only once on mount
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        const stored = localStorage.getItem('kandy_user');
+        const token = localStorage.getItem('kandy_token');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          setUser(parsed);
+          setIsLoading(false);
+        }
+        if (token && typeof document !== 'undefined') {
+          document.cookie = `kandy_session=${token}; path=/; max-age=2592000; SameSite=Lax`;
+        }
+      } catch (e) {
+        console.error('Failed to parse cached user:', e);
+      }
+    }
+
     if (!isMounted.current) {
       isMounted.current = true;
       refreshUser();
@@ -82,6 +116,12 @@ export function AuthProvider({
         const response = await client.auth.verifyOtp(phone, otp, fullName);
         if (response.user) {
           setUser(response.user);
+          if (typeof window !== 'undefined' && window.localStorage) {
+            localStorage.setItem('kandy_user', JSON.stringify(response.user));
+          }
+          if (response.token && typeof document !== 'undefined') {
+            document.cookie = `kandy_session=${response.token}; path=/; max-age=2592000; SameSite=Lax`;
+          }
         }
         return response;
       } finally {
@@ -100,6 +140,13 @@ export function AuthProvider({
     } finally {
       setUser(null);
       setIsLoading(false);
+      if (typeof window !== 'undefined' && window.localStorage) {
+        localStorage.removeItem('kandy_user');
+        localStorage.removeItem('kandy_token');
+      }
+      if (typeof document !== 'undefined') {
+        document.cookie = 'kandy_session=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax';
+      }
       if (typeof window !== 'undefined') {
         window.location.href = '/login';
       }

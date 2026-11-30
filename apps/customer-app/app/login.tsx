@@ -289,6 +289,7 @@ export default function CustomerLoginScreen() {
         // - OR registeredName.length > 0
         const isExistingUser = res.isNewUser === false || isRegisteredCustomer || Boolean(res.hasRegisteredName) || Boolean(res.user?.id) || registeredName.length > 0;
 
+        let savedLang: string | null = null;
         // If user returned from server, store profile
         if (res.user) {
           const resolvedUser = {
@@ -297,7 +298,7 @@ export default function CustomerLoginScreen() {
           };
           customerTokenStorage.setUser(resolvedUser);
           // Auto-restore customer's preferred language from server or phone memory
-          const savedLang =
+          savedLang =
             res.user.preferredLanguage || (await getUserLanguagePreference(cleanedPhone));
           if (savedLang === 'en' || savedLang === 'kn' || savedLang === 'hi') {
             await changeAppLanguage(savedLang);
@@ -305,12 +306,17 @@ export default function CustomerLoginScreen() {
           }
         }
 
-        // Customer is authenticated! Directly enter Home screen - NO blocking name screen
-        setIsNewUser(false);
-        if (res.user?.id) {
-          await clearNewUserFlag(res.user.id);
-          await markNewUserLangPromptDone(res.user.id);
+        // Check if customer is a new registration or needs initial language selection
+        const isActuallyNew = res.isNewUser === true || Boolean(res.isNewRegistration) || !savedLang;
+        if (isActuallyNew) {
+          setIsNewUser(true);
+          await flagNewUserRegistration(res.user?.id || cleanedPhone);
+          router.replace({ pathname: '/', params: { showLangModal: '1' } });
+          return;
         }
+
+        // Existing customer with configured language
+        setIsNewUser(false);
         router.replace('/');
         return;
       } else {
@@ -358,10 +364,15 @@ export default function CustomerLoginScreen() {
         customerTokenStorage.setToken('token-' + cleanedPhone);
         customerTokenStorage.setUser(localUser);
 
-        // Directly enter Home screen
+        const isOfflineNew = !cleanKnown && !reg;
+        if (isOfflineNew) {
+          setIsNewUser(true);
+          await flagNewUserRegistration(localUser.id);
+          router.replace({ pathname: '/', params: { showLangModal: '1' } });
+          return;
+        }
+
         setIsNewUser(false);
-        await clearNewUserFlag(localUser.id);
-        await markNewUserLangPromptDone(localUser.id);
         router.replace('/');
         return;
       }

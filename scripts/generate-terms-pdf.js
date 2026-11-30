@@ -56,7 +56,7 @@ function renderLanguageSection(data, langCode, langBadge, langLabel) {
       <div class="support-footer">
         <div class="support-title">${data.supportTitle}</div>
         <div class="support-text">${data.supportText}</div>
-        <div class="footer-legal">&copy; 2026 Kandy Cabs Pvt. Ltd. All rights reserved. &bull; www.kandycabs.in</div>
+        <div class="footer-legal">&copy; 2026 Kandy Cabs Pvt. Ltd. All rights reserved. &bull; www.kandycabs.com</div>
       </div>
     </div>
   `;
@@ -468,7 +468,7 @@ const html = `<!DOCTYPE html>
     </div>
 
     <div class="cover-footer">
-      Version: October 2026 &bull; Published by Kandy Cabs Pvt. Ltd. &bull; support@kandycabs.in
+      Version: October 2026 &bull; Published by Kandy Cabs Pvt. Ltd. &bull; support@kandycabs.com
     </div>
   </div>
 

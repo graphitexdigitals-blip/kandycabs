@@ -24,6 +24,8 @@ export async function GET(req: NextRequest) {
         { verificationStatus: DriverVerificationStatus.PENDING },
         { payoutStatus: 'PENDING' },
       ];
+    } else if (status === 'ONLINE') {
+      whereClause.onlineStatus = true;
     } else if (status !== 'ALL' && status !== 'EXPIRING') {
       whereClause.verificationStatus = status;
     }
@@ -96,6 +98,20 @@ export async function GET(req: NextRequest) {
         }
       }
 
+      let languages: string[] = [];
+      if (d.adminNotes) {
+        const langMatch = d.adminNotes.match(/\[Languages:\s*(\[[\s\S]*?\])\]/);
+        if (langMatch && langMatch[1]) {
+          try {
+            const parsed = JSON.parse(langMatch[1]);
+            if (Array.isArray(parsed)) languages = parsed;
+          } catch {}
+        }
+      }
+      if (languages.length === 0 && Array.isArray(profileExtra.languages)) {
+        languages = profileExtra.languages;
+      }
+
       const expiringDocuments = getExpiringDocuments(docDates, 5);
 
       return {
@@ -103,6 +119,7 @@ export async function GET(req: NextRequest) {
         userId: d.userId,
         fullName: d.user.fullName,
         phone: d.user.phone,
+        languages,
         email: profileExtra.email || null,
         altPhone: profileExtra.altPhone || profileExtra.emergencyContact || null,
         emergencyContact: profileExtra.emergencyContact || profileExtra.altPhone || null,
@@ -161,6 +178,7 @@ export async function GET(req: NextRequest) {
 
     const counts = {
       all: formattedDrivers.length,
+      online: formattedDrivers.filter((d) => Boolean(d.onlineStatus)).length,
       pending: formattedDrivers.filter(
         (d) => d.verificationStatus === 'PENDING' || d.payoutStatus === 'PENDING'
       ).length,
@@ -171,6 +189,8 @@ export async function GET(req: NextRequest) {
 
     const finalDrivers = status === 'EXPIRING'
       ? formattedDrivers.filter((d) => d.hasExpiringDocs)
+      : status === 'ONLINE'
+      ? formattedDrivers.filter((d) => Boolean(d.onlineStatus))
       : formattedDrivers;
 
     return NextResponse.json({

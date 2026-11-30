@@ -58,6 +58,7 @@ export async function PATCH(
       payoutPhone,
       payoutEmail,
       payoutStatus,
+      languages,
     } = body;
 
     const driver = await prisma.driver.findUnique({
@@ -108,6 +109,15 @@ export async function PATCH(
       if (String(carriageCapacity).trim() && !String(carriageCapacity).startsWith('None')) {
         const carriageTag = `[Luggage/Carriage: ${String(carriageCapacity).trim()}]`;
         cleaned = cleaned ? `${cleaned} ${carriageTag}` : carriageTag;
+      }
+      driverData.adminNotes = cleaned;
+    }
+    if (languages !== undefined && Array.isArray(languages)) {
+      const currentNotes = driverData.adminNotes !== undefined ? driverData.adminNotes : (notesToUpdate || driver.adminNotes || '');
+      let cleaned = currentNotes.replace(/\[Languages:[\s\S]*?\]/g, '').trim();
+      if (languages.length > 0) {
+        const langTag = `[Languages: ${JSON.stringify(languages)}]`;
+        cleaned = cleaned ? `${cleaned} ${langTag}` : langTag;
       }
       driverData.adminNotes = cleaned;
     }
@@ -274,6 +284,14 @@ export async function PATCH(
         payoutPhone: updated!.payoutPhone || null,
         payoutEmail: updated!.payoutEmail || null,
         payoutStatus: updated!.payoutStatus || 'PENDING',
+        languages: (() => {
+          const notes = updated!.adminNotes || '';
+          const langMatch = notes.match(/\[Languages:\s*(\[[\s\S]*?\])\]/);
+          if (langMatch && langMatch[1]) {
+            try { return JSON.parse(langMatch[1]); } catch {}
+          }
+          return [];
+        })(),
         vehicle: updated!.vehicles[0] || null,
         createdAt: updated!.user.createdAt.toISOString(),
       },

@@ -15,6 +15,8 @@ import {
   Image,
   Modal,
   BackHandler,
+  Linking,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,6 +34,7 @@ import {
   getTripCompletionDraft,
   clearTripCompletionDraft,
   getTripWaitingState,
+  getTripWaitingStateAsync,
   clearTripWaitingState,
   clearTripDestinationReached,
   clearTripPickupReached,
@@ -46,6 +49,22 @@ import {
   ODOMETER_SAMPLE_57612_BASE64,
   ODOMETER_SAMPLE_91308_BASE64,
 } from '../../assets/images/sampleOdometerBase64';
+
+export interface AddedExpenseItem {
+  id: string;
+  type: string;
+  title: string;
+  amount: number;
+}
+
+const EXPENSE_CATEGORIES = [
+  { id: 'nh_toll', title: 'NH Toll', icon: 'trail-sign-outline', iconFamily: 'ionicons' },
+  { id: 'expressway_toll', title: 'Expressway Toll', icon: 'git-merge-outline', iconFamily: 'ionicons' },
+  { id: 'parking', title: 'Parking', icon: 'parking', iconFamily: 'material' },
+  { id: 'airport_fee', title: 'Airport Fee', icon: 'airplane-outline', iconFamily: 'ionicons' },
+  { id: 'state_permit', title: 'State Permit', icon: 'shield-checkmark-outline', iconFamily: 'ionicons' },
+  { id: 'special_permit', title: 'Special Permit', icon: 'ribbon-outline', iconFamily: 'ionicons' },
+];
 
 export default function DriverTripCompleteScreen() {
   const router = useRouter();
@@ -64,6 +83,10 @@ export default function DriverTripCompleteScreen() {
   const [statePermitAmount, setStatePermitAmount] = useState('');
   const [airportFeeAmount, setAirportFeeAmount] = useState('');
   const [parkingAmount, setParkingAmount] = useState('');
+  const [addedExpenses, setAddedExpenses] = useState<AddedExpenseItem[]>([]);
+  const [showChooseExpensesModal, setShowChooseExpensesModal] = useState(false);
+  const [activePromptCategory, setActivePromptCategory] = useState<typeof EXPENSE_CATEGORIES[0] | null>(null);
+  const [promptAmount, setPromptAmount] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [currentCoords, setCurrentCoords] = useState<{ lat: number; lng: number } | null>(null);
@@ -161,6 +184,32 @@ export default function DriverTripCompleteScreen() {
         setOdometerImageUri(draft.odometerImageUri);
         setOdometerPhotoAttached(true);
       }
+      if (draft.addedExpenses && Array.isArray(draft.addedExpenses)) {
+        setAddedExpenses(draft.addedExpenses);
+      } else {
+        const legacy: AddedExpenseItem[] = [];
+        if (draft.nhTollAmount || draft.tollAmount) {
+          legacy.push({ id: 'nh_toll', type: 'nh_toll', title: 'NH Toll', amount: parseFloat(draft.nhTollAmount || draft.tollAmount || '0') });
+        }
+        if (draft.expresswayTollAmount || draft.niceRoadTollAmount) {
+          legacy.push({ id: 'expressway_toll', type: 'expressway_toll', title: 'Expressway Toll', amount: parseFloat(draft.expresswayTollAmount || draft.niceRoadTollAmount || '0') });
+        }
+        if (draft.parkingAmount) {
+          legacy.push({ id: 'parking', type: 'parking', title: 'Parking', amount: parseFloat(draft.parkingAmount) });
+        }
+        if (draft.airportFeeAmount) {
+          legacy.push({ id: 'airport_fee', type: 'airport_fee', title: 'Airport Fee', amount: parseFloat(draft.airportFeeAmount) });
+        }
+        if (draft.statePermitAmount) {
+          legacy.push({ id: 'state_permit', type: 'state_permit', title: 'State Permit', amount: parseFloat(draft.statePermitAmount) });
+        }
+        if (draft.specialPermitAmount) {
+          legacy.push({ id: 'special_permit', type: 'special_permit', title: 'Special Permit', amount: parseFloat(draft.specialPermitAmount) });
+        }
+        if (legacy.length > 0) {
+          setAddedExpenses(legacy);
+        }
+      }
       if (draft.nhTollAmount) {
         setNhTollAmount(draft.nhTollAmount);
       } else if (draft.tollAmount) {
@@ -186,6 +235,72 @@ export default function DriverTripCompleteScreen() {
       }
     }
   }, [bookingId, booking?.id]);
+
+  const updateAddedExpenses = (newList: AddedExpenseItem[]) => {
+    setAddedExpenses(newList);
+    const nhToll = newList.find((e) => e.type === 'nh_toll')?.amount || 0;
+    const expToll = newList.find((e) => e.type === 'expressway_toll')?.amount || 0;
+    const specPermit = newList.find((e) => e.type === 'special_permit')?.amount || 0;
+    const statePermit = newList.find((e) => e.type === 'state_permit')?.amount || 0;
+    const airportFee = newList.find((e) => e.type === 'airport_fee')?.amount || 0;
+    const parking = newList.find((e) => e.type === 'parking')?.amount || 0;
+
+    setNhTollAmount(nhToll ? String(nhToll) : '');
+    setExpresswayTollAmount(expToll ? String(expToll) : '');
+    setSpecialPermitAmount(specPermit ? String(specPermit) : '');
+    setStatePermitAmount(statePermit ? String(statePermit) : '');
+    setAirportFeeAmount(airportFee ? String(airportFee) : '');
+    setParkingAmount(parking ? String(parking) : '');
+
+    const id = bookingId || booking?.id;
+    if (id) {
+      setTripCompletionDraft(id, {
+        addedExpenses: newList,
+        nhTollAmount: nhToll ? String(nhToll) : '',
+        expresswayTollAmount: expToll ? String(expToll) : '',
+        specialPermitAmount: specPermit ? String(specPermit) : '',
+        statePermitAmount: statePermit ? String(statePermit) : '',
+        airportFeeAmount: airportFee ? String(airportFee) : '',
+        parkingAmount: parking ? String(parking) : '',
+      });
+    }
+  };
+
+  const handleRemoveExpense = (id: string) => {
+    const updated = addedExpenses.filter((e) => e.id !== id && e.type !== id);
+    updateAddedExpenses(updated);
+  };
+
+  const handleSelectCategoryToAdd = (cat: typeof EXPENSE_CATEGORIES[0]) => {
+    const existing = addedExpenses.find((e) => e.type === cat.id);
+    setActivePromptCategory(cat);
+    setPromptAmount(existing ? String(existing.amount) : '');
+  };
+
+  const handleSavePromptExpense = () => {
+    if (!activePromptCategory) return;
+    const num = parseFloat(promptAmount);
+    if (!num || num <= 0) {
+      handleRemoveExpense(activePromptCategory.id);
+      setActivePromptCategory(null);
+      setPromptAmount('');
+      return;
+    }
+    const filtered = addedExpenses.filter((e) => e.type !== activePromptCategory.id);
+    const updated = [
+      ...filtered,
+      {
+        id: activePromptCategory.id,
+        type: activePromptCategory.id,
+        title: activePromptCategory.title,
+        amount: Math.round(num * 100) / 100,
+      },
+    ];
+    updateAddedExpenses(updated);
+    setActivePromptCategory(null);
+    setPromptAmount('');
+    setShowChooseExpensesModal(false);
+  };
 
   const handleSelectSampleOdometer = (reading: string, base64Uri: string) => {
     setOdometerImageUri(base64Uri);
@@ -318,6 +433,7 @@ export default function DriverTripCompleteScreen() {
     const startOdo = parseFloat(booking?.startingOdometer ?? 0) || 0;
     const endOdo = parseFloat(finalOdometer?.trim() || '0');
     const hasValidEndOdo = !isNaN(endOdo) && endOdo > 0 && endOdo >= startOdo;
+    const isEndOdoLower = Boolean(!isNaN(endOdo) && endOdo > 0 && startOdo > 0 && endOdo < startOdo);
 
     const actualDistanceKm = hasValidEndOdo ? Math.max(0, Math.round((endOdo - startOdo) * 10) / 10) : 0;
     const bookedDistanceKm = parseFloat(booking?.distanceKm || booking?.estimatedDistance || 0) || 0;
@@ -326,9 +442,27 @@ export default function DriverTripCompleteScreen() {
     const isAdvancePaid = booking?.advancePaymentStatus === 'PAID';
     const advancePaid = isAdvancePaid ? advanceAmount : 0;
 
-    // Unit rate per km (e.g. ₹2,565 / 171 km = ₹15/km) or default 15
-    const unitRate = bookedDistanceKm > 0 ? (baseBookedFare / bookedDistanceKm) : 15;
-    const extraKmRate = Math.round(unitRate) || 15;
+    // Extra KM rate from booking payload, vehicle, or distance unit rate
+    const payloadExtraRate = (() => {
+      if (Array.isArray(booking?.tripEvents)) {
+        for (const evt of booking.tripEvents) {
+          try {
+            const p = typeof evt.payloadJson === 'string' ? JSON.parse(evt.payloadJson) : evt.payloadJson;
+            if (Number(p?.extraKmRate) > 0) return Number(p.extraKmRate);
+            if (Number(p?.driverRates?.driverExtraKmRate) > 0) return Number(p.driverRates.driverExtraKmRate);
+          } catch (_) {}
+        }
+      }
+      return null;
+    })();
+
+    const unitRate = bookedDistanceKm > 0 ? (baseBookedFare / bookedDistanceKm) : 14;
+    const extraKmRate =
+      payloadExtraRate ||
+      (Number(booking?.extraKmRate) > 0 ? Number(booking.extraKmRate) : null) ||
+      (Number(booking?.vehicle?.extraKmRate) > 0 ? Number(booking.vehicle.extraKmRate) : null) ||
+      Math.round(unitRate) ||
+      14;
 
     let extraKm = 0;
     let extraKmCharge = 0;
@@ -349,6 +483,7 @@ export default function DriverTripCompleteScreen() {
       startOdo,
       endOdo,
       hasValidEndOdo,
+      isEndOdoLower,
       actualDistanceKm,
       bookedDistanceKm,
       baseBookedFare,
@@ -363,6 +498,7 @@ export default function DriverTripCompleteScreen() {
   }, [booking, finalOdometer]);
 
   const baseBalance = odometerPricing.baseBalance;
+  const isEndOdoLower = odometerPricing.isEndOdoLower;
   const parsedNhToll = parseFloat(nhTollAmount) || 0;
   const parsedExpresswayToll = parseFloat(expresswayTollAmount) || 0;
   const parsedSpecialPermit = parseFloat(specialPermitAmount) || 0;
@@ -370,13 +506,27 @@ export default function DriverTripCompleteScreen() {
   const parsedAirportFee = parseFloat(airportFeeAmount) || 0;
   const parsedParking = parseFloat(parkingAmount) || 0;
 
-  const totalExtraCharges =
-    parsedNhToll +
-    parsedExpresswayToll +
-    parsedSpecialPermit +
-    parsedStatePermit +
-    parsedAirportFee +
-    parsedParking;
+  const totalExtraCharges = useMemo(() => {
+    if (addedExpenses.length > 0) {
+      return addedExpenses.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+    }
+    return (
+      parsedNhToll +
+      parsedExpresswayToll +
+      parsedSpecialPermit +
+      parsedStatePermit +
+      parsedAirportFee +
+      parsedParking
+    );
+  }, [
+    addedExpenses,
+    parsedNhToll,
+    parsedExpresswayToll,
+    parsedSpecialPermit,
+    parsedStatePermit,
+    parsedAirportFee,
+    parsedParking,
+  ]);
 
   const actualRemainingAmount = Math.max(0, Math.round(baseBalance + totalExtraCharges));
   
@@ -425,10 +575,10 @@ export default function DriverTripCompleteScreen() {
     }
 
     if (startOdo > 0 && endOdo < startOdo) {
-      setError(t('complete_trip.lower_odometer_error', `Final reading (${endOdo}) cannot be less than starting reading (${startOdo})`));
+      setError(t('complete_trip.lower_odometer_error', 'Final odometer is less than start odometer'));
       Alert.alert(
         t('complete_trip.invalid_reading_title', 'Invalid Odometer Reading'),
-        `Final odometer reading (${endOdo} KM) cannot be less than starting reading (${startOdo} KM).`
+        `Final odometer is less than start odometer (${startOdo} KM).`
       );
       return;
     }
@@ -473,7 +623,7 @@ export default function DriverTripCompleteScreen() {
       } catch (_) {}
 
       const bId = bookingId || booking?.id;
-      const waitingState = bId ? getTripWaitingState(bId) : null;
+      const waitingState = bId ? (getTripWaitingState(bId) || (await getTripWaitingStateAsync(bId))) : null;
       const totalWaitSeconds = waitingState?.totalAccumulatedSeconds || 0;
       const waitMins = Math.round(totalWaitSeconds / 60);
 
@@ -491,6 +641,10 @@ export default function DriverTripCompleteScreen() {
           airportFeeAmount: parsedAirportFeeVal,
           tollAmount: parsedTollVal,
           parkingAmount: parsedParkingVal,
+          chargingAmount: addedExpenses.find((e) => e.type === 'charging')?.amount || 0,
+          foodAmount: addedExpenses.find((e) => e.type === 'food')?.amount || 0,
+          generalAmount: addedExpenses.find((e) => e.type === 'general')?.amount || 0,
+          addedExpenses: addedExpenses,
           paymentMethod: method,
           actualDropLat: actualLat,
           actualDropLng: actualLng,
@@ -555,378 +709,240 @@ export default function DriverTripCompleteScreen() {
           </View>
         ) : null}
 
-        {/* 1. Final Odometer Reading Card (Matching Pickup Odometer Design) */}
-        <View style={styles.odoCard}>
-          {/* Header */}
-          <View style={styles.odoCardHeaderRow}>
-            <View style={styles.odoHeaderLeft}>
-              <View style={styles.odoHeaderIconCircle}>
-                <Ionicons name="speedometer" size={16} color="#ffffff" />
-              </View>
-              <View style={styles.odoHeaderTextCol}>
-                <Text style={styles.odoHeaderTitle}>
-                  {t('trip_flow.final_odometer', 'Final Odometer Reading')} *
-                </Text>
-                <Text style={styles.odoHeaderSubtitle}>
-                  {isOdometerComplete
-                    ? t('complete_trip.final_gauge_completed', 'Final gauge & photo completed ✓')
-                    : t('complete_trip.gauge_photo_required_sub', 'Gauge photo & reading required')}
-                </Text>
-              </View>
-            </View>
-
-            <TouchableOpacity
-              style={styles.odoDemoBtn}
-              onPress={handleFillDemo}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="flash" size={11} color="#ea580c" />
-              <Text style={styles.odoDemoBtnText}>{t('start_odometer.demo_btn', 'Demo')}</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Viewfinder Wrapper */}
-          <View style={styles.viewfinderWrapper}>
-            {/* Top Photo Upload Box (Blank when no photo, shows user photo when uploaded) */}
-            <TouchableOpacity
-              style={[
-                styles.photoBox,
-                !odometerImageUri && styles.photoBoxBlank,
-              ]}
-              onPress={handlePhotoAction}
-              activeOpacity={0.88}
-            >
-              {odometerImageUri ? (
-                <>
-                  <Image
-                    source={
-                      odometerImageUri.startsWith('demo_')
-                        ? ODOMETER_SAMPLE
-                        : { uri: odometerImageUri }
-                    }
-                    style={styles.photoImage}
-                    resizeMode="cover"
-                  />
-                  <View style={styles.attachedRibbon}>
-                    <Ionicons name="checkmark-circle" size={13} color="#ffffff" />
-                    <Text style={styles.attachedRibbonText}>{t('inspection.photo_attached_ribbon', '✓ PHOTO ATTACHED')}</Text>
-                  </View>
-                  <View style={styles.retakeBtn}>
-                    <Ionicons name="camera-reverse" size={12} color="#ffffff" />
-                    <Text style={styles.retakeBtnText}>{t('inspection.tap_to_retake', 'Tap to Retake')}</Text>
-                  </View>
-
-                  {/* GPS Stamp */}
-                  {(photoLocation || currentCoords) && (
-                    <View style={styles.gpsStamp}>
-                      <Text style={styles.gpsStampText}>
-                        📍 {resolvedLocationAddress ? `${resolvedLocationAddress} • ` : ''}
-                        {photoLocation
-                          ? `${photoLocation.lat.toFixed(4)}° N, ${photoLocation.lng.toFixed(4)}° E • ${photoLocation.time}`
-                          : `${currentCoords?.lat ? currentCoords.lat.toFixed(4) : '0.0000'}° N, ${currentCoords?.lng ? currentCoords.lng.toFixed(4) : '0.0000'}° E`}
-                      </Text>
-                    </View>
-                  )}
-                </>
-              ) : (
-                <View style={styles.blankUploadContent}>
-                  <View style={styles.blankCameraCircle}>
-                    <Ionicons name="camera" size={32} color="#0284c7" />
-                  </View>
-                  <Text style={styles.blankUploadTitle}>{t('complete_trip.upload_final_odometer', 'Upload Final Odometer Photo')}</Text>
-                  <Text style={styles.blankUploadSubtitle}>{t('inspection.tap_camera', 'Tap to open camera & capture photo')}</Text>
-                </View>
-              )}
-            </TouchableOpacity>
-
-            {/* Reference Guide Image */}
-            <View style={styles.referenceSection}>
-              <View style={styles.referenceImageBox}>
+        {/* 1. Upload Final Odometer Photo Card (Matching Image 1 Reference Design) */}
+        <View style={styles.uploadCardContainer}>
+          {/* Dashed Upload Box */}
+          <TouchableOpacity
+            style={[
+              styles.dashedPhotoUploadBox,
+              odometerImageUri ? styles.dashedPhotoUploadBoxAttached : null,
+            ]}
+            onPress={handlePhotoAction}
+            activeOpacity={0.88}
+          >
+            {odometerImageUri ? (
+              <View style={styles.photoAttachedPreviewWrap}>
                 <Image
-                  source={ODOMETER_SAMPLE}
-                  style={styles.referenceImage}
+                  source={
+                    odometerImageUri.startsWith('demo_')
+                      ? ODOMETER_SAMPLE
+                      : { uri: odometerImageUri }
+                  }
+                  style={styles.attachedOdoImage}
                   resizeMode="cover"
                 />
-                <View style={styles.referenceOverlayBadge}>
-                  <Text style={styles.referenceOverlayBadgeText}>{t('inspection.sample_reference', 'SAMPLE REFERENCE')}</Text>
+                <View style={styles.attachedRibbon}>
+                  <Ionicons name="checkmark-circle" size={13} color="#ffffff" />
+                  <Text style={styles.attachedRibbonText}>✓ PHOTO ATTACHED</Text>
                 </View>
-              </View>
-            </View>
-
-            {/* KM Input Field (Arranged Below Reference Image) */}
-            <View style={styles.odoInputWrapper}>
-              <View style={styles.odoInputContainer}>
-                <Ionicons name="speedometer-outline" size={18} color="#6366f1" style={styles.odoInputIcon} />
-                <TextInput
-                  style={styles.odoTextInput}
-                  value={finalOdometer}
-                  onChangeText={(val) => {
-                    setFinalOdometer(val);
-                    setError('');
-                    const id = bookingId || booking?.id;
-                    if (id) setTripCompletionDraft(id, { finalOdometer: val });
-                  }}
-                  keyboardType="decimal-pad"
-                  placeholder={t('complete_trip.enter_final_km_placeholder', 'Enter final km (e.g. 45310 KM)')}
-                  placeholderTextColor="#94a3b8"
-                  maxLength={10}
-                />
-                {finalOdometer ? (
-                  <TouchableOpacity
-                    onPress={() => {
-                      setFinalOdometer('');
-                      const id = bookingId || booking?.id;
-                      if (id) setTripCompletionDraft(id, { finalOdometer: '' });
-                    }}
-                    style={styles.odoClearBtn}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  >
-                    <Ionicons name="close-circle" size={16} color="#94a3b8" />
-                  </TouchableOpacity>
-                ) : null}
-              </View>
-
-              {/* Manual Entry Required Note */}
-              <View style={styles.manualEntryRow}>
-                <Ionicons name="information-circle-outline" size={14} color="#64748b" style={{ marginRight: 5 }} />
-                <Text style={styles.manualEntryText}>
-                  {t('complete_trip.manual_reading_hint', 'Enter final reading manually in KM. Odometer reading is mandatory.')}
-                </Text>
-              </View>
-
-              {/* Live Odometer Distance & Fare Reconciliation Card */}
-              {odometerPricing.hasValidEndOdo ? (
-                <View style={styles.odoReconcileCard}>
-                  <View style={styles.odoReconcileHeader}>
-                    <View style={styles.odoReconcileIconBadge}>
-                      <Ionicons name="speedometer" size={18} color="#0f172a" />
-                    </View>
-                    <Text style={styles.odoReconcileTitle}>Odometer Trip Distance & Fare</Text>
-                  </View>
-
-                  {/* Distance Stats Row */}
-                  <View style={styles.odoStatsRow}>
-                    <View style={styles.odoStatCol}>
-                      <Text style={styles.odoStatLabel}>START ODO</Text>
-                      <Text style={styles.odoStatVal}>{odometerPricing.startOdo} KM</Text>
-                    </View>
-                    <Ionicons name="arrow-forward" size={16} color="#94a3b8" style={{ marginTop: 12 }} />
-                    <View style={styles.odoStatCol}>
-                      <Text style={styles.odoStatLabel}>FINAL ODO</Text>
-                      <Text style={styles.odoStatVal}>{odometerPricing.endOdo} KM</Text>
-                    </View>
-                    <View style={styles.odoStatColHighlight}>
-                      <Text style={styles.odoStatLabelHighlight}>ACTUAL DRIVEN</Text>
-                      <Text style={styles.odoStatValHighlight}>{odometerPricing.actualDistanceKm} KM</Text>
-                    </View>
-                  </View>
-
-                  {/* Over / Within Booked Distance Banner */}
-                  {odometerPricing.extraKm > 0 ? (
-                    <View style={styles.extraKmBanner}>
-                      <Ionicons name="add-circle" size={16} color="#b45309" />
-                      <Text style={styles.extraKmBannerText}>
-                        +{odometerPricing.extraKm} KM extra driven (beyond {odometerPricing.bookedDistanceKm} KM booked) = +₹{odometerPricing.extraKmCharge}
-                      </Text>
-                    </View>
-                  ) : (
-                    <View style={styles.withinKmBanner}>
-                      <Ionicons name="checkmark-circle" size={16} color="#15803d" />
-                      <Text style={styles.withinKmBannerText}>
-                        Within booked distance ({odometerPricing.bookedDistanceKm} KM) · Guaranteed base fare ₹{odometerPricing.baseBookedFare}
-                      </Text>
-                    </View>
-                  )}
-
-                  {/* Fare Breakdown List */}
-                  <View style={styles.odoFareBreakdown}>
-                    <View style={styles.odoFareRow}>
-                      <Text style={styles.odoFareLabel}>Trip Base Fare ({odometerPricing.bookedDistanceKm} KM):</Text>
-                      <Text style={styles.odoFareVal}>₹{odometerPricing.baseBookedFare}</Text>
-                    </View>
-                    {odometerPricing.extraKm > 0 ? (
-                      <View style={styles.odoFareRow}>
-                        <Text style={[styles.odoFareLabel, { color: '#b45309' }]}>
-                          Extra Distance ({odometerPricing.extraKm} KM @ ₹{odometerPricing.extraKmRate}/km):
-                        </Text>
-                        <Text style={[styles.odoFareVal, { color: '#b45309' }]}>+₹{odometerPricing.extraKmCharge}</Text>
-                      </View>
-                    ) : null}
-                    <View style={[styles.odoFareRow, { borderTopWidth: 1, borderTopColor: '#f1f5f9', paddingTop: 6 }]}>
-                      <Text style={[styles.odoFareLabel, { fontWeight: '700', color: '#0f172a' }]}>Total Trip Fare:</Text>
-                      <Text style={[styles.odoFareVal, { fontWeight: '800', color: '#0f172a' }]}>₹{odometerPricing.calculatedTripFare}</Text>
-                    </View>
-                    {odometerPricing.advancePaid > 0 ? (
-                      <View style={styles.odoFareRow}>
-                        <Text style={[styles.odoFareLabel, { color: '#16a34a' }]}>Advance Deducted (Paid):</Text>
-                        <Text style={[styles.odoFareVal, { color: '#16a34a' }]}>-₹{odometerPricing.advancePaid}</Text>
-                      </View>
-                    ) : null}
-                    <View style={[styles.odoFareRow, styles.odoFareRowTotal]}>
-                      <Text style={styles.odoFareLabelTotal}>Remaining Base Balance:</Text>
-                      <Text style={styles.odoFareValTotal}>₹{odometerPricing.baseBalance}</Text>
-                    </View>
-                  </View>
+                <View style={styles.retakeBtn}>
+                  <Ionicons name="camera-reverse" size={12} color="#ffffff" />
+                  <Text style={styles.retakeBtnText}>Tap to Retake</Text>
                 </View>
-              ) : null}
-            </View>
+                {(photoLocation || currentCoords) && (
+                  <View style={styles.gpsStamp}>
+                    <Text style={styles.gpsStampText}>
+                      📍 {resolvedLocationAddress ? `${resolvedLocationAddress} • ` : ''}
+                      {photoLocation
+                        ? `${photoLocation.lat.toFixed(4)}° N, ${photoLocation.lng.toFixed(4)}° E • ${photoLocation.time}`
+                        : `${currentCoords?.lat ? currentCoords.lat.toFixed(4) : '0.0000'}° N, ${currentCoords?.lng ? currentCoords.lng.toFixed(4) : '0.0000'}° E`}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            ) : (
+              <View style={styles.dashedPhotoInner}>
+                <View style={styles.cameraIconCircle}>
+                  <Ionicons name="camera" size={26} color="#0284c7" />
+                </View>
+                <Text style={styles.uploadPhotoHeading}>Upload Final Odometer Photo</Text>
+                <Text style={styles.uploadPhotoSubtext}>Tap to capture photo</Text>
+              </View>
+            )}
+          </TouchableOpacity>
+
+          {/* Dashboard Reference Sample Image */}
+          <View style={styles.sampleDashboardImageContainer}>
+            <Image
+              source={ODOMETER_SAMPLE}
+              style={styles.sampleDashboardImage}
+              resizeMode="cover"
+            />
           </View>
         </View>
 
-        {/* 2. Extra Charges: NH Toll, Expressway Toll, Special Permit, State Permit, Airport Fee & Parking */}
-        <View style={styles.card}>
-          <View style={styles.cardHeaderRow}>
-            <View style={styles.walletIconCircle}>
-              <Ionicons name="card" size={20} color="#0f172a" />
-            </View>
-            <View style={styles.cardHeaderTextCol}>
-              <View style={styles.sectionTitleRow}>
-                <Text style={styles.sectionTitle}>{t('trip_flow.additional_charges', 'Additional Charges')}</Text>
-              </View>
-              <Text style={styles.sectionSubtitle}>Enter any tolls, permits, airport or parking charges</Text>
-            </View>
+        {/* 2. Final KM Reading Card */}
+        <View style={[styles.finalKmCard, isEndOdoLower ? styles.finalKmCardError : null]}>
+          <View style={styles.finalKmIconBox}>
+            <Ionicons
+              name="speedometer-outline"
+              size={24}
+              color={isEndOdoLower ? '#ef4444' : '#4f46e5'}
+            />
           </View>
-
-          {/* Row 1: National Highway Toll & Expressway Toll */}
-          <View style={styles.extraChargesRow}>
-            {/* NH Toll Box */}
-            <View style={styles.chargeBox}>
-              <View style={styles.chargeHeaderRow}>
-                <Ionicons name="trail-sign-outline" size={15} color="#0f172a" />
-                <Text style={styles.chargeLabel} numberOfLines={1}>NH Toll (₹)</Text>
-              </View>
-              <TextInput
-                style={styles.chargeInput}
-                value={nhTollAmount}
-                onChangeText={(val) => {
-                  setNhTollAmount(val);
-                  const id = bookingId || booking?.id;
-                  if (id) setTripCompletionDraft(id, { nhTollAmount: val });
-                }}
-                keyboardType="decimal-pad"
-                placeholder="0.00"
-                placeholderTextColor="#64748b"
-              />
-            </View>
-
-            {/* Expressway Toll Box */}
-            <View style={styles.chargeBox}>
-              <View style={styles.chargeHeaderRow}>
-                <Ionicons name="git-merge-outline" size={15} color="#0f172a" />
-                <Text style={styles.chargeLabel} numberOfLines={1}>Expressway Toll (₹)</Text>
-              </View>
-              <TextInput
-                style={styles.chargeInput}
-                value={expresswayTollAmount}
-                onChangeText={(val) => {
-                  setExpresswayTollAmount(val);
-                  const id = bookingId || booking?.id;
-                  if (id) setTripCompletionDraft(id, { expresswayTollAmount: val });
-                }}
-                keyboardType="decimal-pad"
-                placeholder="0.00"
-                placeholderTextColor="#64748b"
-              />
-            </View>
-          </View>
-
-          {/* Row 2: Special Permit & State Permit */}
-          <View style={[styles.extraChargesRow, { marginTop: 10 }]}>
-            {/* Special Permit Box */}
-            <View style={styles.chargeBox}>
-              <View style={styles.chargeHeaderRow}>
-                <Ionicons name="ribbon-outline" size={15} color="#0f172a" />
-                <Text style={styles.chargeLabel} numberOfLines={1}>Special Permit (₹)</Text>
-              </View>
-              <TextInput
-                style={styles.chargeInput}
-                value={specialPermitAmount}
-                onChangeText={(val) => {
-                  setSpecialPermitAmount(val);
-                  const id = bookingId || booking?.id;
-                  if (id) setTripCompletionDraft(id, { specialPermitAmount: val });
-                }}
-                keyboardType="decimal-pad"
-                placeholder="0.00"
-                placeholderTextColor="#64748b"
-              />
-            </View>
-
-            {/* State Permit Box */}
-            <View style={styles.chargeBox}>
-              <View style={styles.chargeHeaderRow}>
-                <Ionicons name="shield-checkmark-outline" size={15} color="#0f172a" />
-                <Text style={styles.chargeLabel} numberOfLines={1}>State Permit (₹)</Text>
-              </View>
-              <TextInput
-                style={styles.chargeInput}
-                value={statePermitAmount}
-                onChangeText={(val) => {
-                  setStatePermitAmount(val);
-                  const id = bookingId || booking?.id;
-                  if (id) setTripCompletionDraft(id, { statePermitAmount: val });
-                }}
-                keyboardType="decimal-pad"
-                placeholder="0.00"
-                placeholderTextColor="#64748b"
-              />
-            </View>
-          </View>
-
-          {/* Row 3: Airport Entry/Exit Fee & Parking */}
-          <View style={[styles.extraChargesRow, { marginTop: 10 }]}>
-            {/* Airport Fee Box */}
-            <View style={styles.chargeBox}>
-              <View style={styles.chargeHeaderRow}>
-                <Ionicons name="airplane-outline" size={15} color="#0f172a" />
-                <Text style={styles.chargeLabel} numberOfLines={1}>Airport Fee (₹)</Text>
-              </View>
-              <TextInput
-                style={styles.chargeInput}
-                value={airportFeeAmount}
-                onChangeText={(val) => {
-                  setAirportFeeAmount(val);
-                  const id = bookingId || booking?.id;
-                  if (id) setTripCompletionDraft(id, { airportFeeAmount: val });
-                }}
-                keyboardType="decimal-pad"
-                placeholder="0.00"
-                placeholderTextColor="#64748b"
-              />
-            </View>
-
-            {/* Parking Fare Box */}
-            <View style={styles.chargeBox}>
-              <View style={styles.chargeHeaderRow}>
-                <MaterialCommunityIcons name="parking" size={15} color="#0f172a" />
-                <Text style={styles.chargeLabel} numberOfLines={1}>Parking (₹)</Text>
-              </View>
-              <TextInput
-                style={styles.chargeInput}
-                value={parkingAmount}
-                onChangeText={(val) => {
-                  setParkingAmount(val);
-                  const id = bookingId || booking?.id;
-                  if (id) setTripCompletionDraft(id, { parkingAmount: val });
-                }}
-                keyboardType="decimal-pad"
-                placeholder="0.00"
-                placeholderTextColor="#64748b"
-              />
-            </View>
-          </View>
-
-          {/* Row 4: Total Additional Charges Summary Banner */}
-          <View style={styles.totalExtraSummaryCard}>
-            <View style={styles.totalExtraSummaryLeft}>
-              <View style={styles.totalExtraIconCircle}>
-                <Ionicons name="calculator" size={16} color="#ffffff" />
-              </View>
-              <Text style={styles.totalExtraSummaryLabel}>Total Additional Charges</Text>
-            </View>
-            <Text style={styles.totalExtraSummaryAmount}>
-              ₹{totalExtraCharges.toFixed(2)}
+          <View style={styles.finalKmContentCol}>
+            <Text style={[styles.finalKmLabel, isEndOdoLower ? { color: '#ef4444' } : null]}>
+              Final KM Reading
             </Text>
+            <TextInput
+              style={[styles.finalKmInput, isEndOdoLower ? { color: '#dc2626' } : null]}
+              value={finalOdometer}
+              onChangeText={(val) => {
+                setFinalOdometer(val);
+                setError('');
+                const id = bookingId || booking?.id;
+                if (id) setTripCompletionDraft(id, { finalOdometer: val });
+              }}
+              keyboardType="decimal-pad"
+              placeholder="0"
+              placeholderTextColor="#cbd5e1"
+              maxLength={10}
+            />
+          </View>
+          <View style={[styles.finalKmUnitBadge, isEndOdoLower ? { backgroundColor: '#fee2e2' } : null]}>
+            <Text style={[styles.finalKmUnitBadgeText, isEndOdoLower ? { color: '#dc2626' } : null]}>KM</Text>
+          </View>
+        </View>
+
+        {/* Inline Warning: Final Odometer is less than Start Odometer */}
+        {isEndOdoLower ? (
+          <View style={styles.odoLowerWarningBox}>
+            <Ionicons name="alert-circle" size={18} color="#dc2626" />
+            <Text style={styles.odoLowerWarningText}>
+              Final odometer is less than start odometer
+            </Text>
+          </View>
+        ) : null}
+
+        {/* Optional Live Odometer Distance Reconciliation (If Valid ODO) */}
+        {odometerPricing.hasValidEndOdo ? (
+          <View style={styles.odoReconcileCard}>
+            <View style={styles.odoReconcileHeader}>
+              <View style={styles.odoReconcileIconBadge}>
+                <Ionicons name="speedometer" size={16} color="#0f172a" />
+              </View>
+              <Text style={styles.odoReconcileTitle}>Odometer Trip Distance & Fare</Text>
+            </View>
+            <View style={styles.odoStatsRow}>
+              <View style={styles.odoStatCol}>
+                <Text style={styles.odoStatLabel}>START ODO</Text>
+                <Text style={styles.odoStatVal}>{odometerPricing.startOdo} KM</Text>
+              </View>
+              <Ionicons name="arrow-forward" size={14} color="#94a3b8" style={{ marginTop: 10 }} />
+              <View style={styles.odoStatCol}>
+                <Text style={styles.odoStatLabel}>FINAL ODO</Text>
+                <Text style={styles.odoStatVal}>{odometerPricing.endOdo} KM</Text>
+              </View>
+              <View style={styles.odoStatColHighlight}>
+                <Text style={styles.odoStatLabelHighlight}>ACTUAL DRIVEN</Text>
+                <Text style={styles.odoStatValHighlight}>{odometerPricing.actualDistanceKm} KM</Text>
+              </View>
+            </View>
+
+            {/* Extra KM Price Breakdown if Actual Driven exceeds Booked Distance */}
+            {odometerPricing.extraKm > 0 ? (
+              <View style={styles.extraKmPriceBox}>
+                <View style={styles.extraKmPriceLeft}>
+                  <View style={styles.extraKmTagRow}>
+                    <Ionicons name="alert-circle" size={15} color="#ea580c" />
+                    <Text style={styles.extraKmTagTitle}>
+                      +{odometerPricing.extraKm} Extra KM
+                    </Text>
+                  </View>
+                  <Text style={styles.extraKmSubdetail}>
+                    Booked: {odometerPricing.bookedDistanceKm} KM • Rate: ₹{odometerPricing.extraKmRate}/KM
+                  </Text>
+                </View>
+                <View style={styles.extraKmPriceRight}>
+                  <Text style={styles.extraKmPriceHeading}>Extra KM Price</Text>
+                  <Text style={styles.extraKmPriceAmount}>
+                    +₹{odometerPricing.extraKmCharge.toLocaleString('en-IN')}
+                  </Text>
+                </View>
+              </View>
+            ) : odometerPricing.bookedDistanceKm > 0 ? (
+              <View style={styles.withinKmBox}>
+                <Ionicons name="checkmark-circle" size={15} color="#16a34a" />
+                <Text style={styles.withinKmText}>
+                  Within booked distance ({odometerPricing.bookedDistanceKm} KM) • No extra charge
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        {/* 3. Additional Charges Card */}
+        <View style={styles.additionalChargesCard}>
+          {/* Header Row */}
+          <View style={styles.additionalChargesHeaderRow}>
+            <View style={styles.receiptIconCircle}>
+              <Ionicons name="receipt-outline" size={20} color="#0f172a" />
+            </View>
+            <View style={styles.additionalChargesHeaderTextCol}>
+              <Text style={styles.additionalChargesTitle}>Additional Charges</Text>
+              <Text style={styles.additionalChargesSubtitle}>Add applicable trip expenses</Text>
+            </View>
+            <View style={styles.optionalBadge}>
+              <Text style={styles.optionalBadgeText}>Optional</Text>
+            </View>
+          </View>
+
+          {/* Added Expenses Header & List (Only shown when expenses are added) */}
+          {addedExpenses.length > 0 && (
+            <>
+              <View style={styles.addedExpensesHeaderRow}>
+                <View style={styles.addedExpensesHeaderLeft}>
+                  <Ionicons name="options-outline" size={16} color="#0f172a" style={{ marginRight: 6 }} />
+                  <Text style={styles.addedExpensesTitle}>Added Expenses</Text>
+                </View>
+                <View style={styles.addedCountBadge}>
+                  <Text style={styles.addedCountBadgeText}>
+                    {addedExpenses.length} Added
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.addedExpensesList}>
+                {addedExpenses.map((item, idx) => (
+                  <View key={item.id || String(idx)} style={styles.addedExpenseItemRow}>
+                    <Text style={styles.addedExpenseItemName}>{item.title}</Text>
+                    <View style={styles.addedExpenseItemRight}>
+                      <Text style={styles.addedExpenseItemAmount}>₹{Number(item.amount).toFixed(2)}</Text>
+                      <TouchableOpacity
+                        onPress={() => handleRemoveExpense(item.id)}
+                        style={styles.deleteExpenseBtn}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        activeOpacity={0.7}
+                      >
+                        <Ionicons name="trash-outline" size={17} color="#94a3b8" />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ))}
+
+                {/* Total Expenses Row */}
+                <View style={styles.totalExpensesRow}>
+                  <Text style={styles.totalExpensesLabel}>Total Expenses</Text>
+                  <Text style={styles.totalExpensesVal}>₹{totalExtraCharges.toFixed(2)}</Text>
+                </View>
+              </View>
+            </>
+          )}
+
+          {/* + Add Expense Button */}
+          <TouchableOpacity
+            style={styles.addExpenseButton}
+            onPress={() => setShowChooseExpensesModal(true)}
+            activeOpacity={0.82}
+          >
+            <Ionicons name="add" size={18} color="#16a34a" style={{ marginRight: 4 }} />
+            <Text style={styles.addExpenseButtonText}>Add Expense</Text>
+          </TouchableOpacity>
+
+          {/* Total Additional Charges Dark Capsule Banner */}
+          <View style={styles.darkTotalChargesBanner}>
+            <Text style={styles.darkTotalChargesLabel}>Total Additional Charges</Text>
+            <Text style={styles.darkTotalChargesValue}>₹{totalExtraCharges.toFixed(2)}</Text>
           </View>
         </View>
       </ScrollView>
@@ -980,6 +996,139 @@ export default function DriverTripCompleteScreen() {
           )}
         </TouchableOpacity>
       </View>
+
+
+      {/* Choose Expenses Bottom Sheet Modal (Image 1 Right Panel) */}
+      <Modal
+        visible={showChooseExpensesModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => {
+          setShowChooseExpensesModal(false);
+          setActivePromptCategory(null);
+        }}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.sheetModalBackdrop}
+        >
+          <TouchableOpacity
+            style={styles.sheetBackdropDismiss}
+            activeOpacity={1}
+            onPress={() => {
+              setShowChooseExpensesModal(false);
+              setActivePromptCategory(null);
+            }}
+          />
+          <View style={styles.chooseExpensesSheet}>
+            {/* Grab Handle */}
+            <View style={styles.sheetGrabHandle} />
+
+            {/* Sheet Header */}
+            <View style={styles.sheetHeaderRow}>
+              <View style={styles.sheetHeaderLeft}>
+                <Ionicons name="receipt-outline" size={20} color="#0f172a" style={{ marginRight: 8 }} />
+                <Text style={styles.sheetHeaderTitle}>Choose Expenses</Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => {
+                  setShowChooseExpensesModal(false);
+                  setActivePromptCategory(null);
+                }}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Ionicons name="close" size={22} color="#0f172a" />
+              </TouchableOpacity>
+            </View>
+
+            {/* Categories Scrollable List */}
+            <ScrollView style={styles.categoriesList} showsVerticalScrollIndicator={false}>
+              {EXPENSE_CATEGORIES.map((cat) => {
+                const addedItem = addedExpenses.find((e) => e.type === cat.id);
+                const isSelected = Boolean(addedItem);
+                const isPromptingThis = activePromptCategory?.id === cat.id;
+
+                return (
+                  <View key={cat.id} style={styles.categoryCard}>
+                    <View style={styles.categoryRow}>
+                      <View style={styles.categoryIconSquare}>
+                        {cat.iconFamily === 'material' ? (
+                          <MaterialCommunityIcons name={cat.icon as any} size={20} color="#0284c7" />
+                        ) : (
+                          <Ionicons name={cat.icon as any} size={20} color="#0284c7" />
+                        )}
+                      </View>
+                      <View style={styles.categoryTextCol}>
+                        <Text style={styles.categoryTitle}>{cat.title}</Text>
+                        {isSelected && (
+                          <Text style={styles.categoryAddedSub}>
+                            Added: ₹{Number(addedItem?.amount).toFixed(2)}
+                          </Text>
+                        )}
+                      </View>
+
+                      {isSelected ? (
+                        <TouchableOpacity
+                          style={styles.categoryEditPill}
+                          onPress={() => handleSelectCategoryToAdd(cat)}
+                          activeOpacity={0.8}
+                        >
+                          <Ionicons name="pencil" size={12} color="#16a34a" style={{ marginRight: 3 }} />
+                          <Text style={styles.categoryEditPillText}>Edit</Text>
+                        </TouchableOpacity>
+                      ) : (
+                        <TouchableOpacity
+                          style={styles.categoryAddBtn}
+                          onPress={() => handleSelectCategoryToAdd(cat)}
+                          activeOpacity={0.8}
+                        >
+                          <Ionicons name="add" size={15} color="#ffffff" style={{ marginRight: 2 }} />
+                          <Text style={styles.categoryAddBtnText}>Add</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+
+                    {/* Inline Amount Entry Box when tapped */}
+                    {isPromptingThis && (
+                      <View style={styles.inlinePromptBox}>
+                        <View style={styles.promptInputRow}>
+                          <Text style={styles.promptRupeePrefix}>₹</Text>
+                          <TextInput
+                            style={styles.promptAmountInput}
+                            value={promptAmount}
+                            onChangeText={setPromptAmount}
+                            placeholder="0.00"
+                            placeholderTextColor="#94a3b8"
+                            keyboardType="decimal-pad"
+                            autoFocus
+                          />
+                        </View>
+                        <View style={styles.promptActionButtonsRow}>
+                          <TouchableOpacity
+                            style={styles.promptCancelBtn}
+                            onPress={() => {
+                              setActivePromptCategory(null);
+                              setPromptAmount('');
+                            }}
+                          >
+                            <Text style={styles.promptCancelBtnText}>Cancel</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={styles.promptSaveBtn}
+                            onPress={handleSavePromptExpense}
+                          >
+                            <Text style={styles.promptSaveBtnText}>Save</Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    )}
+                  </View>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
 
       {/* Remaining Payment Options Modal */}
       <Modal
@@ -2009,6 +2158,504 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: '#ffffff',
   },
+  // Redesigned Upload Card Styles
+  uploadCardContainer: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 14,
+    marginTop: 10,
+  },
+  dashedPhotoUploadBox: {
+    borderWidth: 1.5,
+    borderColor: '#bfdbfe',
+    borderStyle: 'dashed',
+    borderRadius: 14,
+    paddingVertical: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#f8fafc',
+  },
+  dashedPhotoUploadBoxAttached: {
+    borderStyle: 'solid',
+    borderColor: '#86efac',
+    paddingVertical: 0,
+    overflow: 'hidden',
+  },
+  dashedPhotoInner: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cameraIconCircle: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#e0f2fe',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  uploadPhotoHeading: {
+    fontSize: 15.5,
+    fontWeight: '700',
+    color: '#0f172a',
+    marginBottom: 3,
+  },
+  uploadPhotoSubtext: {
+    fontSize: 12.5,
+    color: '#64748b',
+  },
+  photoAttachedPreviewWrap: {
+    width: '100%',
+    height: 180,
+    position: 'relative',
+  },
+  attachedOdoImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 12,
+  },
+  sampleRefHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 14,
+    marginBottom: 8,
+  },
+  sampleRefLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  sampleRefTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  viewExampleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  viewExampleLink: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#2563eb',
+  },
+  sampleDashboardImageContainer: {
+    borderRadius: 12,
+    overflow: 'hidden',
+    height: 120,
+    width: '100%',
+    backgroundColor: '#000000',
+    marginTop: 12,
+  },
+  sampleDashboardImage: {
+    width: '100%',
+    height: '100%',
+  },
+
+  // Final KM Reading Card
+  finalKmCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  finalKmCardError: {
+    borderColor: '#ef4444',
+    backgroundColor: '#fffdfd',
+  },
+  odoLowerWarningBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fca5a5',
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    marginTop: 8,
+    gap: 8,
+  },
+  odoLowerWarningText: {
+    color: '#dc2626',
+    fontSize: 13,
+    fontWeight: '700',
+    flex: 1,
+  },
+  finalKmIconBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  finalKmContentCol: {
+    flex: 1,
+  },
+  finalKmLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748b',
+    marginBottom: 2,
+  },
+  finalKmInput: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#0f172a',
+    padding: 0,
+    margin: 0,
+    letterSpacing: 0.5,
+  },
+  finalKmUnitBadge: {
+    backgroundColor: '#f1f5f9',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  finalKmUnitBadgeText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#475569',
+  },
+
+  // Additional Charges Card
+  additionalChargesCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 16,
+    marginTop: 14,
+  },
+  additionalChargesHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  receiptIconCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  additionalChargesHeaderTextCol: {
+    flex: 1,
+  },
+  additionalChargesTitle: {
+    fontSize: 15.5,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  additionalChargesSubtitle: {
+    fontSize: 11.5,
+    color: '#64748b',
+    marginTop: 1,
+  },
+  optionalBadge: {
+    backgroundColor: '#eff6ff',
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 3.5,
+  },
+  optionalBadgeText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#2563eb',
+  },
+  addedExpensesHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+    marginBottom: 4,
+  },
+  addedExpensesHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  addedExpensesTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  addedCountBadge: {
+    backgroundColor: '#dcfce7',
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+  },
+  addedCountBadgeText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#16a34a',
+  },
+  addedExpensesList: {
+    marginTop: 4,
+  },
+  addedExpenseItemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f8fafc',
+  },
+  addedExpenseItemName: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0f172a',
+  },
+  addedExpenseItemRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  addedExpenseItemAmount: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#0f172a',
+    fontVariant: ['tabular-nums'],
+  },
+  deleteExpenseBtn: {
+    padding: 4,
+  },
+  totalExpensesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 12,
+    paddingBottom: 4,
+  },
+  totalExpensesLabel: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  totalExpensesVal: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#16a34a',
+    fontVariant: ['tabular-nums'],
+  },
+  emptyExpensesText: {
+    fontSize: 12.5,
+    color: '#94a3b8',
+    textAlign: 'center',
+    paddingVertical: 12,
+  },
+  addExpenseButton: {
+    borderWidth: 1.5,
+    borderColor: '#86efac',
+    backgroundColor: '#ffffff',
+    borderRadius: 10,
+    paddingVertical: 10,
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addExpenseButtonText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#16a34a',
+  },
+  darkTotalChargesBanner: {
+    backgroundColor: '#0d1b2a',
+    borderRadius: 12,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    marginTop: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  darkTotalChargesLabel: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#ffffff',
+  },
+  darkTotalChargesValue: {
+    fontSize: 16.5,
+    fontWeight: '800',
+    color: '#ffffff',
+    fontVariant: ['tabular-nums'],
+  },
+
+
+  // Choose Expenses Bottom Sheet Modal
+  sheetModalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    justifyContent: 'flex-end',
+  },
+  sheetBackdropDismiss: {
+    flex: 1,
+  },
+  chooseExpensesSheet: {
+    backgroundColor: '#ffffff',
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingHorizontal: 18,
+    paddingBottom: 24,
+    paddingTop: 10,
+    maxHeight: '82%',
+  },
+  sheetGrabHandle: {
+    width: 38,
+    height: 4.5,
+    borderRadius: 2.5,
+    backgroundColor: '#cbd5e1',
+    alignSelf: 'center',
+    marginBottom: 12,
+  },
+  sheetHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+  },
+  sheetHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  sheetHeaderTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  categoriesList: {
+    marginTop: 10,
+  },
+  categoryCard: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+    paddingVertical: 11,
+  },
+  categoryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  categoryIconSquare: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: '#e0f2fe',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  categoryTextCol: {
+    flex: 1,
+  },
+  categoryTitle: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  categoryAddedSub: {
+    fontSize: 11.5,
+    color: '#16a34a',
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  categoryAddBtn: {
+    backgroundColor: '#16a34a',
+    borderRadius: 9,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  categoryAddBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#ffffff',
+  },
+  categoryEditPill: {
+    borderWidth: 1,
+    borderColor: '#86efac',
+    backgroundColor: '#f0fdf4',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  categoryEditPillText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#16a34a',
+  },
+  inlinePromptBox: {
+    backgroundColor: '#f8fafc',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 10,
+    marginTop: 10,
+  },
+  promptInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#ffffff',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    paddingHorizontal: 10,
+  },
+  promptRupeePrefix: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#64748b',
+    marginRight: 6,
+  },
+  promptAmountInput: {
+    flex: 1,
+    height: 40,
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  promptActionButtonsRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 8,
+    marginTop: 8,
+  },
+  promptCancelBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+  },
+  promptCancelBtnText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  promptSaveBtn: {
+    backgroundColor: '#16a34a',
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    borderRadius: 6,
+  },
+  promptSaveBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#ffffff',
+  },
   chargeHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2813,6 +3460,78 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '900',
     color: '#38bdf8',
+  },
+  extraKmPriceBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#fff7ed',
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+    borderRadius: 10,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    marginTop: 8,
+  },
+  extraKmPriceLeft: {
+    flex: 1,
+    marginRight: 8,
+  },
+  extraKmTagRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginBottom: 1,
+  },
+  extraKmTagTitle: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#c2410c',
+  },
+  extraKmSubdetail: {
+    fontSize: 10.5,
+    color: '#9a3412',
+    fontWeight: '600',
+  },
+  extraKmPriceRight: {
+    alignItems: 'flex-end',
+    backgroundColor: '#ffedd5',
+    paddingVertical: 3,
+    paddingHorizontal: 8,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#fdba74',
+  },
+  extraKmPriceHeading: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#c2410c',
+    textTransform: 'uppercase',
+    letterSpacing: 0.3,
+    marginBottom: 1,
+  },
+  extraKmPriceAmount: {
+    fontSize: 14,
+    fontWeight: '900',
+    color: '#ea580c',
+  },
+  withinKmBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#f0fdf4',
+    borderWidth: 1,
+    borderColor: '#bbf7d0',
+    borderRadius: 10,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    marginTop: 8,
+  },
+  withinKmText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#15803d',
+    flex: 1,
   },
   extraKmBanner: {
     flexDirection: 'row',

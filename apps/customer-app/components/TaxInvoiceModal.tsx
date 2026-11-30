@@ -332,7 +332,7 @@ function normalizeInvoiceData(raw: any): any {
       addressLine1: '',
       addressLine2: '',
       gstin: '29AIEPR4688P1Z4',
-      website: 'www.kandycabs.in',
+      website: 'www.kandycabs.com',
       email: 'kandycabsmlr@gmail.com',
     },
   };
@@ -573,7 +573,7 @@ export function TaxInvoiceModal({
                       GSTIN: {invoice.company?.gstin || '29AIEPR4688P1Z4'}
                     </Text>
                     <Text style={styles.companyContactText}>
-                      {invoice.company?.website || 'www.kandycabs.in'} • {invoice.company?.email || 'kandycabsmlr@gmail.com'}
+                      {invoice.company?.website || 'www.kandycabs.com'} • {invoice.company?.email || 'kandycabsmlr@gmail.com'}
                     </Text>
                   </View>
                 </View>
@@ -916,7 +916,7 @@ export function TaxInvoiceModal({
                     Thank you for choosing {invoice.company?.name || 'KANDY CABS'}
                   </Text>
                   <Text style={styles.footerBrandSub}>
-                    {invoice.company?.tagline || 'Safe | Reliable | Hassle-Free'} • {invoice.company?.website || 'www.kandycabs.in'} • {invoice.company?.email || 'kandycabsmlr@gmail.com'}
+                    {invoice.company?.tagline || 'Safe | Reliable | Hassle-Free'} • {invoice.company?.website || 'www.kandycabs.com'} • {invoice.company?.email || 'kandycabsmlr@gmail.com'}
                   </Text>
                   <Text style={styles.footerGstinRunning}>
                     {invoice.company?.name || 'KANDY CABS'} | GSTIN: {invoice.company?.gstin || '29AIEPR4688P1Z4'}

@@ -8,6 +8,106 @@ import kn from '../locales/kn.json';
 import hi from '../locales/hi.json';
 
 export const DRIVER_LANGUAGE_STORAGE_KEY = 'kandy_cabs_driver_lang';
+export const NEW_DRIVER_FLAG_KEY = 'kandy_cabs_driver_is_new_user_v2';
+export const NEW_DRIVER_LANG_PROMPT_DONE_KEY = 'kandy_cabs_driver_lang_prompt_done_v2';
+
+export async function flagNewDriverRegistration(driverPhoneOrId?: string | null): Promise<void> {
+  try {
+    const cleanKey = driverPhoneOrId ? String(driverPhoneOrId).replace(/\D/g, '').slice(-10) || String(driverPhoneOrId) : null;
+    const userFlagKey = cleanKey ? `${NEW_DRIVER_FLAG_KEY}_${cleanKey}` : null;
+    const userDoneKey = cleanKey ? `${NEW_DRIVER_LANG_PROMPT_DONE_KEY}_${cleanKey}` : null;
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        localStorage.setItem(NEW_DRIVER_FLAG_KEY, 'true');
+        if (userFlagKey) localStorage.setItem(userFlagKey, 'true');
+        localStorage.removeItem(NEW_DRIVER_LANG_PROMPT_DONE_KEY);
+        if (userDoneKey) localStorage.removeItem(userDoneKey);
+      }
+    } else {
+      await SecureStore.setItemAsync(NEW_DRIVER_FLAG_KEY, 'true');
+      if (userFlagKey) await SecureStore.setItemAsync(userFlagKey, 'true');
+      try { await SecureStore.deleteItemAsync(NEW_DRIVER_LANG_PROMPT_DONE_KEY); } catch {}
+      if (userDoneKey) { try { await SecureStore.deleteItemAsync(userDoneKey); } catch {} }
+    }
+  } catch (e) {
+    console.warn('Error flagging new driver for language prompt:', e);
+  }
+}
+
+export async function clearNewDriverFlag(driverPhoneOrId?: string | null): Promise<void> {
+  try {
+    const cleanKey = driverPhoneOrId ? String(driverPhoneOrId).replace(/\D/g, '').slice(-10) || String(driverPhoneOrId) : null;
+    const userFlagKey = cleanKey ? `${NEW_DRIVER_FLAG_KEY}_${cleanKey}` : null;
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        localStorage.removeItem(NEW_DRIVER_FLAG_KEY);
+        if (userFlagKey) localStorage.removeItem(userFlagKey);
+      }
+    } else {
+      try { await SecureStore.deleteItemAsync(NEW_DRIVER_FLAG_KEY); } catch {}
+      if (userFlagKey) { try { await SecureStore.deleteItemAsync(userFlagKey); } catch {} }
+    }
+  } catch (e) {
+    console.warn('Error clearing new driver flag:', e);
+  }
+}
+
+export async function isNewDriverLangPromptNeeded(driverPhoneOrId?: string | null): Promise<boolean> {
+  try {
+    const cleanKey = driverPhoneOrId ? String(driverPhoneOrId).replace(/\D/g, '').slice(-10) || String(driverPhoneOrId) : null;
+    const userDoneKey = cleanKey ? `${NEW_DRIVER_LANG_PROMPT_DONE_KEY}_${cleanKey}` : null;
+    const userFlagKey = cleanKey ? `${NEW_DRIVER_FLAG_KEY}_${cleanKey}` : null;
+
+    let userDone: string | null = null;
+    let isNewGlobal: string | null = null;
+    let isNewUser: string | null = null;
+
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        if (userDoneKey) userDone = localStorage.getItem(userDoneKey);
+        isNewGlobal = localStorage.getItem(NEW_DRIVER_FLAG_KEY);
+        if (userFlagKey) isNewUser = localStorage.getItem(userFlagKey);
+      }
+    } else {
+      if (userDoneKey) userDone = await SecureStore.getItemAsync(userDoneKey);
+      isNewGlobal = await SecureStore.getItemAsync(NEW_DRIVER_FLAG_KEY);
+      if (userFlagKey) isNewUser = await SecureStore.getItemAsync(userFlagKey);
+    }
+
+    if (isNewGlobal === 'true' || isNewUser === 'true') {
+      return true;
+    }
+    if (userDone === 'true') {
+      return false;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export async function markNewDriverLangPromptDone(driverPhoneOrId?: string | null): Promise<void> {
+  try {
+    const cleanKey = driverPhoneOrId ? String(driverPhoneOrId).replace(/\D/g, '').slice(-10) || String(driverPhoneOrId) : null;
+    const userDoneKey = cleanKey ? `${NEW_DRIVER_LANG_PROMPT_DONE_KEY}_${cleanKey}` : null;
+    const userFlagKey = cleanKey ? `${NEW_DRIVER_FLAG_KEY}_${cleanKey}` : null;
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        localStorage.setItem(NEW_DRIVER_LANG_PROMPT_DONE_KEY, 'true');
+        if (userDoneKey) localStorage.setItem(userDoneKey, 'true');
+        localStorage.removeItem(NEW_DRIVER_FLAG_KEY);
+        if (userFlagKey) localStorage.removeItem(userFlagKey);
+      }
+    } else {
+      await SecureStore.setItemAsync(NEW_DRIVER_LANG_PROMPT_DONE_KEY, 'true');
+      if (userDoneKey) await SecureStore.setItemAsync(userDoneKey, 'true');
+      try { await SecureStore.deleteItemAsync(NEW_DRIVER_FLAG_KEY); } catch {}
+      if (userFlagKey) { try { await SecureStore.deleteItemAsync(userFlagKey); } catch {} }
+    }
+  } catch (e) {
+    console.warn('Error marking driver language prompt done:', e);
+  }
+}
 
 export type AppLanguage = 'en' | 'kn' | 'hi';
 

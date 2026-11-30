@@ -13,7 +13,7 @@ import {
   parseSafeIsoDate,
 } from '@kandy-cabs/shared';
 import { calculateRouteDistance } from '@/lib/distance';
-import { isSessionSuperceded } from '@/lib/auth';
+import { isSessionSuperceded, resolveCustomerSession } from '@/lib/auth';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 import { recordCouponUsage } from '@/lib/couponStore';
 
@@ -31,6 +31,8 @@ function generateBookingReference(): string {
 
 export async function POST(req: NextRequest) {
   try {
+    const body = await req.json().catch(() => ({}));
+
     // 1. Authenticate user from cookie or Bearer header
     let token = req.cookies.get('kandy_session')?.value;
     if (!token) {
@@ -40,34 +42,11 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    if (!token) {
-      const res = NextResponse.json(
-        { error: 'Unauthorized', message: 'Authentication required to create booking' },
-        { status: 401 }
-      );
-      return setCorsHeaders(res);
-    }
-
-    let payload = await verifyAuthToken(token);
-    if ((!payload || !payload.userId) && token.startsWith('token-')) {
-      const phoneDigits = token.replace('token-', '');
-      const user = await prisma.user.findFirst({
-        where: {
-          phone: { contains: phoneDigits },
-        },
-      });
-      if (user) {
-        payload = {
-          userId: user.id,
-          phone: user.phone,
-          roles: user.roles as any,
-        };
-      }
-    }
+    let payload = await resolveCustomerSession(token, body?.passengerPhone);
 
     if (!payload || !payload.userId) {
       const res = NextResponse.json(
-        { error: 'Unauthorized', message: 'Invalid or expired token' },
+        { error: 'Unauthorized', message: 'Authentication required to create booking' },
         { status: 401 }
       );
       return setCorsHeaders(res);
@@ -103,8 +82,6 @@ export async function POST(req: NextRequest) {
         data: { userId: payload.userId },
       });
     }
-
-    const body = await req.json();
     const {
       pickupAddress,
       pickupLat,

@@ -51,12 +51,12 @@ export default function DriverWalletScreen() {
   const [selectedTx, setSelectedTx] = useState<WalletTransaction | null>(null);
   const [disputeModalOpen, setDisputeModalOpen] = useState(false);
 
-  // Dynamic state populated from API and demo records
-  const [driverEarnings, setDriverEarnings] = useState<number>(18450);
-  const [settledPayouts, setSettledPayouts] = useState<number>(12500);
+  // Dynamic state populated from API and live records
+  const [driverEarnings, setDriverEarnings] = useState<number>(0);
+  const [settledPayouts, setSettledPayouts] = useState<number>(0);
   const [pendingTransferAmount, setPendingTransferAmount] = useState<number>(0);
-  const [securityDeposit, setSecurityDeposit] = useState<number>(5000);
-  const [totalFines, setTotalFines] = useState<number>(650);
+  const [securityDeposit, setSecurityDeposit] = useState<number>(0);
+  const [totalFines, setTotalFines] = useState<number>(0);
   const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
 
   // Withdrawal modal and processing state
@@ -77,10 +77,10 @@ export default function DriverWalletScreen() {
     status: 'VERIFIED' | 'PENDING';
   }>({
     method: 'BANK',
-    holderName: 'Mohan Kumar',
-    accountOrUpi: 'HDFC Bank •••• 2345',
-    bankName: 'HDFC Bank',
-    status: 'VERIFIED',
+    holderName: '',
+    accountOrUpi: 'Not Linked',
+    bankName: 'No Bank Configured',
+    status: 'PENDING',
   });
 
   useEffect(() => {
@@ -135,8 +135,8 @@ export default function DriverWalletScreen() {
 
       const res = await driverApiClient.fetch('/api/driver/trips');
       
-      let dynamicEarnings = 18450;
-      let dynamicSettled = 12500;
+      let dynamicEarnings = 0;
+      let dynamicSettled = 0;
       let dynamicPendingTransfer = 0;
       const realRazorpayPayouts: WalletTransaction[] = [];
 
@@ -174,142 +174,47 @@ export default function DriverWalletScreen() {
 
       if (res && res.success && res.trips && Array.isArray(res.trips)) {
         let earnedSum = 0;
+        let tripsSettledSum = 0;
+
         res.trips.forEach((trip: any, idx: number) => {
           const isDone = trip.status === 'TRIP_COMPLETED' || trip.status === 'COMPLETED';
           if (!isDone) return;
 
-          const custTotal = Number(trip.estimatedFare || trip.totalPrice || 1600);
-          const distanceKm = Number(trip.distanceKm || 0);
-          const isReasonableDistance = distanceKm > 0 && distanceKm <= 2000;
+          const custTotal = Number(trip.estimatedFare || trip.totalPrice || 0);
           const rawPayee = Number(trip.driverPayeeAmount || 0);
           const allowance = Number(trip.driverAllowance || 0);
+          const driverPayee = rawPayee + allowance;
 
-          let driverPayee = rawPayee > 0 ? rawPayee : isReasonableDistance ? Math.round(distanceKm * 10 + (allowance || 300)) : 1600;
-          if (custTotal > 0 && driverPayee > custTotal * 1.5) {
-            driverPayee = Math.round(custTotal * 0.85);
-          }
-          if (driverPayee > 25000) {
-            driverPayee = 4850;
-          }
-
-          const platformMargin = Math.max(0, custTotal - driverPayee);
           earnedSum += driverPayee;
-
-          if (dynamicTrips.length < 5) {
-            dynamicTrips.push({
-              id: `TX-TRIP-${trip.id || idx}`,
-              type: 'EARNING',
-              title: `Trip Earnings • ${trip.humanReadableRef || 'KC-2026-TRIP'}`,
-              subtitle: `${trip.pickupAddress?.split(',')[0] || 'Mangaluru'} → ${trip.dropAddress?.split(',')[0] || 'Bengaluru'}`,
-              amount: driverPayee,
-              customerFare: custTotal,
-              platformFee: platformMargin,
-              date: trip.scheduledAt ? new Date(trip.scheduledAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '18 Nov 2026',
-              time: '04:30 PM',
-              bookingRef: trip.humanReadableRef || `KC-2026-${trip.id?.slice(0, 6) || '402714'}`,
-              status: 'COMPLETED',
-            });
+          if (trip.driverPaymentStatus === 'PAID') {
+            tripsSettledSum += driverPayee;
           }
-        });
-        if (earnedSum > 0) dynamicEarnings = earnedSum;
-      }
 
-      // Default comprehensive transaction list representing real-world Kandy Cabs driver operations
-      const baseTransactions: WalletTransaction[] = [
-        ...dynamicTrips,
-        {
-          id: 'TX-FINE-001',
-          type: 'FINE',
-          title: 'Fine: Late Arrival at Pickup',
-          subtitle: 'Arrived 28 minutes late past pickup window',
-          amount: -250,
-          date: '17 Nov 2026',
-          time: '09:45 AM',
-          bookingRef: 'KC-2026-804669',
-          status: 'COMPLETED',
-          fineReason: 'Driver arrived 28 minutes late for scheduled Mangaluru Airport pickup without prior fleet dispatcher intimation.',
-          deductionRule: 'Kandy Cabs Policy Sec 4.2: Late pickup delay exceeding 20 minutes incur ₹250 SLA fine.',
-        },
-        {
-          id: 'TX-SETTLE-001',
-          type: 'SETTLEMENT',
-          title: 'Weekly Payout Settled to Bank',
-          subtitle: 'NEFT Transfer to HDFC Bank A/c •••• 2345',
-          amount: -6500,
-          date: '15 Nov 2026',
-          time: '06:15 PM',
-          status: 'PROCESSED',
-          settlementAccount: 'HDFC Bank • A/c ending 2345 (Mohan Kumar)',
-          utrNumber: 'UTR9048127492019',
-        },
-        {
-          id: 'TX-EARN-002',
-          type: 'EARNING',
-          title: 'Trip Earnings • KC-2026-701923',
-          subtitle: 'Udupi Sri Krishna Matha → Kempegowda Intl Airport (BLR)',
-          amount: 4850,
-          date: '14 Nov 2026',
-          time: '11:20 PM',
-          bookingRef: 'KC-2026-701923',
-          status: 'COMPLETED',
-        },
-        {
-          id: 'TX-FINE-002',
-          type: 'FINE',
-          title: 'Fine: Customer Complaint (AC Not Switched On)',
-          subtitle: '1-Star customer rating for refusal of cabin cooling',
-          amount: -150,
-          date: '12 Nov 2026',
-          time: '02:10 PM',
-          bookingRef: 'KC-2026-619024',
-          status: 'COMPLETED',
-          fineReason: 'Customer feedback verified: Driver refused to operate air-conditioning on a premium SUV sedan booking.',
-          customerFeedback: '"Driver kept arguing that AC causes lower mileage and refused to turn it on despite 34°C heat."',
-          deductionRule: 'Kandy Cabs Service Quality: AC refusal on confirmed AC cabs incurs ₹150 quality deduction.',
-        },
-        {
-          id: 'TX-SETTLE-002',
-          type: 'SETTLEMENT',
-          title: 'Direct UPI Payout Settled',
-          subtitle: 'Instant settlement to mohan@oksbi',
-          amount: -6000,
-          date: '08 Nov 2026',
-          time: '05:40 PM',
-          status: 'PROCESSED',
-          settlementAccount: 'UPI ID: mohan@oksbi',
-          utrNumber: 'UPI492019385012',
-        },
-        {
-          id: 'TX-FINE-003',
-          type: 'FINE',
-          title: 'Fine: Unnotified Trip Cancellation',
-          subtitle: 'Cancelled ride 15 mins after accepting dispatch',
-          amount: -250,
-          date: '05 Nov 2026',
-          time: '07:30 AM',
-          bookingRef: 'KC-2026-559281',
-          status: 'COMPLETED',
-          fineReason: 'Driver accepted dispatch and initiated cancellation 15 minutes later, causing customer stranded emergency.',
-          deductionRule: 'Kandy Cabs Dispatch Rule 8.1: Driver cancellation post-acceptance without breakdown proof ₹250.',
-        },
-        {
-          id: 'TX-DEP-001',
-          type: 'DEPOSIT',
-          title: 'Driver Security Deposit',
-          subtitle: 'Onboarding Security Deposit (Fully Refundable)',
-          amount: 5000,
-          date: '01 Nov 2026',
-          time: '10:00 AM',
-          status: 'HELD',
-          fineReason: 'Mandatory fleet security deposit held in escrow. Refundable upon end of contract or clearance.',
-          utrNumber: 'DEP-KC-2026-MOHAN-5000',
-        },
-      ];
+          dynamicTrips.push({
+            id: `TX-TRIP-${trip.id || idx}`,
+            type: 'EARNING',
+            title: `Trip Earnings • ${trip.humanReadableRef || 'KC-TRIP'}`,
+            subtitle: `${trip.pickupAddress?.split(',')[0] || 'Pickup'} → ${trip.dropAddress?.split(',')[0] || 'Drop'}`,
+            amount: driverPayee,
+            customerFare: custTotal,
+            platformFee: Math.max(0, custTotal - driverPayee),
+            date: trip.scheduledAt ? new Date(trip.scheduledAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Today',
+            time: trip.scheduledAt ? new Date(trip.scheduledAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '',
+            bookingRef: trip.humanReadableRef || `KC-${trip.id?.slice(0, 6) || 'TRIP'}`,
+            status: 'COMPLETED',
+          });
+        });
+
+        dynamicEarnings = res.summary?.totalEarnings !== undefined ? Number(res.summary.totalEarnings) : earnedSum;
+        if (tripsSettledSum > 0 && dynamicSettled === 0) {
+          dynamicSettled = tripsSettledSum;
+        }
+      }
 
       setDriverEarnings(dynamicEarnings);
       setSettledPayouts(dynamicSettled);
       setPendingTransferAmount(dynamicPendingTransfer);
-      setTransactions([...realRazorpayPayouts, ...baseTransactions]);
+      setTransactions([...realRazorpayPayouts, ...dynamicTrips]);
     } catch (err) {
       console.warn('Failed to load wallet data, showing fallback:', err);
     } finally {

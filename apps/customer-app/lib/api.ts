@@ -271,6 +271,15 @@ class ResilientCustomerApiClient extends KandyApiClient {
         throw err;
       }
 
+      // If token is invalid or expired, clear the corrupted token from storage so app does not stay deadlocked
+      if (err?.status === 401 && (err?.message?.toLowerCase().includes('token') || err?.message?.toLowerCase().includes('authentication'))) {
+        customerTokenStorage.removeToken();
+        const savedPhone = customerTokenStorage.getUser()?.phone?.replace(/\D/g, '').slice(-10);
+        if (savedPhone && savedPhone.length === 10) {
+          customerTokenStorage.setToken('token-' + savedPhone);
+        }
+      }
+
       // If error is an explicit 401 Unauthorized or 400/404 business error, do not retry other servers
       if (err?.status && err.status >= 400 && err.status < 500 && err.status !== 408) {
         throw err;

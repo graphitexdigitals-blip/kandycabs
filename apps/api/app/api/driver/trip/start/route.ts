@@ -34,6 +34,17 @@ export async function POST(req: NextRequest) {
       return setCorsHeaders(res);
     }
 
+    if (!session.driver.onlineStatus) {
+      const res = NextResponse.json(
+        {
+          success: false,
+          message: 'Driver is currently offline. Please switch to Online mode to start the trip.',
+        },
+        { status: 400 }
+      );
+      return setCorsHeaders(res);
+    }
+
     const body = await req.json();
     const {
       bookingId,
