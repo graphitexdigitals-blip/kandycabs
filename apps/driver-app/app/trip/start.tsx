@@ -65,7 +65,7 @@ export default function DriverTripStartScreen() {
     true
   );
 
-  const [booking, setBooking] = useState<any>(null);
+  const [booking, setBooking] = useState<any>(() => (bookingId ? getTripStartDraft(bookingId)?.booking || null : null));
   const [pickupOtp, setPickupOtp] = useState('');
   const [isOtpVerified, setIsOtpVerified] = useState(false);
   const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
@@ -162,9 +162,17 @@ export default function DriverTripStartScreen() {
 
   const checkStatus = useCallback(async () => {
     try {
-      const res = await driverApiClient.fetch('/api/driver/status');
-      if (res.success && res.activeBooking) {
-        const b = res.activeBooking;
+      const res = await driverApiClient.fetch('/api/driver/status', { timeoutMs: 20000 } as any);
+      if (res.success) {
+        const matchedUpcoming =
+          bookingId && Array.isArray(res.upcomingBookings)
+            ? res.upcomingBookings.find((u: any) => u.id === bookingId)
+            : null;
+        const b =
+          res.activeBooking && (!bookingId || res.activeBooking.id === bookingId)
+            ? res.activeBooking
+            : matchedUpcoming || res.activeBooking;
+        if (!b) return;
         // If trip already completed in DB, go to dashboard
         if (b.status === 'COMPLETED' || b.status === 'TRIP_COMPLETED' || b.status === 'TRIP_ENDED') {
           router.replace('/dashboard');
@@ -178,6 +186,7 @@ export default function DriverTripStartScreen() {
         }
 
         setBooking(b);
+        setTripStartDraft(b.id || bookingId, { booking: b });
         if (b.isOtpVerified) {
           setIsOtpVerified(true);
           if (b.verifiedPickupOtp) {
@@ -1051,62 +1060,65 @@ export default function DriverTripStartScreen() {
         {currentVerificationStep === 2 && (
           <>
             {/* Passenger Information Card (Separate Section Box) */}
-            {booking && (
-              <LinearGradient
-                colors={['#fff8f2', '#ffedd5', '#fed7aa']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.customerBannerCard}
-              >
-                {/* Decorative Warm Shapes */}
-                <View style={styles.decorativeBlob1} />
-                <View style={styles.decorativeBlob2} />
+            <LinearGradient
+              colors={['#fff8f2', '#ffedd5', '#fed7aa']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.customerBannerCard}
+            >
+              {/* Decorative Warm Shapes */}
+              <View style={styles.decorativeBlob1} />
+              <View style={styles.decorativeBlob2} />
 
-                <View style={styles.customerHeaderRow}>
-                  <View style={styles.customerLeftGroup}>
-                    <View style={styles.customerAvatarCircle}>
-                      <Ionicons name="person" size={20} color="#1d4ed8" />
-                    </View>
-                    <View style={styles.customerInfoCol}>
-                      <Text style={styles.customerTagText}>{t('otp_screen.customer_details', 'Customer Details')}</Text>
-                      <Text style={styles.customerName} numberOfLines={1}>
-                        {booking.customer?.user?.fullName || t('otp_screen.customer_default', 'Customer')}
-                      </Text>
-                      <Text style={styles.customerIdText}>
-                        {t('otp_screen.customer_id', {
-                          id: booking?.humanReadableRef || booking?.bookingNumber || 'KC-2026-925966',
-                          defaultValue: `Customer ID: ${booking?.humanReadableRef || booking?.bookingNumber || 'KC-2026-925966'}`,
-                        })}
-                      </Text>
-                    </View>
+              <View style={styles.customerHeaderRow}>
+                <View style={styles.customerLeftGroup}>
+                  <View style={styles.customerAvatarCircle}>
+                    <Ionicons name="person" size={20} color="#1d4ed8" />
                   </View>
-
-                  {/* Call Now Button in Phone Section */}
-                  {(() => {
-                    const phone = booking.customer?.user?.phone || booking.customerPhone || booking.phone;
-                    return (
-                      <TouchableOpacity
-                        style={styles.callNowPill}
-                        onPress={() => {
-                          if (phone) {
-                            Linking.openURL(`tel:${phone}`);
-                          } else {
-                            Alert.alert(
-                              t('otp_screen.customer_contact_title', 'Customer Contact'),
-                              t('otp_screen.customer_contact_msg', 'Customer contact will be available upon arrival.')
-                            );
-                          }
-                        }}
-                        activeOpacity={0.82}
-                      >
-                        <Ionicons name="call" size={14} color="#ea580c" />
-                        <Text style={styles.callNowPillText}>{t('otp_screen.call_now', 'Call Now')}</Text>
-                      </TouchableOpacity>
-                    );
-                  })()}
+                  <View style={styles.customerInfoCol}>
+                    <Text style={styles.customerTagText}>{t('otp_screen.customer_details', 'Customer Details')}</Text>
+                    <Text style={styles.customerName} numberOfLines={1}>
+                      {booking?.customer?.user?.fullName || t('otp_screen.customer_default', 'Customer')}
+                    </Text>
+                    <Text style={styles.customerIdText}>
+                      {t('otp_screen.customer_id', {
+                        id: booking?.humanReadableRef || booking?.bookingNumber || 'Loading...',
+                        defaultValue: `Customer ID: ${booking?.humanReadableRef || booking?.bookingNumber || 'Loading...'}`,
+                      })}
+                    </Text>
+                    {(booking?.customer?.user?.phone || booking?.customerPhone || booking?.phone) ? (
+                      <Text style={[styles.customerIdText, { color: '#ea580c', fontWeight: '700', marginTop: 2 }]}>
+                        {booking?.customer?.user?.phone || booking?.customerPhone || booking?.phone}
+                      </Text>
+                    ) : null}
+                  </View>
                 </View>
-              </LinearGradient>
-            )}
+
+                {/* Call Now Button in Phone Section */}
+                {(() => {
+                  const phone = booking?.customer?.user?.phone || booking?.customerPhone || booking?.phone;
+                  return (
+                    <TouchableOpacity
+                      style={styles.callNowPill}
+                      onPress={() => {
+                        if (phone) {
+                          Linking.openURL(`tel:${phone}`);
+                        } else {
+                          Alert.alert(
+                            t('otp_screen.customer_contact_title', 'Customer Contact'),
+                            t('otp_screen.customer_contact_msg', 'Customer contact will be available upon arrival.')
+                          );
+                        }
+                      }}
+                      activeOpacity={0.82}
+                    >
+                      <Ionicons name="call" size={14} color="#ea580c" />
+                      <Text style={styles.callNowPillText}>{t('otp_screen.call_now', 'Call Now')}</Text>
+                    </TouchableOpacity>
+                  );
+                })()}
+              </View>
+            </LinearGradient>
 
             {/* Customer Boarded Slider (Slide Right to unlock OTP) - Hidden once slided */}
             {!isAdminAuthorized && !isCustomerBoarded && (

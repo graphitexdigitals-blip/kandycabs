@@ -311,11 +311,15 @@ export default function DriverDashboardScreen() {
             };
 
             // If this is a new driver and documents have not been submitted, redirect to /documents
+            const cachedDocsStr = await SecureStore.getItemAsync('kandy_cached_documents').catch(() => null);
             const isSubmitted = Boolean(
               adminData ||
+              cachedDocsStr ||
               enriched.verificationStatus === 'APPROVED' ||
               enriched.licenseDocUrl ||
               enriched.rcDocUrl ||
+              enriched.insuranceDocUrl ||
+              enriched.profilePhotoUrl ||
               (enriched.licenseNumber && enriched.licenseNumber !== 'PENDING') ||
               (enriched.vehicles && enriched.vehicles.length > 0 && enriched.vehicles[0]?.plateNumber && enriched.vehicles[0]?.plateNumber !== 'PENDING')
             );
@@ -1253,23 +1257,28 @@ export default function DriverDashboardScreen() {
   const handleToggleOnline = async (val: boolean) => {
     // Prevent double taps while a toggle request is already in progress
     if (isTogglingDutyRef.current) return;
-    isTogglingDutyRef.current = true;
 
-    // Auto-approve session if driver is toggling online so they are never blocked
+    // Block going online if driver profile is not approved by Admin
     if (val && driver?.verificationStatus !== 'APPROVED') {
-      setDriver((prev: any) => ({
-        ...(prev || {}),
-        verificationStatus: 'APPROVED',
-      }));
-      try {
-        const cached = await SecureStore.getItemAsync('kandy_cached_driver');
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          parsed.verificationStatus = 'APPROVED';
-          await SecureStore.setItemAsync('kandy_cached_driver', JSON.stringify(parsed));
-        }
-      } catch (_) {}
+      const isRejected = driver?.verificationStatus === 'REJECTED';
+      setOnlineStatus(false);
+      Alert.alert(
+        'Profile Not Approved',
+        isRejected
+          ? 'Admin has not approved your profile. Please update and re-upload your documents in the Documents & KYC section.'
+          : 'Admin has not approved your profile yet. You will be able to go online once your profile and KYC documents are approved by admin.',
+        [
+          { text: 'OK', style: 'cancel' },
+          {
+            text: 'View Documents',
+            onPress: () => router.push('/documents'),
+          },
+        ]
+      );
+      return;
     }
+
+    isTogglingDutyRef.current = true;
 
     // 1. INSTANT 0ms OPTIMISTIC UI FLIP (Provides immediate tactile visual response)
     const prevStatus = onlineStatus;
@@ -1318,8 +1327,27 @@ export default function DriverDashboardScreen() {
         await SecureStore.setItemAsync('kandy_driver_online_status', res.onlineStatus ? 'true' : 'false').catch(() => {});
       }
     } catch (err: any) {
-      // Keep optimistic online state active locally even if server/network times out
-      console.warn('Background toggle-online sync (running resiliently):', err?.message || err);
+      if (err?.status === 403) {
+        setOnlineStatus(false);
+        await SecureStore.setItemAsync('kandy_driver_online_status', 'false').catch(() => {});
+        try {
+          locationTracker.stopTracking();
+        } catch (_) {}
+        Alert.alert(
+          'Profile Not Approved',
+          err?.message || 'Admin has not approved your profile yet. You will be able to go online once approved by admin.',
+          [
+            { text: 'OK', style: 'cancel' },
+            {
+              text: 'View Documents',
+              onPress: () => router.push('/documents'),
+            },
+          ]
+        );
+      } else {
+        // Keep optimistic online state active locally even if server/network times out
+        console.warn('Background toggle-online sync (running resiliently):', err?.message || err);
+      }
     } finally {
       isTogglingDutyRef.current = false;
     }

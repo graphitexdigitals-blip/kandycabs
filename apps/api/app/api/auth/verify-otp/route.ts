@@ -69,14 +69,6 @@ export async function POST(req: NextRequest) {
       return setCorsHeaders(res);
     }
 
-    // Mark OTP as used if record exists
-    if (otpRecord) {
-      await prisma.otpVerification.update({
-        where: { id: otpRecord.id },
-        data: { usedAt: new Date() },
-      });
-    }
-
     // Find or create User
     const existingUser = await prisma.user.findUnique({
       where: { phone: normalizedPhone },
@@ -86,8 +78,12 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    // Check for single-device login conflict if deviceId is provided
-    if (deviceId && existingUser && !isMasterAdmin) {
+    const isDriverRole = role === 'DRIVER';
+
+    // Check for single-device login conflict ONLY for Driver App logins
+    // Customer App is allowed to be logged in on multiple devices simultaneously.
+    // Note: Do this BEFORE marking the OTP as used so "Log In Here" (forceLogoutOtherDevice=true) can reuse the same OTP.
+    if (isDriverRole && deviceId && existingUser && !isMasterAdmin) {
       if (
         existingUser.activeDeviceId &&
         existingUser.activeDeviceId !== deviceId &&
@@ -105,6 +101,14 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Mark OTP as used now that verification & device checks passed
+    if (otpRecord) {
+      await prisma.otpVerification.update({
+        where: { id: otpRecord.id },
+        data: { usedAt: new Date() },
+      });
+    }
+
     const isNewUser = !existingUser;
     const hasRegisteredName = !!(
       existingUser?.fullName &&
@@ -113,7 +117,6 @@ export async function POST(req: NextRequest) {
     );
 
     let user = existingUser;
-    const isDriverRole = role === 'DRIVER';
 
     if (!user) {
       user = await prisma.user.create({
@@ -194,20 +197,53 @@ export async function POST(req: NextRequest) {
       return setCorsHeaders(res);
     }
 
-    // If deviceId is provided, register this active device and increment sessionVersion (invalidates old device)
+    // Track active devices:
+    // - Drivers: single-device only -> overwrite activeDeviceId and increment sessionVersion (invalidates old device)
+    // - Customers: multi-device allowed -> keep activeDevices list in customer.savedAddresses and do not invalidate old devices
     if (deviceId && !isMasterAdmin) {
-      const nextSessionVersion = (user.sessionVersion || 0) + 1;
-      user = await prisma.user.update({
-        where: { id: user.id },
-        data: {
-          activeDeviceId: deviceId,
-          sessionVersion: nextSessionVersion,
-        },
-        include: {
-          customer: true,
-          driver: true,
-        },
-      });
+      if (isDriverRole) {
+        const nextSessionVersion = (user.sessionVersion || 0) + 1;
+        user = await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            activeDeviceId: deviceId,
+            sessionVersion: nextSessionVersion,
+          },
+          include: {
+            customer: true,
+            driver: true,
+          },
+        });
+      } else {
+        if (user.customer) {
+          const existingSaved = (user.customer.savedAddresses as any) || {};
+          const prevDevices: string[] = Array.isArray(existingSaved.activeDevices)
+            ? existingSaved.activeDevices
+            : [];
+          const nextDevices = prevDevices.includes(deviceId)
+            ? prevDevices
+            : [...prevDevices, deviceId];
+          await prisma.customer.update({
+            where: { id: user.customer.id },
+            data: {
+              savedAddresses: {
+                ...existingSaved,
+                activeDevices: nextDevices,
+              },
+            },
+          });
+        }
+        user = await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            activeDeviceId: deviceId,
+          },
+          include: {
+            customer: true,
+            driver: true,
+          },
+        });
+      }
     }
 
     // Generate JWT token
@@ -241,6 +277,10 @@ export async function POST(req: NextRequest) {
             licenseNumber: user.driver.licenseNumber,
             verificationStatus: user.driver.verificationStatus,
             onlineStatus: user.driver.onlineStatus,
+            profilePhotoUrl: user.driver.profilePhotoUrl,
+            licenseDocUrl: user.driver.licenseDocUrl,
+            rcDocUrl: user.driver.rcDocUrl,
+            insuranceDocUrl: user.driver.insuranceDocUrl,
             currentLat: user.driver.currentLat,
             currentLng: user.driver.currentLng,
           }

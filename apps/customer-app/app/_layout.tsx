@@ -3,11 +3,12 @@ import '@kandy-cabs/shared';
 import '../lib/i18n';
 import React, { useEffect, useState } from 'react';
 import { LogBox, StatusBar, View, Text, TextInput } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useFonts } from 'expo-font';
 import { GlobalTripReviewWatcher } from '../components/GlobalTripReviewWatcher';
 import { QuickBookingFab } from '../components/QuickBookingFab';
+import { customerApiClient, customerTokenStorage } from '../lib/api';
 
 // Enforce global Roboto font family so custom phone themes/fonts do not override app typography
 try {
@@ -40,6 +41,8 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 LogBox.ignoreAllLogs(true);
 
 export default function RootLayout() {
+  const router = useRouter();
+  const [authReady, setAuthReady] = useState(false);
   const [fontsLoaded] = useFonts({
     'Roboto': require('../assets/fonts/Roboto-Regular.ttf'),
     'Roboto-Regular': require('../assets/fonts/Roboto-Regular.ttf'),
@@ -48,12 +51,52 @@ export default function RootLayout() {
   });
 
   useEffect(() => {
-    SplashScreen.hideAsync().catch(() => {});
+    let mounted = true;
+    const resolveInitialRoute = async () => {
+      try {
+        const token = await customerTokenStorage.getTokenAsync();
+        if (!token) {
+          if (mounted) router.replace('/login');
+          return;
+        }
+        const cachedUser = await customerTokenStorage.getUserAsync();
+        if (cachedUser) {
+          if (mounted) router.replace('/');
+          return;
+        }
+        // Token exists without cached user -> quick verify with timeout
+        try {
+          const res: any = await Promise.race([
+            customerApiClient.fetch('/api/auth/me'),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 4000)),
+          ]);
+          if (res?.user) {
+            customerTokenStorage.setUser(res.user);
+            if (mounted) router.replace('/');
+            return;
+          }
+        } catch {
+          // Fall through to login if unverified
+        }
+        customerTokenStorage.removeToken();
+        if (mounted) router.replace('/login');
+      } finally {
+        if (mounted) setAuthReady(true);
+      }
+    };
+    resolveInitialRoute();
+    return () => {
+      mounted = false;
+    };
+  }, [router]);
+
+  useEffect(() => {
+    if (!fontsLoaded || !authReady) return;
     const timer = setTimeout(() => {
       SplashScreen.hideAsync().catch(() => {});
-    }, 250);
+    }, 80);
     return () => clearTimeout(timer);
-  }, [fontsLoaded]);
+  }, [fontsLoaded, authReady]);
 
   return (
     <View style={{ flex: 1, backgroundColor: '#f8fafc' }}>

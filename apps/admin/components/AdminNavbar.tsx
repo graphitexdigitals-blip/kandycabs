@@ -87,6 +87,13 @@ export function AdminNavbar() {
       section: 'OPERATIONS',
     },
     {
+      href: '/customers',
+      label: 'Customers',
+      description: 'Logged-in & registered customer accounts',
+      icon: IconUsers,
+      section: 'OPERATIONS',
+    },
+    {
       href: '/live-map',
       label: 'Live GPS Map',
       description: 'Live fleet location tracking on OpenStreetMap',

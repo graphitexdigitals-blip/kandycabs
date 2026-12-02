@@ -290,7 +290,7 @@ export default function DriverLoginScreen() {
       let driverToCache: any = null;
 
       try {
-        const statusRes = await driverApiClient.fetch('/api/driver/status', { timeoutMs: 5000 } as any);
+        const statusRes = await driverApiClient.fetch('/api/driver/status', { timeoutMs: 15000 } as any);
         if (statusRes?.success && statusRes?.driver) {
           const d = statusRes.driver;
           const serverDriverPhone = (d.phone || '').replace(/\D/g, '').slice(-10);
@@ -318,6 +318,26 @@ export default function DriverLoginScreen() {
         }
       } catch (_) {}
 
+      if (!driverToCache && userData?.driver) {
+        const d = userData.driver;
+        driverToCache = {
+          id: d.id || `driver_${cleanPhone}`,
+          name: userData.fullName || regDriver?.fullName || '',
+          fullName: userData.fullName || regDriver?.fullName || '',
+          phone: userData.phone || cleanPhone,
+          vehicleNumber: regDriver?.vehicleNumber || '',
+          status: d.verificationStatus || 'PENDING',
+          verificationStatus: d.verificationStatus || 'PENDING',
+          onlineStatus: d.onlineStatus || false,
+          licenseNumber: d.licenseNumber,
+          profilePhotoUrl: d.profilePhotoUrl,
+          licenseDocUrl: d.licenseDocUrl,
+          rcDocUrl: d.rcDocUrl,
+          insuranceDocUrl: d.insuranceDocUrl,
+          vehicles: regDriver?.vehicles || [],
+        };
+      }
+
       if (!driverToCache && regDriver) {
         driverToCache = { ...regDriver };
       }
@@ -329,12 +349,13 @@ export default function DriverLoginScreen() {
           driverToCache.licenseDocUrl ||
           driverToCache.rcDocUrl ||
           driverToCache.insuranceDocUrl ||
+          driverToCache.profilePhotoUrl ||
           (driverToCache.licenseNumber && driverToCache.licenseNumber !== 'PENDING') ||
           (driverToCache.vehicles && driverToCache.vehicles.length > 0 && driverToCache.vehicles[0]?.plateNumber && driverToCache.vehicles[0]?.plateNumber !== 'PENDING')
         ))
       );
 
-      const isNewDriver = !isApprovedOrSubmitted || !regDriver || Boolean(userData && (userData as any).isNewUser);
+      const isNewDriver = !isApprovedOrSubmitted || Boolean(userData && (userData as any).isNewUser);
       if (isNewDriver) {
         await flagNewDriverRegistration(cleanPhone);
       }
@@ -457,7 +478,7 @@ export default function DriverLoginScreen() {
       } catch (_) {}
 
       try {
-        const statusRes = await driverApiClient.fetch('/api/driver/status', { timeoutMs: 5000 } as any);
+        const statusRes = await driverApiClient.fetch('/api/driver/status', { timeoutMs: 15000 } as any);
         if (statusRes?.success && statusRes?.driver) {
           await SecureStore.setItemAsync('kandy_cached_driver', JSON.stringify(statusRes.driver));
           if (statusRes.driver.vehicles?.length) {

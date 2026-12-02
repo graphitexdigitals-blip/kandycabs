@@ -22,6 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import * as FileSystem from 'expo-file-system';
 import { customerApiClient, customerTokenStorage, formatDisplayPhone } from '../lib/api';
+import { getOrCreateDeviceId } from '../lib/deviceId';
 import { getAdminRegisteredCustomer } from '../lib/adminCustomers';
 import { CustomerBottomDock } from '../components/CustomerBottomDock';
 import { AuthModal } from '../components/AuthModal';
@@ -327,7 +328,20 @@ export default function ProfileScreen() {
         {
           text: t('profile.signOut'),
           style: 'destructive',
-          onPress: () => {
+          onPress: async () => {
+            try {
+              const logoutToken =
+                customerTokenStorage.getToken() || (await customerTokenStorage.getTokenAsync());
+              const logoutPhone = user?.phone || customerTokenStorage.getUser()?.phone;
+              const deviceId = await getOrCreateDeviceId().catch(() => undefined);
+              await customerApiClient
+                .fetch('/api/auth/logout', {
+                  method: 'POST',
+                  headers: logoutToken ? { Authorization: `Bearer ${logoutToken}` } : undefined,
+                  body: JSON.stringify({ deviceId, phone: logoutPhone }),
+                })
+                .catch(() => {});
+            } catch (_) {}
             customerTokenStorage.removeToken();
             setUser(null);
             router.replace('/login');

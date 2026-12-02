@@ -46,9 +46,13 @@ class MobileTokenStorage implements TokenStorage {
     if (this.token) return this.token;
     try {
       if (Platform.OS === 'web') {
-        return typeof window !== 'undefined' && window.localStorage ? localStorage.getItem(SECURE_TOKEN_KEY) : null;
+        const stored = typeof window !== 'undefined' && window.localStorage ? localStorage.getItem(SECURE_TOKEN_KEY) : null;
+        if (stored) this.token = stored;
+        return this.token;
       }
-      return await SecureStore.getItemAsync(SECURE_TOKEN_KEY);
+      const stored = await SecureStore.getItemAsync(SECURE_TOKEN_KEY);
+      if (stored) this.token = stored;
+      return this.token;
     } catch {
       return this.token;
     }
@@ -271,13 +275,15 @@ class ResilientCustomerApiClient extends KandyApiClient {
         throw err;
       }
 
-      // If token is invalid or expired, clear the corrupted token from storage so app does not stay deadlocked
-      if (err?.status === 401 && (err?.message?.toLowerCase().includes('token') || err?.message?.toLowerCase().includes('authentication'))) {
+      // If token is invalid, expired, or user account no longer exists, clear the corrupted token from storage
+      if (
+        err?.status === 401 &&
+        (endpoint.includes('/api/auth/me') ||
+          err?.message?.toLowerCase().includes('token') ||
+          err?.message?.toLowerCase().includes('authentication') ||
+          err?.message?.toLowerCase().includes('not found'))
+      ) {
         customerTokenStorage.removeToken();
-        const savedPhone = customerTokenStorage.getUser()?.phone?.replace(/\D/g, '').slice(-10);
-        if (savedPhone && savedPhone.length === 10) {
-          customerTokenStorage.setToken('token-' + savedPhone);
-        }
       }
 
       // If error is an explicit 401 Unauthorized or 400/404 business error, do not retry other servers

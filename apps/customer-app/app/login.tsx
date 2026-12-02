@@ -107,15 +107,32 @@ export default function CustomerLoginScreen() {
     };
   }, [resendTimer]);
 
-  // Check if customer is already logged in -> auto-redirect to Home
+  // Check if customer is already logged in -> verify session & auto-redirect to Home
   useEffect(() => {
     let mounted = true;
     const checkAuth = async () => {
       try {
         const token = await customerTokenStorage.getTokenAsync();
         if (token && mounted) {
-          router.replace('/');
-          return;
+          try {
+            const res = await customerApiClient.fetch('/api/auth/me');
+            if (res?.user && mounted) {
+              customerTokenStorage.setUser(res.user);
+              router.replace('/');
+              return;
+            }
+          } catch (err: any) {
+            if (err?.status === 401) {
+              customerTokenStorage.removeToken();
+            } else {
+              // Offline fallback: only auto-enter home if we have a cached user object
+              const cachedUser = await customerTokenStorage.getUserAsync();
+              if (cachedUser && mounted) {
+                router.replace('/');
+                return;
+              }
+            }
+          }
         }
       } catch (err) {
         console.warn('Auth check error:', err);
@@ -306,11 +323,15 @@ export default function CustomerLoginScreen() {
           }
         }
 
-        // Check if customer is a new registration or needs initial language selection
-        const isActuallyNew = res.isNewUser === true || Boolean(res.isNewRegistration) || !savedLang;
+        // Check if customer is a new registration or missing a registered name
+        const isActuallyNew = res.isNewUser === true || Boolean(res.isNewRegistration) || !registeredName || !savedLang;
         if (isActuallyNew) {
           setIsNewUser(true);
           await flagNewUserRegistration(res.user?.id || cleanedPhone);
+          if (!registeredName) {
+            setStep('NAME');
+            return;
+          }
           router.replace({ pathname: '/', params: { showLangModal: '1' } });
           return;
         }
@@ -341,7 +362,8 @@ export default function CustomerLoginScreen() {
         return;
       }
 
-      if (otp.trim() === '1234' || otp.trim() === devOtpHint) {
+      const isNetworkError = !err?.status || err?.status === 0 || err?.status === 408;
+      if (isNetworkError && (otp.trim() === '1234' || otp.trim() === devOtpHint)) {
         const savedUser = customerTokenStorage.getUser();
         const rawKnown =
           (savedUser?.phone === cleanedPhone && savedUser?.fullName)
@@ -368,6 +390,10 @@ export default function CustomerLoginScreen() {
         if (isOfflineNew) {
           setIsNewUser(true);
           await flagNewUserRegistration(localUser.id);
+          if (!resolvedName) {
+            setStep('NAME');
+            return;
+          }
           router.replace({ pathname: '/', params: { showLangModal: '1' } });
           return;
         }
@@ -404,26 +430,29 @@ export default function CustomerLoginScreen() {
     await handleVerifyOtp();
   };
 
-  // STEP 3: Complete Profile Name (optional, non-blocking)
+  // STEP 3: Complete Profile Name & proceed to Language Selection
   const handleSaveName = async () => {
-    setLoading(true);
     const cleanedPhone = phone.trim().replace(/\D/g, '');
     const titleCaseName = formatTitleCase(name.trim());
+    if (!titleCaseName) {
+      Alert.alert('Name Required', 'Please enter your full name to continue.');
+      return;
+    }
+
+    setLoading(true);
     try {
-      if (titleCaseName) {
-        const res = await customerApiClient.fetch('/api/auth/update-profile', {
-          method: 'POST',
-          body: JSON.stringify({ fullName: titleCaseName }),
-        });
-        const updatedUser = res?.user || { ...customerTokenStorage.getUser(), fullName: titleCaseName };
-        customerTokenStorage.setUser(updatedUser);
-      }
-      router.replace('/');
+      const res = await customerApiClient.fetch('/api/auth/update-profile', {
+        method: 'POST',
+        body: JSON.stringify({ fullName: titleCaseName }),
+      });
+      const updatedUser = res?.user || { ...customerTokenStorage.getUser(), fullName: titleCaseName };
+      customerTokenStorage.setUser(updatedUser);
+      router.replace({ pathname: '/', params: { showLangModal: '1' } });
     } catch (err: any) {
       const existing = customerTokenStorage.getUser() || { phone: cleanedPhone };
       const updatedUser = { ...existing, fullName: titleCaseName || existing.fullName || '' };
       customerTokenStorage.setUser(updatedUser);
-      router.replace('/');
+      router.replace({ pathname: '/', params: { showLangModal: '1' } });
     } finally {
       setLoading(false);
     }
@@ -708,16 +737,6 @@ export default function CustomerLoginScreen() {
                         GET STARTED
                       </Text>
                     )}
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={{ marginTop: 10, alignItems: 'center', paddingVertical: 6 }}
-                    activeOpacity={0.75}
-                    onPress={() => router.replace('/')}
-                  >
-                    <Text style={{ fontSize: 14, color: '#FF5F01', fontWeight: '600' }}>
-                      Skip & Continue to Booking →
-                    </Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity

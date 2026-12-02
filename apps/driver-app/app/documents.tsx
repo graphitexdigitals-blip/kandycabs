@@ -338,12 +338,6 @@ export default function DriverDocumentsUploadScreen() {
       try {
         const phone = await SecureStore.getItemAsync('kandy_driver_phone');
         const cleanPhone = (phone || '').replace(/\D/g, '').slice(-10);
-        if (searchParams?.showLangModal === '1' && active) {
-          setTimeout(() => {
-            if (active) setIsLangModalOpen(true);
-          }, 350);
-          return;
-        }
         const needed = await isNewDriverLangPromptNeeded(cleanPhone);
         if (needed && active) {
           setTimeout(() => {
@@ -464,8 +458,10 @@ export default function DriverDocumentsUploadScreen() {
           (d.vehicle?.plateNumber && d.vehicle.plateNumber !== 'PENDING' && !d.vehicle.plateNumber.startsWith('KA 01 TR 0000'))
         );
         setIsInitialSaved(alreadySubmitted || d.verificationStatus === 'APPROVED');
-        if (d.fullName && d.fullName !== 'Driver Partner') {
-          setFullName(d.fullName);
+        const rawDbName = (d.fullName || '').trim();
+        const isPlaceholderName = ['driver partner', 'customer', 'kandy customer', 'new driver partner'].includes(rawDbName.toLowerCase());
+        if (rawDbName && !isPlaceholderName) {
+          setFullName(rawDbName);
         }
         setProfilePhotoUrl(d.profilePhotoUrl || null);
         setLicenseNumber(d.licenseNumber && d.licenseNumber !== 'PENDING' ? d.licenseNumber : '');
@@ -1297,6 +1293,11 @@ export default function DriverDocumentsUploadScreen() {
 
   const handleSubmit = async () => {
     if (!isVehicleOnlyMode) {
+      if (!fullName || !fullName.trim() || ['driver partner', 'customer', 'kandy customer', 'new driver partner'].includes(fullName.trim().toLowerCase())) {
+        Alert.alert('Name Required', 'Please enter your full name as per your Driving License / Aadhaar.');
+        return;
+      }
+
       if (!licenseDocUrl) {
         Alert.alert('Required Document', 'Please upload your Driving License.');
         return;
@@ -1395,7 +1396,13 @@ export default function DriverDocumentsUploadScreen() {
         verificationStatus: 'PENDING',
         profilePhotoUrl,
         licenseNumber: licenseNumber ? licenseNumber.trim().toUpperCase() : 'PENDING',
+        licenseDocUrl,
+        aadhaarDocUrl,
+        panDocUrl,
+        rcDocUrl: primaryVeh.rcDocUrl,
+        insuranceDocUrl: primaryVeh.insuranceDocUrl,
         languages: selectedLanguages,
+        vehicles: compiledVehicles,
         vehicle: {
           plateNumber: primaryVeh.plateNumber ? primaryVeh.plateNumber.trim().toUpperCase() : 'PENDING',
           model: primaryVeh.carModel ? primaryVeh.carModel.trim() : 'Sedan',
@@ -1406,6 +1413,32 @@ export default function DriverDocumentsUploadScreen() {
       try {
         await SecureStore.setItemAsync('kandy_cached_driver', JSON.stringify(driverProfileToCache));
         await SecureStore.setItemAsync('kandy_cached_vehicles', JSON.stringify(compiledVehicles));
+        await SecureStore.setItemAsync('kandy_cached_documents', JSON.stringify({
+          fullName: fullName.trim(),
+          plateNumber: primaryVeh.plateNumber,
+          category: primaryVeh.category,
+          carModel: primaryVeh.carModel,
+          fuelType: primaryVeh.fuelType,
+          carriageCapacity: primaryVeh.carriageCapacity,
+          profilePhotoUrl,
+          licenseDocUrl,
+          rcDocUrl: primaryVeh.rcDocUrl,
+          insuranceDocUrl: primaryVeh.insuranceDocUrl,
+          aadhaarDocUrl,
+          panDocUrl,
+          fitnessDocUrl: primaryVeh.fitnessDocUrl,
+          taxDocUrl: primaryVeh.taxDocUrl,
+          permitDocUrl: primaryVeh.permitDocUrl,
+          pucDocUrl: primaryVeh.pucDocUrl,
+          docDates,
+          vehicles: compiledVehicles,
+          verificationStatus: 'PENDING',
+        }));
+        const savedPhone = await SecureStore.getItemAsync('kandy_driver_phone');
+        const cleanSavedPhone = (savedPhone || '').replace(/\D/g, '').slice(-10);
+        if (cleanSavedPhone) {
+          await markNewDriverLangPromptDone(cleanSavedPhone);
+        }
       } catch (_) {}
 
       if (res.success) {
@@ -1592,6 +1625,50 @@ export default function DriverDocumentsUploadScreen() {
               <Text style={styles.rejectionFooterText}>
                 {t('kyc_docs.rejection_tip', 'Please update the required information or upload correct documents as per the guidelines.')}
               </Text>
+            </View>
+          </View>
+        )}
+
+        {/* ============================================================ */}
+        {/* DRIVER FULL NAME (Editable & Pre-filled from DB if present)  */}
+        {/* ============================================================ */}
+        {!isVehicleOnlyMode && (
+          <View style={[styles.stepCardWhite, { marginTop: 10 }]}>
+            <View style={styles.step3HeaderBetween}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.stepTitleText}>{t('kyc_docs.driver_details_title', 'Driver Details')}</Text>
+                <Text style={styles.stepSubtitleTextMini}>
+                  {t('kyc_docs.driver_details_sub', 'Enter your full name as per your Driving License / Aadhaar. You can edit it anytime.')}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.driverNameContainer}>
+              <View style={styles.driverNameLabelRow}>
+                <Text style={styles.driverNameLabel}>{t('kyc_docs.full_name_label', 'Driver Full Name')}</Text>
+                <Text style={styles.driverNameRequiredStar}>*</Text>
+              </View>
+              <View style={styles.driverNameInputWrapper}>
+                <Ionicons name="person-outline" size={18} color="#64748b" style={{ marginRight: 10 }} />
+                <TextInput
+                  style={styles.driverNameInput}
+                  value={fullName}
+                  onChangeText={setFullName}
+                  placeholder={t('kyc_docs.full_name_placeholder', 'Enter your full name')}
+                  placeholderTextColor="#94a3b8"
+                  autoCapitalize="words"
+                  returnKeyType="done"
+                />
+                {fullName.trim().length > 0 && (
+                  <TouchableOpacity
+                    onPress={() => setFullName('')}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons name="close-circle" size={18} color="#94a3b8" />
+                  </TouchableOpacity>
+                )}
+              </View>
             </View>
           </View>
         )}

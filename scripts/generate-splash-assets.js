@@ -12,24 +12,24 @@ async function main() {
   const taglinePath = path.join(root, 'apps', 'customer-app', 'assets', 'your_journey_tagline.png');
   const badgePath = path.join(root, 'apps', 'customer-app', 'assets', 'trusted_travel_badge.png');
 
-  // 1. Logo resized to width 800 (with previous brand color #F25A2A and #828382)
-  const resizedLogo = await sharp(logoBuf).resize({ width: 800 }).toBuffer();
+  // 1. Logo resized to width 430 (compact logo)
+  const resizedLogo = await sharp(logoBuf).resize({ width: 430 }).toBuffer();
   const logoMeta = await sharp(resizedLogo).metadata();
 
-  // 2. Tagline resized to width 750
-  const resizedTagline = await sharp(taglinePath).resize({ width: 750 }).toBuffer();
+  // 2. Tagline resized to width 760 (balanced readable content below logo)
+  const resizedTagline = await sharp(taglinePath).resize({ width: 760 }).toBuffer();
   const taglineMeta = await sharp(resizedTagline).metadata();
 
-  // 3. Badge resized to width 680
-  const resizedBadge = await sharp(badgePath).resize({ width: 680 }).toBuffer();
+  // 3. Badge resized to width 660 (balanced badge below tagline)
+  const resizedBadge = await sharp(badgePath).resize({ width: 660 }).toBuffer();
   const badgeMeta = await sharp(resizedBadge).metadata();
 
   console.log('Logo:', logoMeta.width, 'x', logoMeta.height);
   console.log('Tagline:', taglineMeta.width, 'x', taglineMeta.height);
   console.log('Badge:', badgeMeta.width, 'x', badgeMeta.height);
 
-  const pad1 = 30; // tight padding between logo and tagline
-  const pad2 = 34; // tight padding between tagline and badge
+  const pad1 = 22; // balanced padding between logo and tagline
+  const pad2 = 24; // balanced padding between tagline and badge
 
   const totalHeight = logoMeta.height + pad1 + taglineMeta.height + pad2 + badgeMeta.height;
   const canvasWidth = 1284;
@@ -66,10 +66,10 @@ async function main() {
 
   console.log('Generated apps/customer-app/assets/splash.png');
 
-  // Also create compact lockup (no huge canvas padding) for Android drawables
-  const lockupWidth = Math.max(logoMeta.width, taglineMeta.width, badgeMeta.width) + 40; // 840px
-  const lockupHeight = totalHeight + 40; // ~859px
-  const lockupLogoTop = 20;
+  // Also create compact lockup (minimal padding so Android gravity=center draws at ~310dp wide)
+  const lockupWidth = Math.max(logoMeta.width, taglineMeta.width, badgeMeta.width);
+  const lockupHeight = totalHeight;
+  const lockupLogoTop = 0;
   const lockupLogoLeft = Math.round((lockupWidth - logoMeta.width) / 2);
   const lockupTaglineTop = lockupLogoTop + logoMeta.height + pad1;
   const lockupTaglineLeft = Math.round((lockupWidth - taglineMeta.width) / 2);
@@ -92,13 +92,17 @@ async function main() {
     .png()
     .toBuffer();
 
+  // Target ~260dp wide on screen across all Android screen densities
   const densities = [
-    { name: 'drawable-mdpi', width: 280, height: 286 },
-    { name: 'drawable-hdpi', width: 420, height: 430 },
-    { name: 'drawable-xhdpi', width: 560, height: 573 },
-    { name: 'drawable-xxhdpi', width: 840, height: 859 },
-    { name: 'drawable-xxxhdpi', width: 1120, height: 1146 },
-  ];
+    { name: 'drawable-mdpi', width: 260 },
+    { name: 'drawable-hdpi', width: 390 },
+    { name: 'drawable-xhdpi', width: 520 },
+    { name: 'drawable-xxhdpi', width: 780 },
+    { name: 'drawable-xxxhdpi', width: 1040 },
+  ].map((d) => ({
+    ...d,
+    height: Math.round((d.width * lockupHeight) / lockupWidth),
+  }));
 
   const resBase = path.join(root, 'apps', 'customer-app', 'android', 'app', 'src', 'main', 'res');
   for (const d of densities) {
@@ -111,13 +115,6 @@ async function main() {
       .toFile(targetFile);
     console.log(`Generated ${d.name}/splashscreen_image.png (${d.width}x${d.height})`);
   }
-
-  // Also write preview artifact
-  const artifactDir = 'C:/Users/Rakshith/.gemini/antigravity/brain/54357793-1034-48f8-9da5-8eea2ab067b5';
-  await sharp(splashPath)
-    .extract({ left: Math.max(0, logoLeft - 50), top: Math.max(0, logoTop - 50), width: 900, height: totalHeight + 100 })
-    .toFile(path.join(artifactDir, 'splash_preview_previous_color.png'));
-  console.log('Saved preview to splash_preview_previous_color.png');
 }
 
 main().catch(console.error);

@@ -65,7 +65,11 @@ export async function GET(req: NextRequest) {
       return setCorsHeaders(res);
     }
 
-    if (isSessionSuperceded(payload, user)) {
+    // Only enforce single-device session termination for driver-only accounts;
+    // customers are allowed to stay logged in on multiple devices simultaneously.
+    const isDriverOnlyToken =
+      Boolean(payload.driverId) && !payload.customerId && !user.roles.includes(UserRole.CUSTOMER);
+    if (isDriverOnlyToken && isSessionSuperceded(payload, user)) {
       const res = NextResponse.json(
         {
           error: 'SESSION_TERMINATED',

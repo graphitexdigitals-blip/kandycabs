@@ -289,8 +289,8 @@ export async function GET(req: NextRequest) {
       if (!b) return false;
       // 1. Explicit admin release
       if (Boolean(b.customerPhoneReleased)) return true;
-      // 2. Already active on trip
-      if (['TRIP_STARTED', 'ON_TRIP', 'COMPLETED'].includes(b.status)) return true;
+      // 2. Driver is already en-route / at pickup / active on trip
+      if (['DRIVER_EN_ROUTE', 'TRIP_STARTED', 'ON_TRIP', 'COMPLETED'].includes(b.status)) return true;
       // 3. Auto-release if pickup time is within 5 hours of pickup
       if (!b.scheduledAt) return false;
       const schedDate = parseSafeScheduledDate(b.scheduledAt);

@@ -742,17 +742,18 @@ export default function HomeScreen() {
       token = await customerTokenStorage.getTokenAsync();
     }
     if (!token) {
+      setIsAuthChecking(true);
       router.replace('/login');
       return;
     }
-    setIsAuthChecking(false);
 
-    const cached = customerTokenStorage.getUser();
+    const cached = customerTokenStorage.getUser() || (await customerTokenStorage.getUserAsync());
     if (cached) {
       setCurrentUser(cached);
       const resolved = cleanCustomerName(cached.fullName, cached.phone);
       setUserName(resolved ? formatTitleCase(resolved) : 'Valued Customer');
       setUserPhone(cached.phone || '');
+      setIsAuthChecking(false);
     }
 
     try {
@@ -762,6 +763,7 @@ export default function HomeScreen() {
       setCurrentUser({ ...res.user, fullName: cleanName });
       setUserName(cleanName || 'Valued Customer');
       setUserPhone(res.user.phone || '');
+      setIsAuthChecking(false);
 
       // Restore user's saved language preference if present
       if (res.user?.preferredLanguage && (res.user.preferredLanguage === 'en' || res.user.preferredLanguage === 'kn' || res.user.preferredLanguage === 'hi')) {
@@ -770,14 +772,36 @@ export default function HomeScreen() {
           await saveUserLanguagePreference(res.user.phone, res.user.preferredLanguage);
         }
       }
-    } catch {
-      // ignore network error
+    } catch (err: any) {
+      if (err?.status === 401) {
+        customerTokenStorage.removeToken();
+        setCurrentUser(null);
+        setUserName('');
+        setUserPhone('');
+        setIsAuthChecking(true);
+        router.replace('/login');
+        return;
+      }
+      // Offline/network error: only show home if we had a cached user
+      if (!cached) {
+        setIsAuthChecking(true);
+        router.replace('/login');
+      }
     }
   }, [router]);
 
   useEffect(() => {
     syncAuth();
     const unsub = customerTokenStorage.subscribe(() => {
+      const token = customerTokenStorage.getToken();
+      if (!token) {
+        setCurrentUser(null);
+        setUserName('');
+        setUserPhone('');
+        setIsAuthChecking(true);
+        router.replace('/login');
+        return;
+      }
       const u = customerTokenStorage.getUser();
       setCurrentUser(u);
       const resolved = cleanCustomerName(u?.fullName, u?.phone);
@@ -785,7 +809,7 @@ export default function HomeScreen() {
       setUserPhone(u?.phone || '');
     });
     return () => unsub();
-  }, [syncAuth]);
+  }, [syncAuth, router]);
 
   // Check if initial language selection popup is needed (shown once after registration/login)
   useFocusEffect(
@@ -1200,12 +1224,8 @@ export default function HomeScreen() {
     router.push('/notifications');
   };
 
-  if (isAuthChecking) {
-    return (
-      <View style={{ flex: 1, backgroundColor: '#f8fafc' }}>
-        <StatusBar barStyle="light-content" backgroundColor="#162636" />
-      </View>
-    );
+  if (isAuthChecking || !customerTokenStorage.getToken()) {
+    return null;
   }
 
   return (

@@ -246,6 +246,7 @@ export function clearTripCompletionDraft(bookingId: string) {
 }
 
 export interface TripStartDraft {
+  booking?: any;
   startingOdometer?: string;
   odometerImageUri?: string | null;
   photoLocation?: { lat: number; lng: number; time: string } | null;

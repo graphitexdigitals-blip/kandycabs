@@ -14,6 +14,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePathname } from 'expo-router';
+import { customerTokenStorage } from '../lib/api';
 import { QUICK_BOOKING_BTN_BASE64 } from '../assets/images/quickBookingBtnBase64';
 
 const BUTTON_WIDTH = 64;
@@ -29,6 +30,14 @@ export function QuickBookingFab() {
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [modalVisible, setModalVisible] = useState(false);
+  const [hasToken, setHasToken] = useState(() => Boolean(customerTokenStorage.getToken()));
+
+  useEffect(() => {
+    setHasToken(Boolean(customerTokenStorage.getToken()));
+    return customerTokenStorage.subscribe(() => {
+      setHasToken(Boolean(customerTokenStorage.getToken()));
+    });
+  }, []);
 
   // Screen Bounds
   const minX = 10;
@@ -142,7 +151,7 @@ export function QuickBookingFab() {
     return clean === '/' || clean === '/index';
   })();
 
-  if (!isAllowedScreen) {
+  if (!isAllowedScreen || !hasToken) {
     return null;
   }
 

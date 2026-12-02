@@ -22,6 +22,8 @@ driver-app ─┘
 - [cms/blog-seo.md](cms/blog-seo.md): Admin CMS, blog engine, sitemap & SEO schema
 
 ## Change log
+- **2026-12-02: Admin Customers Directory.**
+  - Added `GET /api/admin/customers` (`apps/api/app/api/admin/customers/route.ts`) and Admin `/customers` page (`apps/admin/app/customers/page.tsx`) to view all logged-in/registered customers, contact details, language, active device sessions, and booking totals.
 - **2026-11-29: Blog & SEO CMS Implemented (Approach B).**
   - Added `BlogPost` Prisma model, public `/api/blog` and protected `/api/admin/blog` API endpoints.
   - Added Admin Panel CMS (`/blog`) with live Google SERP preview and metrics.
