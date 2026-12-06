@@ -40,6 +40,7 @@ import {
   clearTripPickupReached,
   clearTripOdometerCompleted,
   clearTripVerificationCompleted,
+  getTripStartDraft,
   clearTripStartDraft,
 } from '../../lib/tripState';
 
@@ -73,7 +74,9 @@ export default function DriverTripCompleteScreen() {
   const topInset = Math.max(insets.top, Platform.OS === 'android' ? (StatusBar.currentHeight || 24) : 0);
   const { bookingId } = useLocalSearchParams<{ bookingId: string }>();
 
-  const [booking, setBooking] = useState<any>(null);
+  const [booking, setBooking] = useState<any>(() =>
+    bookingId ? getTripStartDraft(bookingId)?.booking || null : null
+  );
   const [finalOdometer, setFinalOdometer] = useState('');
   const [odometerImageUri, setOdometerImageUri] = useState<string | null>(null);
   const [odometerPhotoAttached, setOdometerPhotoAttached] = useState(false);
@@ -299,7 +302,6 @@ export default function DriverTripCompleteScreen() {
     updateAddedExpenses(updated);
     setActivePromptCategory(null);
     setPromptAmount('');
-    setShowChooseExpensesModal(false);
   };
 
   const handleSelectSampleOdometer = (reading: string, base64Uri: string) => {
@@ -332,11 +334,60 @@ export default function DriverTripCompleteScreen() {
     handleOpenCamera();
   };
 
+  const handlePickGallery = async () => {
+    try {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert(t('complete_trip.permission_required'), 'Please allow gallery permission to select an odometer photo.');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: false,
+        quality: 0.3,
+        base64: true,
+      });
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        const asset = result.assets[0];
+        const dataUri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
+        setOdometerImageUri(dataUri);
+        setOdometerPhotoAttached(true);
+        setError('');
+        const latest = locationTracker.getCurrentCoordinates();
+        let locStamp: { lat: number; lng: number; time: string } | null = null;
+        if (latest.lat != null && latest.lng != null) {
+          locStamp = {
+            lat: latest.lat,
+            lng: latest.lng,
+            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+          };
+          setPhotoLocation(locStamp);
+        }
+        const id = bookingId || booking?.id;
+        if (id) {
+          setTripCompletionDraft(id, {
+            odometerImageUri: dataUri,
+            photoLocation: locStamp,
+          });
+        }
+      }
+    } catch (err: any) {
+      Alert.alert(t('complete_trip.camera_error'), err.message || 'Failed to open gallery.');
+    }
+  };
+
   const handleOpenCamera = async () => {
     try {
       const { status } = await ImagePicker.requestCameraPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert(t('complete_trip.permission_required'), t('complete_trip.camera_permission_msg'));
+        Alert.alert(
+          t('complete_trip.permission_required'),
+          t('complete_trip.camera_permission_msg'),
+          [
+            { text: 'Use Gallery', onPress: handlePickGallery },
+            { text: 'OK', style: 'cancel' },
+          ]
+        );
         return;
       }
       const result = await ImagePicker.launchCameraAsync({
@@ -371,7 +422,14 @@ export default function DriverTripCompleteScreen() {
         }
       }
     } catch (err: any) {
-      Alert.alert(t('complete_trip.camera_error'), err.message || t('complete_trip.failed_open_camera'));
+      Alert.alert(
+        t('complete_trip.camera_error'),
+        err.message || t('complete_trip.failed_open_camera'),
+        [
+          { text: 'Use Gallery', onPress: handlePickGallery },
+          { text: 'Cancel', style: 'cancel' },
+        ]
+      );
     }
   };
 
@@ -429,8 +487,15 @@ export default function DriverTripCompleteScreen() {
 
   const isCurrentPayLater = isBookingPayLater;
 
+  const draftStartOdo = useMemo(() => {
+    const id = bookingId || booking?.id;
+    if (!id) return 0;
+    const val = parseFloat(getTripStartDraft(id)?.startingOdometer || '0');
+    return isNaN(val) ? 0 : val;
+  }, [bookingId, booking?.id]);
+
   const odometerPricing = useMemo(() => {
-    const startOdo = parseFloat(booking?.startingOdometer ?? 0) || 0;
+    const startOdo = parseFloat(booking?.startingOdometer ?? 0) || draftStartOdo || 0;
     const endOdo = parseFloat(finalOdometer?.trim() || '0');
     const hasValidEndOdo = !isNaN(endOdo) && endOdo > 0 && endOdo >= startOdo;
     const isEndOdoLower = Boolean(!isNaN(endOdo) && endOdo > 0 && startOdo > 0 && endOdo < startOdo);
@@ -495,7 +560,7 @@ export default function DriverTripCompleteScreen() {
       isAdvancePaid,
       baseBalance,
     };
-  }, [booking, finalOdometer]);
+  }, [booking, finalOdometer, draftStartOdo]);
 
   const baseBalance = odometerPricing.baseBalance;
   const isEndOdoLower = odometerPricing.isEndOdoLower;
@@ -562,7 +627,7 @@ export default function DriverTripCompleteScreen() {
       return;
     }
 
-    const startOdo = parseFloat(booking?.startingOdometer || 0);
+    const startOdo = parseFloat(booking?.startingOdometer || 0) || draftStartOdo || 0;
     const endOdo = parseFloat(finalOdometer.trim());
 
     if (isNaN(endOdo) || endOdo <= 0) {
@@ -685,7 +750,7 @@ export default function DriverTripCompleteScreen() {
     }
   };
 
-  const startOdoNum = parseFloat(booking?.startingOdometer) || 0;
+  const startOdoNum = parseFloat(booking?.startingOdometer) || draftStartOdo || 0;
   const endOdoNum = parseFloat(finalOdometer) || 0;
   const distanceCovered = endOdoNum > startOdoNum ? (endOdoNum - startOdoNum).toFixed(1) : '0.0';
 
@@ -757,6 +822,27 @@ export default function DriverTripCompleteScreen() {
                 </View>
                 <Text style={styles.uploadPhotoHeading}>Upload Final Odometer Photo</Text>
                 <Text style={styles.uploadPhotoSubtext}>Tap to capture photo</Text>
+                <TouchableOpacity
+                  onPress={handleFillDemo}
+                  activeOpacity={0.82}
+                  style={{
+                    marginTop: 10,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 5,
+                    backgroundColor: '#eff6ff',
+                    borderWidth: 1,
+                    borderColor: '#bfdbfe',
+                    borderRadius: 16,
+                    paddingHorizontal: 14,
+                    paddingVertical: 6,
+                  }}
+                >
+                  <Ionicons name="flash" size={14} color="#2563eb" />
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#2563eb' }}>
+                    Demo
+                  </Text>
+                </TouchableOpacity>
               </View>
             )}
           </TouchableOpacity>
@@ -882,26 +968,30 @@ export default function DriverTripCompleteScreen() {
               <Text style={styles.additionalChargesTitle}>Additional Charges</Text>
               <Text style={styles.additionalChargesSubtitle}>Add applicable trip expenses</Text>
             </View>
-            <View style={styles.optionalBadge}>
-              <Text style={styles.optionalBadgeText}>Optional</Text>
-            </View>
+            <TouchableOpacity
+              style={[
+                styles.optionalBadge,
+                {
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 5,
+                  paddingHorizontal: 16,
+                  paddingVertical: 8,
+                  borderRadius: 6,
+                  borderWidth: 1.5,
+                  borderColor: '#93c5fd',
+                },
+              ]}
+              onPress={() => setShowChooseExpensesModal(true)}
+              activeOpacity={0.82}
+            >
+              <Ionicons name="add" size={17} color="#2563eb" />
+              <Text style={[styles.optionalBadgeText, { fontSize: 14, fontWeight: '800' }]}>Add</Text>
+            </TouchableOpacity>
           </View>
 
-          {/* Added Expenses Header & List (Only shown when expenses are added) */}
+          {/* Added Expenses List (Only shown when expenses are added) */}
           {addedExpenses.length > 0 && (
-            <>
-              <View style={styles.addedExpensesHeaderRow}>
-                <View style={styles.addedExpensesHeaderLeft}>
-                  <Ionicons name="options-outline" size={16} color="#0f172a" style={{ marginRight: 6 }} />
-                  <Text style={styles.addedExpensesTitle}>Added Expenses</Text>
-                </View>
-                <View style={styles.addedCountBadge}>
-                  <Text style={styles.addedCountBadgeText}>
-                    {addedExpenses.length} Added
-                  </Text>
-                </View>
-              </View>
-
               <View style={styles.addedExpensesList}>
                 {addedExpenses.map((item, idx) => (
                   <View key={item.id || String(idx)} style={styles.addedExpenseItemRow}>
@@ -919,25 +1009,8 @@ export default function DriverTripCompleteScreen() {
                     </View>
                   </View>
                 ))}
-
-                {/* Total Expenses Row */}
-                <View style={styles.totalExpensesRow}>
-                  <Text style={styles.totalExpensesLabel}>Total Expenses</Text>
-                  <Text style={styles.totalExpensesVal}>₹{totalExtraCharges.toFixed(2)}</Text>
-                </View>
               </View>
-            </>
           )}
-
-          {/* + Add Expense Button */}
-          <TouchableOpacity
-            style={styles.addExpenseButton}
-            onPress={() => setShowChooseExpensesModal(true)}
-            activeOpacity={0.82}
-          >
-            <Ionicons name="add" size={18} color="#16a34a" style={{ marginRight: 4 }} />
-            <Text style={styles.addExpenseButtonText}>Add Expense</Text>
-          </TouchableOpacity>
 
           {/* Total Additional Charges Dark Capsule Banner */}
           <View style={styles.darkTotalChargesBanner}>
@@ -2261,9 +2334,9 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
     borderColor: '#e2e8f0',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginTop: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginTop: 8,
     flexDirection: 'row',
     alignItems: 'center',
   },
@@ -2314,8 +2387,8 @@ const styles = StyleSheet.create({
   finalKmUnitBadge: {
     backgroundColor: '#f1f5f9',
     borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
   },
   finalKmUnitBadgeText: {
     fontSize: 13,
@@ -2456,7 +2529,7 @@ const styles = StyleSheet.create({
   addExpenseButton: {
     borderWidth: 1.5,
     borderColor: '#86efac',
-    backgroundColor: '#ffffff',
+    backgroundColor: '#f1f5f9',
     borderRadius: 10,
     paddingVertical: 10,
     marginTop: 10,
@@ -3390,8 +3463,8 @@ const styles = StyleSheet.create({
   odoReconcileCard: {
     backgroundColor: '#ffffff',
     borderRadius: 14,
-    padding: 14,
-    marginTop: 14,
+    padding: 10,
+    marginTop: 8,
     borderWidth: 1.5,
     borderColor: '#e2e8f0',
     shadowColor: '#000000',
@@ -3404,7 +3477,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginBottom: 12,
+    marginBottom: 8,
   },
   odoReconcileIconBadge: {
     alignItems: 'center',
@@ -3422,10 +3495,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     backgroundColor: '#f8fafc',
     borderRadius: 10,
-    padding: 10,
+    padding: 8,
     borderWidth: 1,
     borderColor: '#e2e8f0',
-    marginBottom: 10,
+    marginBottom: 6,
   },
   odoStatCol: {
     alignItems: 'center',
@@ -3469,9 +3542,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#fed7aa',
     borderRadius: 10,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    marginTop: 8,
+    paddingVertical: 5,
+    paddingHorizontal: 8,
+    marginTop: 4,
   },
   extraKmPriceLeft: {
     flex: 1,
@@ -3523,9 +3596,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#bbf7d0',
     borderRadius: 10,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    marginTop: 8,
+    paddingVertical: 5,
+    paddingHorizontal: 8,
+    marginTop: 4,
   },
   withinKmText: {
     fontSize: 11,

@@ -19,13 +19,24 @@ import {
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
-import * as ImagePicker from 'expo-image-picker';
+const getImagePicker = (): any => {
+  try {
+    const { requireOptionalNativeModule } = require('expo-modules-core');
+    if (typeof requireOptionalNativeModule === 'function' && !requireOptionalNativeModule('ExponentImagePicker')) {
+      return null;
+    }
+    return require('expo-image-picker');
+  } catch {
+    return null;
+  }
+};
 import { LinearGradient } from '../components/SafeLinearGradient';
 import { driverApiClient } from '../lib/api';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AVAILABLE_LANGUAGES } from '../constants/languages';
+import { LanguagesMultiSelect } from '../components/LanguagesMultiSelect';
 import { LanguageSelectionModal } from '../components/LanguageSelectionModal';
 import {
   isNewDriverLangPromptNeeded,
@@ -1144,9 +1155,14 @@ export default function DriverDocumentsUploadScreen() {
     target: DocTarget,
     mode: 'camera' | 'library'
   ) => {
+    const ImagePicker = getImagePicker();
+    if (!ImagePicker) {
+      Alert.alert('Unavailable', 'Image picker is not available in this build.');
+      return;
+    }
     try {
       const isProfile = target === 'profile';
-      const pickerOptions: ImagePicker.ImagePickerOptions = {
+      const pickerOptions: any = {
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         quality: 0.7,
         base64: true,
@@ -1784,44 +1800,12 @@ export default function DriverDocumentsUploadScreen() {
               </View>
             </View>
 
-            {/* Language Chips Multi-Selector */}
-            <View style={styles.docLangChipsWrapper}>
-              <View style={styles.docLangChipsRow}>
-                {AVAILABLE_LANGUAGES.map((lang) => {
-                  const isSelected = selectedLanguages.includes(lang.id);
-                  return (
-                    <TouchableOpacity
-                      key={lang.id}
-                      style={[
-                        styles.docLangChip,
-                        isSelected && styles.docLangChipSelected,
-                      ]}
-                      onPress={() => {
-                        setSelectedLanguages((prev) =>
-                          isSelected ? prev.filter((l) => l !== lang.id) : [...prev, lang.id]
-                        );
-                      }}
-                      activeOpacity={0.7}
-                    >
-                      <Ionicons
-                        name={isSelected ? 'checkmark-circle' : 'add-circle-outline'}
-                        size={15}
-                        color={isSelected ? '#ffffff' : '#475569'}
-                        style={{ marginRight: 5 }}
-                      />
-                      <Text
-                        style={[
-                          styles.docLangChipText,
-                          isSelected && styles.docLangChipTextSelected,
-                        ]}
-                      >
-                        {lang.label} {lang.native !== lang.label ? `(${lang.native})` : ''}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
+            {/* Searchable Dropdown & Selected Languages Only */}
+            <LanguagesMultiSelect
+              selectedLanguages={selectedLanguages}
+              onChange={setSelectedLanguages}
+              placeholder={t('kyc_docs.languages_search', 'Search or type a language...')}
+            />
           </View>
         )}
 
@@ -2259,11 +2243,24 @@ export default function DriverDocumentsUploadScreen() {
           );
         })()}
 
-        {/* ============================================================ */}
-        {/* SUBMIT BUTTON: Dark Navy Pill with Save Icon                 */}
-        {/* ============================================================ */}
+        <View style={{ height: 16 }} />
+      </ScrollView>
+
+      {/* ============================================================ */}
+      {/* FIXED BOTTOM SUBMIT BAR                                      */}
+      {/* ============================================================ */}
+      <View
+        style={{
+          backgroundColor: '#ffffff',
+          borderTopWidth: 1,
+          borderTopColor: '#e2e8f0',
+          paddingHorizontal: 16,
+          paddingTop: 10,
+          paddingBottom: Math.max(insets.bottom, 12),
+        }}
+      >
         <TouchableOpacity
-          style={[styles.submitButton, submitting && { opacity: 0.7 }]}
+          style={[styles.submitButton, { marginTop: 0, marginBottom: 0 }, submitting && { opacity: 0.7 }]}
           onPress={handleSubmit}
           disabled={submitting}
           activeOpacity={0.85}
@@ -2279,9 +2276,7 @@ export default function DriverDocumentsUploadScreen() {
             </View>
           )}
         </TouchableOpacity>
-
-        <View style={{ height: 28 }} />
-      </ScrollView>
+      </View>
 
       {/* ============================================================ */}
       {/* MANUAL DOCUMENT & VALIDITY EXPIRY DETAILS MODAL SHEET        */}

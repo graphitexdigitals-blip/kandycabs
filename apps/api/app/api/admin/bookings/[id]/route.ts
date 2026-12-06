@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
-import { PaymentStatus, PaymentType } from '@kandy-cabs/shared';
+import { PaymentStatus, PaymentType, TripType, parseSafeIsoDate } from '@kandy-cabs/shared';
 import { getAdminSession } from '@/lib/auth';
 import { resolveImageUrl } from '@/lib/resolveImageUrl';
+import { isBookingPhoneReleased } from '@/lib/phoneRelease';
+import { geocodeAddressServer, resolveStopsCoordinates } from '@/lib/geocode';
 
 export const dynamic = 'force-dynamic';
 
@@ -88,6 +90,7 @@ export async function GET(
 
     const formattedBooking = {
       ...booking,
+      customerPhoneReleased: isBookingPhoneReleased(booking),
       isPayLater,
       customerPaysLater: isPayLater,
       startingOdometerImagePath: resolveImageUrl(booking.startingOdometerImagePath) || null,
@@ -140,11 +143,24 @@ export async function PATCH(
       driverPaymentStatus,
       advancePaymentStatus,
       advanceAmount,
+      pickupAddress,
+      pickupLat,
+      pickupLng,
+      dropAddress,
+      dropLat,
+      dropLng,
+      viaStops,
+      stops,
+      scheduledAt,
+      tripType,
+      distanceKm,
+      estimatedFare,
+      notes,
     } = body;
 
     const currentBooking = await prisma.booking.findUnique({
       where: { id },
-      include: { payments: true },
+      include: { payments: true, tripEvents: { orderBy: { createdAt: 'desc' } } },
     });
 
     if (!currentBooking) {
@@ -182,6 +198,83 @@ export async function PATCH(
       }
     } else if (advanceAmount !== undefined) {
       dataToUpdate.advanceAmount = parseFloat(String(advanceAmount)) || 0;
+    }
+
+    let isTripDetailsEdited = false;
+    if (pickupAddress !== undefined && String(pickupAddress).trim()) {
+      isTripDetailsEdited = true;
+      dataToUpdate.pickupAddress = String(pickupAddress).trim();
+      let pLat = typeof pickupLat === 'number' && pickupLat !== 0 ? pickupLat : NaN;
+      let pLng = typeof pickupLng === 'number' && pickupLng !== 0 ? pickupLng : NaN;
+      if (!Number.isFinite(pLat) || !Number.isFinite(pLng)) {
+        const geo = await geocodeAddressServer(dataToUpdate.pickupAddress);
+        if (geo) {
+          pLat = geo.lat;
+          pLng = geo.lng;
+        }
+      }
+      if (Number.isFinite(pLat) && Number.isFinite(pLng)) {
+        dataToUpdate.pickupLat = pLat;
+        dataToUpdate.pickupLng = pLng;
+      }
+    }
+
+    if (dropAddress !== undefined && String(dropAddress).trim()) {
+      isTripDetailsEdited = true;
+      dataToUpdate.dropAddress = String(dropAddress).trim();
+      let dLat = typeof dropLat === 'number' && dropLat !== 0 ? dropLat : NaN;
+      let dLng = typeof dropLng === 'number' && dropLng !== 0 ? dropLng : NaN;
+      if (!Number.isFinite(dLat) || !Number.isFinite(dLng)) {
+        const geo = await geocodeAddressServer(dataToUpdate.dropAddress);
+        if (geo) {
+          dLat = geo.lat;
+          dLng = geo.lng;
+        }
+      }
+      if (Number.isFinite(dLat) && Number.isFinite(dLng)) {
+        dataToUpdate.dropLat = dLat;
+        dataToUpdate.dropLng = dLng;
+      }
+    }
+
+    if (scheduledAt !== undefined && String(scheduledAt).trim()) {
+      isTripDetailsEdited = true;
+      dataToUpdate.scheduledAt = parseSafeIsoDate(String(scheduledAt));
+    }
+
+    if (tripType !== undefined && Object.values(TripType).includes(tripType)) {
+      isTripDetailsEdited = true;
+      dataToUpdate.tripType = tripType;
+    }
+
+    if (distanceKm !== undefined) {
+      const dist = parseFloat(String(distanceKm));
+      if (Number.isFinite(dist) && dist > 0) {
+        isTripDetailsEdited = true;
+        dataToUpdate.distanceKm = dist;
+      }
+    }
+
+    if (estimatedFare !== undefined) {
+      const fare = parseFloat(String(estimatedFare));
+      if (Number.isFinite(fare) && fare >= 0) {
+        isTripDetailsEdited = true;
+        dataToUpdate.estimatedFare = fare;
+        const paidAdv =
+          (dataToUpdate.advancePaymentStatus || currentBooking.advancePaymentStatus) === PaymentStatus.PAID
+            ? Number(dataToUpdate.advanceAmount ?? currentBooking.advanceAmount ?? 0)
+            : 0;
+        dataToUpdate.balanceAmount = Math.max(0, fare - paidAdv);
+      }
+    }
+
+    const rawStopsInput = viaStops !== undefined ? viaStops : stops;
+    const hasStopsUpdate = rawStopsInput !== undefined;
+    const resolvedStops = hasStopsUpdate
+      ? await resolveStopsCoordinates(rawStopsInput)
+      : undefined;
+    if (hasStopsUpdate || notes !== undefined) {
+      isTripDetailsEdited = true;
     }
 
     const updatedBooking = await prisma.$transaction(async (tx) => {
@@ -273,6 +366,28 @@ export async function PATCH(
         }
       }
 
+      // Sync BOOKING_CREATED payloadJson when stops/notes/tripType are edited
+      if (isTripDetailsEdited && (hasStopsUpdate || notes !== undefined || tripType !== undefined)) {
+        const createdEvent = currentBooking.tripEvents?.find((e: any) => e.type === 'BOOKING_CREATED');
+        if (createdEvent) {
+          const existingPayload =
+            createdEvent.payloadJson && typeof createdEvent.payloadJson === 'object'
+              ? (createdEvent.payloadJson as Record<string, any>)
+              : {};
+          await tx.tripEvent.update({
+            where: { id: createdEvent.id },
+            data: {
+              payloadJson: {
+                ...existingPayload,
+                ...(tripType !== undefined ? { tripType } : {}),
+                ...(hasStopsUpdate ? { viaStops: resolvedStops, stops: resolvedStops } : {}),
+                ...(notes !== undefined ? { notes: String(notes).trim() || undefined } : {}),
+              },
+            },
+          });
+        }
+      }
+
       // Check if actor user exists to satisfy foreign key constraint safely
       const actorUser = session.userId
         ? await tx.user.findUnique({ where: { id: session.userId }, select: { id: true } })
@@ -282,10 +397,16 @@ export async function PATCH(
       await tx.auditLog.create({
         data: {
           actorUserId: actorUser?.id || null,
-          action: isAdvanceStatusChanged ? 'ADMIN_UPDATE_ADVANCE_PAYMENT' : 'ADMIN_UPDATE_DRIVER_PAYMENT',
+          action: isTripDetailsEdited
+            ? 'ADMIN_BOOKING_EDITED'
+            : isAdvanceStatusChanged
+            ? 'ADMIN_UPDATE_ADVANCE_PAYMENT'
+            : 'ADMIN_UPDATE_DRIVER_PAYMENT',
           entityType: 'Booking',
           entityId: id,
-          reason: isAdvanceStatusChanged
+          reason: isTripDetailsEdited
+            ? `Admin edited trip details for ${b.humanReadableRef}`
+            : isAdvanceStatusChanged
             ? `Admin changed advance payment status to ${advancePaymentStatus} (₹${b.advanceAmount})`
             : `Admin updated driver payment: Allowance=₹${driverAllowance ?? 'unchanged'}, Payee=₹${driverPayeeAmount ?? 'unchanged'}, Status=${driverPaymentStatus ?? 'unchanged'}`,
         },

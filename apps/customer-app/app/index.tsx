@@ -586,7 +586,29 @@ export default function HomeScreen() {
   const [carouselList, setCarouselList] = useState<CarouselItem[]>(CAROUSEL_DATA);
   const carouselRef = useRef<FlatList>(null);
 
-  const params = useLocalSearchParams<{ showLangModal?: string }>();
+  const params = useLocalSearchParams<{
+    showLangModal?: string;
+    editBookingId?: string;
+    editBookingRef?: string;
+    editPickup?: string;
+    editDrop?: string;
+    editPickupLat?: string;
+    editPickupLng?: string;
+    editDropLat?: string;
+    editDropLng?: string;
+    editTripType?: string;
+    editScheduledAt?: string;
+    editCustomerName?: string;
+    editCustomerPhone?: string;
+    editCustomerEmail?: string;
+    editNotes?: string;
+    editPassengers?: string;
+    editLuggage?: string;
+    editAdvancePaid?: string;
+    editEstimatedFare?: string;
+    editMetaJson?: string;
+  }>();
+  const isEditMode = Boolean(params.editBookingId);
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>('sedan');
 
   const [isAuthChecking, setIsAuthChecking] = useState(() => !customerTokenStorage.getToken());
@@ -642,12 +664,65 @@ export default function HomeScreen() {
   const [routeModalStopIndex, setRouteModalStopIndex] = useState<number>(0);
 
   const openLocationModal = (target: 'PICKUP' | 'STOP' | 'DROP', stopIdx: number = 0) => {
+    if (isEditMode) return;
     setRouteModalTarget(target);
     setRouteModalStopIndex(stopIdx);
     setIsRouteModalOpen(true);
   };
 
   const [isDateModalOpen, setIsDateModalOpen] = useState(false);
+
+  const lastEditBookingIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const eId = typeof params.editBookingId === 'string' ? params.editBookingId : '';
+    if (!eId || lastEditBookingIdRef.current === eId) return;
+    lastEditBookingIdRef.current = eId;
+
+    if (params.editTripType === 'ROUND') {
+      setSelectedTripType('ROUND');
+    } else {
+      setSelectedTripType('ONEWAY');
+    }
+
+    if (params.editPickup) {
+      setPickupLocation({
+        label: String(params.editPickup),
+        sublabel: 'Locked for Trip Update',
+        lat: Number(params.editPickupLat) || 12.9141,
+        lng: Number(params.editPickupLng) || 74.856,
+        category: 'MANGALURU',
+      });
+    }
+    if (params.editDrop) {
+      setDropLocation({
+        label: String(params.editDrop),
+        sublabel: 'Locked for Trip Update',
+        lat: Number(params.editDropLat) || 12.9716,
+        lng: Number(params.editDropLng) || 77.5946,
+        category: 'OUTSTATION',
+      });
+    }
+    setViaStops([]);
+
+    if (params.editScheduledAt) {
+      const d = new Date(String(params.editScheduledAt));
+      if (!isNaN(d.getTime())) {
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        const dateKey = `${y}-${m}-${day}`;
+        setPickupDate(dateKey);
+        setPickupDateDisplay(
+          d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
+        );
+        const hrs = d.getHours();
+        const mins = d.getMinutes();
+        const ampm = hrs >= 12 ? 'PM' : 'AM';
+        const h12 = hrs % 12 || 12;
+        setPickupTime(`${String(h12).padStart(2, '0')}:${String(mins).padStart(2, '0')} ${ampm}`);
+      }
+    }
+  }, [params.editBookingId]);
   const [isTimeModalOpen, setIsTimeModalOpen] = useState(false);
   const [isReturnDateModalOpen, setIsReturnDateModalOpen] = useState(false);
 
@@ -1113,6 +1188,21 @@ export default function HomeScreen() {
           date: activeDate,
           time: activeTime,
           returnDate: activeReturnDate,
+          ...(isEditMode
+            ? {
+                editBookingId: String(params.editBookingId || ''),
+                editBookingRef: String(params.editBookingRef || ''),
+                editCustomerName: String(params.editCustomerName || ''),
+                editCustomerPhone: String(params.editCustomerPhone || ''),
+                editCustomerEmail: String(params.editCustomerEmail || ''),
+                editNotes: String(params.editNotes || ''),
+                editPassengers: String(params.editPassengers || ''),
+                editLuggage: String(params.editLuggage || ''),
+                editAdvancePaid: String(params.editAdvancePaid || '0'),
+                editEstimatedFare: String(params.editEstimatedFare || '0'),
+                editMetaJson: String(params.editMetaJson || ''),
+              }
+            : {}),
         },
       });
     });
@@ -1422,8 +1512,13 @@ export default function HomeScreen() {
             <View style={[styles.locationsContainer, { marginTop: responsiveSizes.locationsMarginTop, gap: responsiveSizes.locationsGap }]}>
               {/* Pickup Location Box */}
               <TouchableOpacity
-                style={[styles.locationInputBox, { paddingVertical: responsiveSizes.locationPaddingVertical }]}
+                style={[
+                  styles.locationInputBox,
+                  { paddingVertical: responsiveSizes.locationPaddingVertical },
+                  isEditMode && { opacity: 0.7, backgroundColor: '#f1f5f9' },
+                ]}
                 onPress={() => openLocationModal('PICKUP')}
+                disabled={isEditMode}
                 activeOpacity={0.75}
               >
                 <Ionicons name="location-sharp" size={responsiveSizes.locationIconSize} color="#16a34a" style={styles.locationPinIcon} />
@@ -1493,8 +1588,13 @@ export default function HomeScreen() {
 
               {/* Drop Location Box */}
               <TouchableOpacity
-                style={[styles.locationInputBox, { paddingVertical: responsiveSizes.locationPaddingVertical }]}
+                style={[
+                  styles.locationInputBox,
+                  { paddingVertical: responsiveSizes.locationPaddingVertical },
+                  isEditMode && { opacity: 0.7, backgroundColor: '#f1f5f9' },
+                ]}
                 onPress={() => openLocationModal('DROP')}
+                disabled={isEditMode}
                 activeOpacity={0.75}
               >
                 <Ionicons name="location-sharp" size={responsiveSizes.locationIconSize} color="#ef4444" style={styles.locationPinIcon} />
@@ -1516,7 +1616,7 @@ export default function HomeScreen() {
               </TouchableOpacity>
 
               {/* Floating Swap Button */}
-              {viaStops.length === 0 && (
+              {viaStops.length === 0 && !isEditMode && (
                 <TouchableOpacity
                   style={[
                     styles.swapButton,
@@ -1536,7 +1636,7 @@ export default function HomeScreen() {
             </View>
 
             {/* Add a Stop Pill Button (up to 12 stops) */}
-            {viaStops.length < 12 && (
+            {viaStops.length < 12 && !isEditMode && (
               <TouchableOpacity
                 style={[
                   styles.addStopPill,
@@ -2628,8 +2728,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    backgroundColor: '#f8fafc',
+    borderColor: '#cbd5e1',
+    backgroundColor: '#e2e8f0',
     gap: 4,
   },
   addStopPillText: {

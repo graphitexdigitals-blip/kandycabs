@@ -1116,7 +1116,7 @@ _Kandy Cabs Operations & Accounts Desk_`;
                 </h4>
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                   {[
-                    { key: 'HATCHBACK', label: 'Hatchback / Mini', icon: '🚗' },
+                    { key: 'HATCHBACK', label: 'Hatchback / Mini', icon: '' },
                     { key: 'SEDAN', label: 'Sedan (Dzire / Etios)', icon: '🚘' },
                     { key: 'SUV', label: 'SUV (Ertiga)', icon: '🚙' },
                     { key: 'CRYSTA', label: 'Innova Crysta', icon: '⭐' },

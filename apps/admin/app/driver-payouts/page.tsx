@@ -1050,7 +1050,7 @@ export default function DriverPayoutsPage() {
           <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-black text-sm shrink-0 shadow-xs">
-                ⚡
+                Auto
               </div>
               <div>
                 <h4 className="text-xs font-bold text-slate-900 tracking-wide">

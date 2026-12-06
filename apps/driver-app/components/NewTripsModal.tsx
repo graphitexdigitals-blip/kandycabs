@@ -566,7 +566,7 @@ export function NewTripsModal({
 
                         {/* Toll Note Banner: outside amount section box */}
                         <View style={styles.dispatchTollNoteBanner}>
-                          <Ionicons name="information-circle" size={15} color="#ea580c" style={{ marginRight: 6 }} />
+                          <Ionicons name="information-circle" size={15} color="#fb923c" style={{ marginRight: 6 }} />
                           <Text style={styles.dispatchTollNoteText}>
                             Toll, State Permit Tax & Parking extra (If applicable)
                           </Text>
@@ -1424,7 +1424,7 @@ const styles = StyleSheet.create({
   dispatchTollNoteBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FDF1E7',
+    backgroundColor: '#071A33',
     borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 5,
@@ -1434,7 +1434,7 @@ const styles = StyleSheet.create({
   dispatchTollNoteText: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: '#0f172a',
+    color: '#ffffff',
     flex: 1,
   },
   dispatchAmountDivider: {

@@ -45,6 +45,10 @@ export async function POST(req: NextRequest) {
 
     const searchParams = req.nextUrl.searchParams;
     const bookingId = (body.bookingId || searchParams.get('bookingId') || '') as string;
+    const paymentTypeParam = ((body.paymentType || searchParams.get('paymentType') || 'ADVANCE') as string).toUpperCase();
+    const paymentType: 'ADVANCE' | 'BALANCE' | 'FULL' =
+      paymentTypeParam === 'FULL' || paymentTypeParam === 'BALANCE' ? paymentTypeParam : 'ADVANCE';
+    const requestedAmount = Number(body.amount || searchParams.get('amount') || 0);
     const razorpay_order_id = (body.razorpay_order_id || searchParams.get('razorpay_order_id') || '') as string;
     const razorpay_payment_id = (body.razorpay_payment_id || searchParams.get('razorpay_payment_id') || '') as string;
     const razorpay_signature = (body.razorpay_signature || searchParams.get('razorpay_signature') || '') as string;
@@ -177,30 +181,54 @@ export async function POST(req: NextRequest) {
     }
 
     const advanceAmount = Number(targetBooking.advanceAmount) || 0;
+    const estimatedFare = Number(targetBooking.estimatedFare) || 0;
+    const balanceAmount = Number(targetBooking.balanceAmount) || Math.max(0, estimatedFare - advanceAmount);
+    const effectiveAmount =
+      requestedAmount > 0
+        ? requestedAmount
+        : paymentType === 'FULL'
+        ? estimatedFare || advanceAmount
+        : paymentType === 'BALANCE'
+        ? balanceAmount || Math.max(0, estimatedFare - advanceAmount)
+        : advanceAmount;
 
     // Update in transaction
     const updated = await prisma.$transaction(async (tx) => {
-      // 1. Update booking
+      // 1. Update booking payment statuses
+      const bookingUpdateData: any = {
+        status:
+          (targetBooking.status as any) === 'DRAFT'
+            ? BookingStatus.PENDING_ADMIN
+            : targetBooking.status,
+      };
+      if (paymentType === 'FULL') {
+        bookingUpdateData.advancePaymentStatus = PaymentStatus.PAID;
+        bookingUpdateData.balancePaymentStatus = PaymentStatus.PAID;
+      } else if (paymentType === 'BALANCE') {
+        bookingUpdateData.balancePaymentStatus = PaymentStatus.PAID;
+      } else {
+        bookingUpdateData.advancePaymentStatus = PaymentStatus.PAID;
+        if (advanceAmount >= estimatedFare && estimatedFare > 0) {
+          bookingUpdateData.balancePaymentStatus = PaymentStatus.PAID;
+        }
+      }
+
       const b = await tx.booking.update({
         where: { id: targetBooking.id },
-        data: {
-          advancePaymentStatus: PaymentStatus.PAID,
-          status:
-            (targetBooking.status as any) === 'DRAFT'
-              ? BookingStatus.PENDING_ADMIN
-              : targetBooking.status,
-        },
+        data: bookingUpdateData,
       });
 
-      // 2. Find or create advance payment record
+      // 2. Find or create payment record
+      const dbPaymentType = paymentType === 'ADVANCE' ? PaymentType.ADVANCE : PaymentType.BALANCE;
       const existingPayment = targetBooking.payments.find(
-        (p) => p.type === PaymentType.ADVANCE
+        (p) => p.type === dbPaymentType
       );
 
       if (existingPayment) {
         await tx.payment.update({
           where: { id: existingPayment.id },
           data: {
+            amount: effectiveAmount,
             status: PaymentStatus.PAID,
             razorpayPaymentId: razorpay_payment_id,
             razorpayOrderId: razorpay_order_id,
@@ -212,8 +240,8 @@ export async function POST(req: NextRequest) {
         await tx.payment.create({
           data: {
             bookingId: targetBooking.id,
-            type: PaymentType.ADVANCE,
-            amount: advanceAmount,
+            type: dbPaymentType,
+            amount: effectiveAmount,
             status: PaymentStatus.PAID,
             razorpayOrderId: razorpay_order_id,
             razorpayPaymentId: razorpay_payment_id,
@@ -227,11 +255,12 @@ export async function POST(req: NextRequest) {
       await tx.tripEvent.create({
         data: {
           bookingId: targetBooking.id,
-          type: 'ADVANCE_PAYMENT_VERIFIED',
+          type: paymentType === 'ADVANCE' ? 'ADVANCE_PAYMENT_VERIFIED' : 'BALANCE_PAYMENT_VERIFIED',
           payloadJson: {
             razorpayOrderId: razorpay_order_id,
             razorpayPaymentId: razorpay_payment_id,
-            amount: advanceAmount,
+            amount: effectiveAmount,
+            paymentType,
             paymentMethod,
             verifiedAt: new Date().toISOString(),
           },

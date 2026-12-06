@@ -35,6 +35,10 @@ export async function GET(req: NextRequest) {
           },
         },
         vehicle: true,
+        payments: {
+          where: { type: 'BALANCE' },
+          select: { amount: true, paymentMethod: true, status: true },
+        },
         tripEvents: {
           orderBy: { createdAt: 'desc' },
         },
@@ -46,6 +50,7 @@ export async function GET(req: NextRequest) {
     let totalPayeeEarned = 0;
     let totalSettled = 0;
     let totalPending = 0;
+    let totalCashCollected = 0;
     let completedTripsCount = 0;
 
     const now = new Date();
@@ -135,6 +140,27 @@ export async function GET(req: NextRequest) {
         }
       }
 
+      let cashCollectedForTrip = 0;
+      if (b.status === BookingStatus.TRIP_COMPLETED) {
+        const cashPayments = (b.payments || []).filter(
+          (p: any) => p.paymentMethod === 'CASH' && p.status === 'PAID'
+        );
+        if (cashPayments.length > 0) {
+          cashCollectedForTrip = cashPayments.reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0);
+        } else {
+          const completedEv = b.tripEvents?.find((e: any) => e.type === 'TRIP_COMPLETED');
+          if (completedEv?.payloadJson) {
+            const rawEv = typeof completedEv.payloadJson === 'string'
+              ? JSON.parse(completedEv.payloadJson)
+              : completedEv.payloadJson;
+            if (rawEv?.paymentMethod === 'CASH') {
+              cashCollectedForTrip = Number(rawEv.totalBalanceCollected || 0);
+            }
+          }
+        }
+        totalCashCollected += cashCollectedForTrip;
+      }
+
       const isCustomerPhoneReleased = Boolean(b.customerPhoneReleased) || (() => {
         if (['TRIP_STARTED', 'ON_TRIP', 'COMPLETED'].includes(b.status)) return true;
         if (!b.scheduledAt) return false;
@@ -191,6 +217,7 @@ export async function GET(req: NextRequest) {
         driverAllowance: isMissed ? 0 : allowance,
         driverPayeeAmount: isMissed ? 0 : payee,
         totalEarnings: isMissed ? 0 : totalEarnedForTrip,
+        cashCollected: isMissed ? 0 : cashCollectedForTrip,
         driverPaymentStatus: isMissed ? 'MISSED' : (b.driverPaymentStatus || 'PENDING'),
         status: displayStatus,
         isMissed,
@@ -243,6 +270,7 @@ export async function GET(req: NextRequest) {
           totalEarnings: totalAllowanceEarned + totalPayeeEarned,
           totalSettled,
           totalPending,
+          totalCashCollected,
           completedTripsCount,
           totalTripsCount: formattedTrips.length,
         },

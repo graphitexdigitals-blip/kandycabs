@@ -652,23 +652,6 @@ export default function PayoutDetailsScreen() {
               </View>
             </View>
 
-            {/* Save Button */}
-            <TouchableOpacity
-              style={[styles.saveButton, submitting && styles.saveButtonDisabled]}
-              onPress={handleSave}
-              disabled={submitting}
-              activeOpacity={0.8}
-            >
-              {submitting ? (
-                <ActivityIndicator size="small" color="#ffffff" />
-              ) : (
-                <>
-                  <Ionicons name="checkmark-done" size={20} color="#ffffff" />
-                  <Text style={styles.saveButtonText}>{t('payout.save_button', 'SAVE & SUBMIT PAYOUT DETAILS')}</Text>
-                </>
-              )}
-            </TouchableOpacity>
-
             {/* Cancel Edit Button */}
             {hasSavedDetails && (
               <TouchableOpacity
@@ -682,8 +665,36 @@ export default function PayoutDetailsScreen() {
           </View>
         )}
 
-            <View style={{ height: 40 }} />
+            <View style={{ height: 16 }} />
           </ScrollView>
+        )}
+        {!loading && isEditing && (
+          <View
+            style={{
+              backgroundColor: '#ffffff',
+              borderTopWidth: 1,
+              borderTopColor: '#e2e8f0',
+              paddingHorizontal: 16,
+              paddingTop: 10,
+              paddingBottom: 14,
+            }}
+          >
+            <TouchableOpacity
+              style={[styles.saveButton, { marginTop: 0, marginBottom: 0 }, submitting && styles.saveButtonDisabled]}
+              onPress={handleSave}
+              disabled={submitting}
+              activeOpacity={0.8}
+            >
+              {submitting ? (
+                <ActivityIndicator size="small" color="#ffffff" />
+              ) : (
+                <>
+                  <Ionicons name="checkmark-done" size={20} color="#ffffff" />
+                  <Text style={styles.saveButtonText}>{t('payout.save_button', 'SAVE & SUBMIT PAYOUT DETAILS')}</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
         )}
       </KeyboardAvoidingView>
     </SafeAreaView>

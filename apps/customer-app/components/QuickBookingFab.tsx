@@ -277,19 +277,6 @@ export function QuickBookingFab() {
                 <Ionicons name="call" size={20} color="#0f172a" style={styles.btnIcon} />
                 <Text style={styles.btnText}>Call KandyCabs</Text>
               </TouchableOpacity>
-
-              {/* Thin Divider Line */}
-              <View style={styles.cardDivider} />
-
-              {/* Row 3: Call App Support */}
-              <TouchableOpacity
-                style={styles.cardRow}
-                onPress={handleCallAppSupport}
-                activeOpacity={0.75}
-              >
-                <Ionicons name="headset" size={20} color="#2563eb" style={styles.btnIcon} />
-                <Text style={styles.btnText}>Call App Support</Text>
-              </TouchableOpacity>
             </TouchableOpacity>
           </View>
         </TouchableOpacity>

@@ -53,6 +53,58 @@ const STATUS_FILTERS = [
   { id: 'CANCELLED', label: 'Cancelled', icon: 'close-circle-outline' },
 ] as const;
 
+function extractBookingExtras(booking: any) {
+  const createdEv = Array.isArray(booking?.tripEvents)
+    ? booking.tripEvents.find((e: any) => e.type === 'BOOKING_CREATED')
+    : null;
+  let p: any = {};
+  if (createdEv?.payloadJson) {
+    try {
+      p = typeof createdEv.payloadJson === 'string' ? JSON.parse(createdEv.payloadJson) : createdEv.payloadJson;
+    } catch {}
+  }
+
+  const passengers = Number(booking?.passengers ?? p?.passengers ?? p?.passengerCount ?? 0);
+  const luggage = String(booking?.luggage ?? p?.luggage ?? '').trim();
+  const luggageDetails = String(booking?.luggageDetails ?? p?.luggageDetails ?? '').trim();
+  const rawNotes = String(booking?.notes || p?.notes || booking?.specialRequirements || p?.specialRequirements || '').trim();
+  const combinedText = `${rawNotes} ${luggageDetails}`;
+
+  const tags: string[] = [];
+  if (passengers > 0) tags.push(`${passengers} Travellers`);
+  if (luggage) tags.push(luggageDetails && luggageDetails !== luggage ? `${luggage} (${luggageDetails})` : luggage);
+  if (booking?.hasCarrier || booking?.requestCarrier || p?.hasCarrier || p?.requestCarrier || /roof\s*carrier|luggage\s*carrier/i.test(combinedText)) {
+    tags.push('Roof Carrier');
+  }
+  if (booking?.hasPet || booking?.isPetFriendly || p?.hasPet || p?.isPetFriendly || /pet\s*friendly|pet\s*on\s*board/i.test(combinedText)) {
+    const pt = String(booking?.petType || p?.petType || '').trim();
+    tags.push(pt ? `Pet Friendly (${pt.charAt(0).toUpperCase() + pt.slice(1).toLowerCase()})` : 'Pet Friendly');
+  }
+  if (booking?.isSeniorCitizen || p?.isSeniorCitizen || /senior\s*citizen|elderly/i.test(combinedText)) tags.push('Senior Citizen (60+)');
+  if (booking?.isBabyOnBoard || p?.isBabyOnBoard || /baby\s*on\s*board/i.test(combinedText)) tags.push('Baby on Board');
+  if (booking?.isPregnancyFriendly || p?.isPregnancyFriendly || /pregnancy/i.test(combinedText)) tags.push('Pregnancy Friendly');
+  if (booking?.isAccessibilityAssistance || p?.isAccessibilityAssistance || /accessibility|wheelchair/i.test(combinedText)) tags.push('Accessibility Assistance');
+  if (booking?.needReturnJourney || p?.needReturnJourney || /return\s*journey/i.test(combinedText)) tags.push('Return Journey');
+  if (booking?.needAirportDrop || p?.needAirportDrop || /airport\s*drop/i.test(combinedText)) tags.push('Airport Drop');
+  if (booking?.needAirportPickup || p?.needAirportPickup || /airport\s*pickup/i.test(combinedText)) tags.push('Airport Pickup');
+
+  const flight = String(booking?.flightNumber || p?.flightNumber || '').trim();
+  if (flight) tags.push(`Flight ${flight}`);
+
+  const gstin = String(booking?.gstin || p?.gstin || '').trim();
+  const company = String(booking?.companyName || p?.companyName || '').trim();
+  if (gstin) tags.push(company ? `GST: ${gstin} (${company})` : `GST: ${gstin}`);
+
+  const cleanNotes =
+    rawNotes && !/^Payment:\s*/i.test(rawNotes) ? rawNotes : '';
+
+  return {
+    tags,
+    notes: cleanNotes,
+    hasExtrasRow: tags.length > 0 || Boolean(cleanNotes),
+  };
+}
+
 function parseViaStops(booking: any): string[] {
   if (!booking) return [];
   if (Array.isArray(booking.viaStops) && booking.viaStops.length > 0) {
@@ -544,6 +596,8 @@ export default function MyBookingsScreen() {
 
   const handlePaymentSuccess = async (bookingId: string, paymentId: string, orderId: string, signature?: string) => {
     setVerifyingPayment(true);
+    const activePaymentType = razorpayOrderData?.paymentType || 'ADVANCE';
+    const activeAmount = razorpayOrderData?.amount || 0;
     try {
       const verifyRes = await customerApiClient.fetch('/api/payments/verify', {
         method: 'POST',
@@ -553,16 +607,24 @@ export default function MyBookingsScreen() {
           razorpay_payment_id: paymentId,
           razorpay_signature: signature || '',
           paymentMethod: 'RAZORPAY',
+          paymentType: activePaymentType,
+          amount: activeAmount,
         }),
       });
 
-      const paidAmount = razorpayOrderData?.amount || verifyRes?.advanceAmount || verifyRes?.amount || 0;
+      const paidAmount = activeAmount || verifyRes?.advanceAmount || verifyRes?.amount || 0;
+      const paymentLabel =
+        activePaymentType === 'FULL'
+          ? 'Full payment'
+          : activePaymentType === 'BALANCE'
+          ? 'Remaining balance payment'
+          : 'Advance payment';
       setRazorpayModalVisible(false);
       setRazorpayOrderData(null);
       if (verifyRes && verifyRes.success) {
         Alert.alert(
           'Payment Successful! 🎉',
-          `Advance payment of ₹${Number(paidAmount).toLocaleString('en-IN')} confirmed! Your transaction is verified in Razorpay and ride is confirmed.`,
+          `${paymentLabel} of ₹${Number(paidAmount).toLocaleString('en-IN')} confirmed! Your transaction is verified and updated.`,
           [{ text: 'OK', onPress: () => loadData(true) }]
         );
       } else {
@@ -584,10 +646,14 @@ export default function MyBookingsScreen() {
     }
   };
 
-  const handlePayAdvance = async (booking: any) => {
-    const advAmount = Number(booking.advanceAmount || 0);
-    if (advAmount <= 0) {
-      Alert.alert('Invalid Amount', 'Advance amount not found for this ride.');
+  const handlePayAdvance = async (
+    booking: any,
+    customAmount?: number,
+    paymentType: 'ADVANCE' | 'BALANCE' | 'FULL' = 'ADVANCE'
+  ) => {
+    const payableAmt = Number(customAmount ?? booking.advanceAmount ?? 0);
+    if (payableAmt <= 0) {
+      Alert.alert('Invalid Amount', 'Payable amount not found for this ride.');
       return;
     }
 
@@ -601,7 +667,7 @@ export default function MyBookingsScreen() {
       const orderRes = await customerApiClient.fetch('/api/payments/create-order', {
         method: 'POST',
         body: JSON.stringify({
-          amount: advAmount,
+          amount: payableAmt,
           bookingId: booking.id,
           customerName: safeName,
           customerPhone: cleanPhone,
@@ -610,7 +676,7 @@ export default function MyBookingsScreen() {
           notes: {
             bookingId: booking.id,
             bookingRef: booking.humanReadableRef,
-            paymentType: 'ADVANCE',
+            paymentType,
           },
         }),
       });
@@ -622,18 +688,19 @@ export default function MyBookingsScreen() {
       const rzpOrderId = orderRes.orderId;
       const rzpKeyId = orderRes.keyId || 'rzp_test_U3IkpH9yGG0oyk';
       const apiBase = customerApiClient.getBaseUrl();
-      const callbackUrl = `${apiBase}/api/payments/verify?bookingId=${booking.id}`;
+      const callbackUrl = `${apiBase}/api/payments/verify?bookingId=${booking.id}&paymentType=${paymentType}&amount=${payableAmt}`;
 
       const orderPayload: RazorpayOrderPayload = {
         orderId: rzpOrderId,
         keyId: rzpKeyId,
-        amount: advAmount,
+        amount: payableAmt,
         bookingId: booking.id,
         bookingRef: booking.humanReadableRef || booking.id,
         name: safeName,
         phone: cleanPhone ? `+91${cleanPhone}` : '+919999999999',
         email: safeEmail,
         callbackUrl,
+        paymentType,
       };
 
       setRazorpayOrderData(orderPayload);
@@ -642,11 +709,16 @@ export default function MyBookingsScreen() {
       if (RazorpayCheckout && typeof RazorpayCheckout.open === 'function') {
         try {
           const rzpOptions: any = {
-            description: `Advance Ride Reservation (${booking.humanReadableRef})`,
+            description:
+              paymentType === 'FULL'
+                ? `Full Ride Fare (${booking.humanReadableRef})`
+                : paymentType === 'BALANCE'
+                ? `Remaining Ride Fare (${booking.humanReadableRef})`
+                : `Advance Ride Reservation (${booking.humanReadableRef})`,
             image: 'https://kandycabs.com/images/logo.png',
             currency: 'INR',
             key: rzpKeyId,
-            amount: Math.round(advAmount * 100),
+            amount: Math.round(payableAmt * 100),
             name: 'Kandy Cabs',
             ...(rzpOrderId && rzpOrderId.startsWith('order_') ? { order_id: rzpOrderId } : {}),
             prefill: {
@@ -752,39 +824,67 @@ export default function MyBookingsScreen() {
 
   const handleOpenEditTrip = (booking: any) => {
     setEditingBooking(booking);
-    setEditPickup(booking.pickupAddress || '');
-    setEditDrop(booking.dropAddress || '');
-    setEditNotes(booking.notes || '');
-
-    if (booking.scheduledAt) {
+    const resolvedTripType =
+      String(booking.tripType || '').toUpperCase().includes('ROUND') ? 'ROUND' : 'ONEWAY';
+    const createdEv = Array.isArray(booking?.tripEvents)
+      ? booking.tripEvents.find((e: any) => e.type === 'BOOKING_CREATED')
+      : null;
+    let p: any = {};
+    if (createdEv?.payloadJson) {
       try {
-        const d = new Date(booking.scheduledAt);
-        if (!isNaN(d.getTime())) {
-          const year = d.getFullYear();
-          const month = String(d.getMonth() + 1).padStart(2, '0');
-          const day = String(d.getDate()).padStart(2, '0');
-          const hours = String(d.getHours()).padStart(2, '0');
-          const minutes = String(d.getMinutes()).padStart(2, '0');
-          const dateKey = `${year}-${month}-${day}`;
-          setEditDate(dateKey);
-          setEditDateDisplay(formatDatePickerDisplay(dateKey));
-          setEditTime(`${hours}:${minutes}`);
-        } else {
-          setEditDate('');
-          setEditDateDisplay('');
-          setEditTime('');
-        }
-      } catch {
-        setEditDate('');
-        setEditDateDisplay('');
-        setEditTime('');
-      }
-    } else {
-      setEditDate('');
-      setEditDateDisplay('');
-      setEditTime('');
+        p = typeof createdEv.payloadJson === 'string' ? JSON.parse(createdEv.payloadJson) : createdEv.payloadJson;
+      } catch {}
     }
-    setEditTripModalVisible(true);
+    const rawNotes = String(booking.notes || p?.notes || booking.specialRequirements || p?.specialRequirements || '').trim();
+    const editMetaObj = {
+      passengerName: booking.passengerName || p?.passengerName || p?.customerName || booking.customer?.user?.fullName || '',
+      passengerPhone: booking.passengerPhone || p?.passengerPhone || p?.customerPhone || booking.customer?.user?.phone || '',
+      customerEmail: booking.customerEmail || p?.customerEmail || booking.customer?.email || '',
+      alternatePhone: booking.alternatePhone || p?.alternatePhone || '',
+      alternateEmail: booking.alternateEmail || p?.alternateEmail || '',
+      companyName: booking.companyName || p?.companyName || '',
+      gstin: booking.gstin || p?.gstin || '',
+      passengers: Number(booking.passengers ?? p?.passengers ?? p?.passengerCount ?? 0),
+      luggage: String(booking.luggage ?? p?.luggage ?? '').trim(),
+      luggageDetails: String(booking.luggageDetails ?? p?.luggageDetails ?? '').trim(),
+      hasCarrier: Boolean(booking.hasCarrier || booking.requestCarrier || p?.hasCarrier || p?.requestCarrier || /roof\s*carrier/i.test(rawNotes)),
+      hasPet: Boolean(booking.hasPet || booking.isPetFriendly || p?.hasPet || p?.isPetFriendly || /pet\s*friendly/i.test(rawNotes)),
+      petType: String(booking.petType || p?.petType || 'dog').trim().toLowerCase(),
+      isSeniorCitizen: Boolean(booking.isSeniorCitizen || p?.isSeniorCitizen || /senior\s*citizen|elderly/i.test(rawNotes)),
+      isBabyOnBoard: Boolean(booking.isBabyOnBoard || p?.isBabyOnBoard || /baby\s*on\s*board/i.test(rawNotes)),
+      isPregnancyFriendly: Boolean(booking.isPregnancyFriendly || p?.isPregnancyFriendly || /pregnancy/i.test(rawNotes)),
+      isAccessibilityAssistance: Boolean(booking.isAccessibilityAssistance || p?.isAccessibilityAssistance || /accessibility|wheelchair/i.test(rawNotes)),
+      needReturnJourney: Boolean(booking.needReturnJourney || p?.needReturnJourney || /return\s*journey/i.test(rawNotes)),
+      needAirportDrop: Boolean(booking.needAirportDrop || p?.needAirportDrop || /airport\s*drop/i.test(rawNotes)),
+      needAirportPickup: Boolean(booking.needAirportPickup || p?.needAirportPickup || /airport\s*pickup/i.test(rawNotes)),
+      flightNumber: String(booking.flightNumber || p?.flightNumber || '').trim(),
+      notes: rawNotes,
+    };
+
+    router.push({
+      pathname: '/',
+      params: {
+        editBookingId: booking.id,
+        editBookingRef: booking.humanReadableRef || '',
+        editPickup: booking.pickupAddress || '',
+        editDrop: booking.dropAddress || '',
+        editPickupLat: booking.pickupLat != null ? String(booking.pickupLat) : '',
+        editPickupLng: booking.pickupLng != null ? String(booking.pickupLng) : '',
+        editDropLat: booking.dropLat != null ? String(booking.dropLat) : '',
+        editDropLng: booking.dropLng != null ? String(booking.dropLng) : '',
+        editTripType: resolvedTripType,
+        editScheduledAt: booking.scheduledAt || '',
+        editCustomerName: editMetaObj.passengerName,
+        editCustomerPhone: editMetaObj.passengerPhone,
+        editCustomerEmail: editMetaObj.customerEmail,
+        editNotes: rawNotes,
+        editPassengers: editMetaObj.passengers ? String(editMetaObj.passengers) : '',
+        editLuggage: editMetaObj.luggage,
+        editAdvancePaid: booking.advanceAmount != null ? String(booking.advanceAmount) : '0',
+        editEstimatedFare: booking.estimatedFare != null ? String(booking.estimatedFare) : '0',
+        editMetaJson: JSON.stringify(editMetaObj),
+      },
+    });
   };
 
   const handleSaveTripChanges = async () => {
@@ -1000,11 +1100,36 @@ export default function MyBookingsScreen() {
                   booking.status !== BookingStatus.TRIP_COMPLETED;
                 const badge = getStatusBadge(booking.status, booking);
                 const totalFare = Number(booking.estimatedFare || 0);
-                const advancePaid =
-                  booking.advancePaymentStatus === 'PAID' || booking.advancePaymentStatus === 'REFUNDED'
-                    ? Number(booking.advanceAmount || 0)
-                    : Number(booking.cancellationDetails?.advancePaid || 0) > 0
-                    ? Number(booking.cancellationDetails.advancePaid)
+                const isAdvancePaid =
+                  booking.advancePaymentStatus === 'PAID' || booking.advancePaymentStatus === 'REFUNDED';
+                const isBalancePaid = booking.balancePaymentStatus === 'PAID';
+                const advanceAmt = Number(booking.advanceAmount || 0);
+                const advancePaid = isAdvancePaid
+                  ? advanceAmt
+                  : Number(booking.cancellationDetails?.advancePaid || 0) > 0
+                  ? Number(booking.cancellationDetails.advancePaid)
+                  : 0;
+                const balanceAmt = Number(booking.balanceAmount || Math.max(0, totalFare - advanceAmt));
+                const balancePaid = isBalancePaid ? balanceAmt : 0;
+                const remainingAmount =
+                  booking.status === BookingStatus.CANCELLED
+                    ? 0
+                    : Math.max(0, totalFare - advancePaid - balancePaid);
+                const payNowType: 'ADVANCE' | 'BALANCE' | 'FULL' =
+                  booking.status === BookingStatus.TRIP_COMPLETED
+                    ? isAdvancePaid
+                      ? 'BALANCE'
+                      : 'FULL'
+                    : isAdvancePending
+                    ? 'ADVANCE'
+                    : 'BALANCE';
+                const payableNow =
+                  booking.status === BookingStatus.CANCELLED
+                    ? 0
+                    : booking.status === BookingStatus.TRIP_COMPLETED
+                    ? remainingAmount
+                    : isAdvancePending
+                    ? advanceAmt
                     : 0;
 
                 const isRefundDone = Boolean(
@@ -1087,11 +1212,13 @@ export default function MyBookingsScreen() {
                               : isRefundInProcess
                               ? `${t('myBookings.adv', { defaultValue: 'Adv:' })} ₹${advancePaid.toFixed(2)} (Refund in Process)`
                               : `${t('myBookings.adv', { defaultValue: 'Adv:' })} ₹${advancePaid.toFixed(2)} (Cancelled)`)
-                            : booking.advancePaymentStatus === 'PAID'
-                            ? (advancePaid >= totalFare && totalFare > 0
-                              ? `${t('myBookings.paidInFull', { defaultValue: 'Paid in Full:' })} ₹${advancePaid.toFixed(2)}`
-                              : `${t('myBookings.adv', { defaultValue: 'Adv:' })} ₹${advancePaid.toFixed(2)} (Paid ✓)`)
-                            : `${t('myBookings.advDue', { defaultValue: 'Adv:' })} ₹${Number(booking.advanceAmount || 0).toFixed(2)} (Pending)`}
+                            : remainingAmount <= 0 && totalFare > 0
+                            ? `${t('myBookings.paidInFull', { defaultValue: 'Paid in Full:' })} ₹${totalFare.toFixed(2)}`
+                            : isAdvancePaid && !isBalancePaid
+                            ? `Adv: ₹${advancePaid.toFixed(2)} Paid • Remaining: ₹${remainingAmount.toFixed(2)}`
+                            : booking.status === BookingStatus.TRIP_COMPLETED
+                            ? `Full Due: ₹${remainingAmount.toFixed(2)} (Pending)`
+                            : `${t('myBookings.advDue', { defaultValue: 'Adv:' })} ₹${advanceAmt.toFixed(2)} (Pending) • Rem: ₹${Math.max(0, totalFare - advanceAmt).toFixed(2)}`}
                         </Text>
                         {booking.status !== BookingStatus.CANCELLED && (
                           <Text
@@ -1227,7 +1354,14 @@ export default function MyBookingsScreen() {
                       </View>
 
                       {/* Distance & Trip Type */}
-                      <View style={[styles.tableRow, booking.status === BookingStatus.TRIP_COMPLETED && styles.tableRowLast]}>
+                      {(() => {
+                        const extras = extractBookingExtras(booking);
+                        const hasDriverRow = booking.status !== BookingStatus.TRIP_COMPLETED;
+                        const isDistLast = !hasDriverRow && !extras.hasExtrasRow;
+                        const isDriverLast = hasDriverRow && !extras.hasExtrasRow;
+                        return (
+                          <>
+                      <View style={[styles.tableRow, isDistLast && styles.tableRowLast]}>
                         <View style={styles.tableLabelCell}>
                           <Text style={styles.tableLabelText}>DISTANCE</Text>
                         </View>
@@ -1273,7 +1407,7 @@ export default function MyBookingsScreen() {
                       {/* Merged Driver & Vehicle Row (Hidden once trip is completed) */}
                       {booking.status !== BookingStatus.TRIP_COMPLETED && (
                         driver ? (
-                          <View style={[styles.tableRow, styles.tableRowLast]}>
+                          <View style={[styles.tableRow, isDriverLast && styles.tableRowLast]}>
                             <View style={styles.tableLabelCell}>
                               <Text style={styles.tableLabelText}>DRIVER</Text>
                             </View>
@@ -1308,7 +1442,7 @@ export default function MyBookingsScreen() {
                             </View>
                           </View>
                         ) : (
-                          <View style={[styles.tableRow, styles.tableRowLast]}>
+                          <View style={[styles.tableRow, isDriverLast && styles.tableRowLast]}>
                             <View style={styles.tableLabelCell}>
                               <Text style={styles.tableLabelText}>DRIVER</Text>
                             </View>
@@ -1328,6 +1462,46 @@ export default function MyBookingsScreen() {
                           </View>
                         )
                       )}
+
+                      {/* Additional Requirements / Info Row (All in same column) */}
+                      {extras.hasExtrasRow && (
+                        <View style={[styles.tableRow, styles.tableRowLast]}>
+                          <View style={styles.tableLabelCell}>
+                            <Text style={styles.tableLabelText}>EXTRAS</Text>
+                          </View>
+                          <View style={styles.tableValueCell}>
+                            {extras.tags.length > 0 && (
+                              <View style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+                                {extras.tags.map((tag, tIdx) => (
+                                  <View
+                                    key={`extra-tag-${tIdx}`}
+                                    style={{
+                                      backgroundColor: '#fff7ed',
+                                      borderColor: '#fed7aa',
+                                      borderWidth: 1,
+                                      borderRadius: 6,
+                                      paddingHorizontal: 7,
+                                      paddingVertical: 2,
+                                    }}
+                                  >
+                                    <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#c2410c' }}>
+                                      {tag}
+                                    </Text>
+                                  </View>
+                                ))}
+                              </View>
+                            )}
+                            {extras.notes ? (
+                              <Text style={[styles.tableValueMutedText, extras.tags.length > 0 && { marginTop: 4 }]}>
+                                {extras.notes}
+                              </Text>
+                            ) : null}
+                          </View>
+                        </View>
+                      )}
+                          </>
+                        );
+                      })()}
                     </View>
 
                     {/* Safety Verification Note for Active / Scheduled Rides */}
@@ -1472,40 +1646,45 @@ export default function MyBookingsScreen() {
                       );
                     })()}
 
-                    {/* 6. Action Buttons */}
+                    {/* 6. Pay Now Banner Button (above Tax Invoice & Rate Trip when amount is pending) */}
+                    {payableNow > 0 && (
+                      <TouchableOpacity
+                        style={[styles.payNowActionBtn, { marginTop: 14, flex: 0 }]}
+                        onPress={() => handlePayAdvance(booking, payableNow, payNowType)}
+                        disabled={payingBookingId === booking.id}
+                        activeOpacity={0.85}
+                      >
+                        {payingBookingId === booking.id ? (
+                          <ActivityIndicator size="small" color="#ffffff" />
+                        ) : (
+                          <>
+                            <Ionicons name="card" size={16} color="#ffffff" style={{ marginRight: 6 }} />
+                            <Text
+                              style={styles.payNowActionBtnText}
+                              numberOfLines={1}
+                              adjustsFontSizeToFit={true}
+                              minimumFontScale={0.8}
+                            >
+                              {payNowType === 'FULL'
+                                ? `Pay Now • Full (₹${payableNow.toLocaleString('en-IN')})`
+                                : payNowType === 'BALANCE'
+                                ? `Pay Now • Remaining (₹${payableNow.toLocaleString('en-IN')})`
+                                : `Pay Now (₹${payableNow.toLocaleString('en-IN')})`}
+                            </Text>
+                          </>
+                        )}
+                      </TouchableOpacity>
+                    )}
+
+                    {/* 7. Action Buttons */}
                     <View style={styles.cardActionsRow}>
-                      {isAdvancePending ? (
-                        <TouchableOpacity
-                          style={styles.payNowActionBtn}
-                          onPress={() => handlePayAdvance(booking)}
-                          disabled={payingBookingId === booking.id}
-                          activeOpacity={0.85}
-                        >
-                          {payingBookingId === booking.id ? (
-                            <ActivityIndicator size="small" color="#ffffff" />
-                          ) : (
-                            <>
-                              <Ionicons name="card" size={16} color="#ffffff" style={{ marginRight: 6 }} />
-                              <Text
-                                style={styles.payNowActionBtnText}
-                                numberOfLines={1}
-                                adjustsFontSizeToFit={true}
-                                minimumFontScale={0.8}
-                              >
-                                Pay Now (₹{Number(booking.advanceAmount).toLocaleString('en-IN')})
-                              </Text>
-                            </>
-                          )}
-                        </TouchableOpacity>
-                      ) : (
-                        <TouchableOpacity
-                          style={styles.invoiceBtn}
-                          onPress={() => setSelectedInvoiceId(booking.id)}
-                        >
-                          <Ionicons name="document-text-outline" size={16} color="rgb(22, 34, 50)" />
-                          <Text style={styles.invoiceBtnText} numberOfLines={1} adjustsFontSizeToFit={true} minimumFontScale={0.8}>{t('myBookings.taxInvoice', { defaultValue: 'Tax invoice' })}</Text>
-                        </TouchableOpacity>
-                      )}
+                      <TouchableOpacity
+                        style={styles.invoiceBtn}
+                        onPress={() => setSelectedInvoiceId(booking.id)}
+                      >
+                        <Ionicons name="document-text-outline" size={16} color="rgb(22, 34, 50)" />
+                        <Text style={styles.invoiceBtnText} numberOfLines={1} adjustsFontSizeToFit={true} minimumFontScale={0.8}>{t('myBookings.taxInvoice', { defaultValue: 'Tax invoice' })}</Text>
+                      </TouchableOpacity>
 
                       {/* Driver & Trip Rating Button for Completed Trips (Only if not already rated) */}
                       {booking.status === BookingStatus.TRIP_COMPLETED && !booking.customerRating && (
@@ -2656,11 +2835,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#ea580c',
+    backgroundColor: '#16a34a',
     paddingVertical: 12,
     borderRadius: 12,
     gap: 6,
-    shadowColor: '#ea580c',
+    shadowColor: '#16a34a',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.35,
     shadowRadius: 6,

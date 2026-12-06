@@ -483,6 +483,7 @@ export default function SelectCabScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const params = useLocalSearchParams();
+  const isEditMode = Boolean(params.editBookingId);
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const isSmallDevice = windowWidth < 380 || windowHeight < 700;
@@ -906,6 +907,21 @@ export default function SelectCabScreen() {
           corporateActiveDatesJson: (params.corporateActiveDatesJson as string) || '',
           corporateExcludedDatesJson: (params.corporateExcludedDatesJson as string) || '',
           corporatePickupTimesJson: (params.corporatePickupTimesJson as string) || '',
+          ...(isEditMode
+            ? {
+                editBookingId: String(params.editBookingId || ''),
+                editBookingRef: String(params.editBookingRef || ''),
+                editCustomerName: String(params.editCustomerName || ''),
+                editCustomerPhone: String(params.editCustomerPhone || ''),
+                editCustomerEmail: String(params.editCustomerEmail || ''),
+                editNotes: String(params.editNotes || ''),
+                editPassengers: String(params.editPassengers || ''),
+                editLuggage: String(params.editLuggage || ''),
+                editAdvancePaid: String(params.editAdvancePaid || '0'),
+                editEstimatedFare: String(params.editEstimatedFare || '0'),
+                editMetaJson: String(params.editMetaJson || ''),
+              }
+            : {}),
         },
       });
     });
@@ -1046,14 +1062,16 @@ export default function SelectCabScreen() {
               </Text>
             </View>
 
-            <TouchableOpacity
-              style={[styles.editSearchBtn, isSmallDevice && { paddingHorizontal: 7, paddingVertical: 4.5 }]}
-              onPress={() => router.back()}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="pencil" size={isSmallDevice ? 12 : 13.5} color="rgb(22, 34, 50)" />
-              <Text style={[styles.editSearchBtnText, isSmallDevice && { fontSize: 11 }]}>{t('common.edit', { defaultValue: 'Edit Search' })}</Text>
-            </TouchableOpacity>
+            {!isEditMode && (
+              <TouchableOpacity
+                style={[styles.editSearchBtn, isSmallDevice && { paddingHorizontal: 7, paddingVertical: 4.5 }]}
+                onPress={() => router.back()}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="pencil" size={isSmallDevice ? 12 : 13.5} color="rgb(22, 34, 50)" />
+                <Text style={[styles.editSearchBtnText, isSmallDevice && { fontSize: 11 }]}>{t('common.edit', { defaultValue: 'Edit Search' })}</Text>
+              </TouchableOpacity>
+            )}
           </View>
         </View>
 
@@ -2073,12 +2091,12 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: '#cbd5e1',
     shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.14,
+    shadowRadius: 8,
+    elevation: 6,
   },
   routeRow: {
     flexDirection: 'row',
@@ -2250,28 +2268,28 @@ const styles = StyleSheet.create({
     backgroundColor: '#FEFEFE',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: '#cbd5e1',
     paddingTop: 8,
     paddingBottom: 6,
     paddingLeft: 10,
     paddingRight: 10,
     marginBottom: 8,
     shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 1.5 },
-    shadowOpacity: 0.04,
-    shadowRadius: 5,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.14,
+    shadowRadius: 8,
+    elevation: 6,
     overflow: 'hidden',
   },
   refCabCardActive: {
     borderColor: '#fb923c',
-    borderWidth: 1.3,
+    borderWidth: 1.5,
     backgroundColor: '#FEFEFE',
     shadowColor: 'rgb(240, 117, 15)',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 10,
+    elevation: 7,
   },
   refCardMainRow: {
     flexDirection: 'row',

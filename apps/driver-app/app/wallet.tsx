@@ -39,6 +39,7 @@ interface WalletTransaction {
   deductionRule?: string;
   customerFare?: number;
   platformFee?: number;
+  sortTs?: number;
 }
 
 export default function DriverWalletScreen() {
@@ -57,6 +58,7 @@ export default function DriverWalletScreen() {
   const [pendingTransferAmount, setPendingTransferAmount] = useState<number>(0);
   const [securityDeposit, setSecurityDeposit] = useState<number>(0);
   const [totalFines, setTotalFines] = useState<number>(0);
+  const [totalCashCollected, setTotalCashCollected] = useState<number>(0);
   const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
 
   // Withdrawal modal and processing state
@@ -138,6 +140,7 @@ export default function DriverWalletScreen() {
       let dynamicEarnings = 0;
       let dynamicSettled = 0;
       let dynamicPendingTransfer = 0;
+      let dynamicCashCollected = 0;
       const realRazorpayPayouts: WalletTransaction[] = [];
 
       // Fetch live payouts from RazorpayX to reflect real settled and pending withdrawals
@@ -164,6 +167,7 @@ export default function DriverWalletScreen() {
               status: p.status, // 'PROCESSED', 'PENDING', or 'CANCELLED'
               settlementAccount: `${p.recipientName || payoutAccount.holderName} (${p.destination})`,
               utrNumber: p.utr,
+              sortTs: p.createdAt ? Number(p.createdAt) * 1000 : (Date.parse(`${p.date || ''} ${p.time || ''}`) || 0),
             });
           });
         }
@@ -175,6 +179,7 @@ export default function DriverWalletScreen() {
       if (res && res.success && res.trips && Array.isArray(res.trips)) {
         let earnedSum = 0;
         let tripsSettledSum = 0;
+        let cashCollectedSum = 0;
 
         res.trips.forEach((trip: any, idx: number) => {
           const isDone = trip.status === 'TRIP_COMPLETED' || trip.status === 'COMPLETED';
@@ -184,11 +189,23 @@ export default function DriverWalletScreen() {
           const rawPayee = Number(trip.driverPayeeAmount || 0);
           const allowance = Number(trip.driverAllowance || 0);
           const driverPayee = rawPayee + allowance;
+          const cashCollected = Number(trip.cashCollected || 0);
 
           earnedSum += driverPayee;
+          cashCollectedSum += cashCollected;
           if (trip.driverPaymentStatus === 'PAID') {
             tripsSettledSum += driverPayee;
           }
+
+          const tripDateStr = trip.scheduledAt
+            ? new Date(trip.scheduledAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+            : 'Today';
+          const tripTimeStr = trip.scheduledAt
+            ? new Date(trip.scheduledAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+            : '';
+          const bookingRef = trip.humanReadableRef || `KC-${trip.id?.slice(0, 6) || 'TRIP'}`;
+
+          const tripSortTs = new Date(trip.createdAt || trip.scheduledAt || 0).getTime() || 0;
 
           dynamicTrips.push({
             id: `TX-TRIP-${trip.id || idx}`,
@@ -198,14 +215,32 @@ export default function DriverWalletScreen() {
             amount: driverPayee,
             customerFare: custTotal,
             platformFee: Math.max(0, custTotal - driverPayee),
-            date: trip.scheduledAt ? new Date(trip.scheduledAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Today',
-            time: trip.scheduledAt ? new Date(trip.scheduledAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '',
-            bookingRef: trip.humanReadableRef || `KC-${trip.id?.slice(0, 6) || 'TRIP'}`,
+            date: tripDateStr,
+            time: tripTimeStr,
+            bookingRef,
             status: 'COMPLETED',
+            sortTs: tripSortTs,
           });
+
+          if (cashCollected > 0) {
+            dynamicTrips.push({
+              id: `TX-CASH-${trip.id || idx}`,
+              type: 'SETTLEMENT',
+              title: `Cash Collected • ${trip.humanReadableRef || 'KC-TRIP'}`,
+              subtitle: 'Cash collected directly from passenger (deducted from wallet)',
+              amount: -cashCollected,
+              date: tripDateStr,
+              time: tripTimeStr,
+              bookingRef,
+              status: 'PROCESSED',
+              sortTs: tripSortTs + 1,
+            });
+          }
         });
 
         dynamicEarnings = res.summary?.totalEarnings !== undefined ? Number(res.summary.totalEarnings) : earnedSum;
+        dynamicCashCollected =
+          res.summary?.totalCashCollected !== undefined ? Number(res.summary.totalCashCollected) : cashCollectedSum;
         if (tripsSettledSum > 0 && dynamicSettled === 0) {
           dynamicSettled = tripsSettledSum;
         }
@@ -214,7 +249,11 @@ export default function DriverWalletScreen() {
       setDriverEarnings(dynamicEarnings);
       setSettledPayouts(dynamicSettled);
       setPendingTransferAmount(dynamicPendingTransfer);
-      setTransactions([...realRazorpayPayouts, ...dynamicTrips]);
+      setTotalCashCollected(dynamicCashCollected);
+      const mergedTx = [...realRazorpayPayouts, ...dynamicTrips].sort(
+        (a, b) => (b.sortTs || 0) - (a.sortTs || 0)
+      );
+      setTransactions(mergedTx);
     } catch (err) {
       console.warn('Failed to load wallet data, showing fallback:', err);
     } finally {
@@ -222,16 +261,20 @@ export default function DriverWalletScreen() {
     }
   };
 
-  // Net Current Balance calculation: (Earnings + Security Deposit) - Payouts Settled - Fines
+  // Net Available Balance calculation: (Earnings + Security Deposit) - Payouts Settled - Fines - Cash Collected - Pending Transfers
   const netBalance = useMemo(() => {
-    return driverEarnings + securityDeposit - settledPayouts - totalFines;
-  }, [driverEarnings, securityDeposit, settledPayouts, totalFines]);
+    return Math.max(
+      0,
+      driverEarnings + securityDeposit - settledPayouts - totalFines - totalCashCollected - pendingTransferAmount
+    );
+  }, [driverEarnings, securityDeposit, settledPayouts, totalFines, totalCashCollected, pendingTransferAmount]);
 
-  // Withdrawable Trip Earnings: Pending earnings excluding held security deposit & in-flight transfers
+  // Withdrawable Trip Earnings: Pending earnings excluding held security deposit, cash collected & in-flight transfers
   const withdrawableAmount = useMemo(() => {
-    const pendingEarnings = driverEarnings - settledPayouts - totalFines - pendingTransferAmount;
+    const pendingEarnings =
+      driverEarnings - settledPayouts - totalFines - totalCashCollected - pendingTransferAmount;
     return Math.max(0, pendingEarnings);
-  }, [driverEarnings, settledPayouts, totalFines, pendingTransferAmount]);
+  }, [driverEarnings, settledPayouts, totalFines, totalCashCollected, pendingTransferAmount]);
 
   const handleProcessWithdrawal = async () => {
     const amt = withdrawableAmount;
@@ -602,6 +645,11 @@ export default function DriverWalletScreen() {
                   <Text style={[styles.statValue, { color: '#4338ca' }]} numberOfLines={1}>
                     ₹{settledPayouts.toLocaleString('en-IN')}
                   </Text>
+                  {totalCashCollected > 0 && (
+                    <Text style={{ fontSize: 10, fontWeight: '700', color: '#dc2626', marginTop: 1 }} numberOfLines={1}>
+                      -₹{totalCashCollected.toLocaleString('en-IN')} cash collected
+                    </Text>
+                  )}
                 </View>
               </TouchableOpacity>
             </View>
@@ -1256,6 +1304,14 @@ export default function DriverWalletScreen() {
                       -₹{settledPayouts.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </Text>
                   </View>
+                  {totalCashCollected > 0 && (
+                    <View style={styles.withdrawBreakdownRow}>
+                      <Text style={styles.withdrawBreakdownKey}>Cash Collected (Passengers)</Text>
+                      <Text style={[styles.withdrawBreakdownVal, { color: '#dc2626' }]}>
+                        -₹{totalCashCollected.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </Text>
+                    </View>
+                  )}
                   {totalFines > 0 && (
                     <View style={styles.withdrawBreakdownRow}>
                       <Text style={styles.withdrawBreakdownKey}>Fines & Penalties</Text>

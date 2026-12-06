@@ -4,6 +4,7 @@ import { getDriverSession } from '@/lib/driver-auth';
 import { BookingStatus } from '@kandy-cabs/shared';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 import { getExpiringDocuments } from '@/lib/documentExpiry';
+import { parseSafeScheduledDate, isBookingPhoneReleased } from '@/lib/phoneRelease';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,43 +23,44 @@ export async function GET(req: NextRequest) {
       return setCorsHeaders(res);
     }
 
-    const freshDriver = await prisma.driver.findUnique({
-      where: { id: session.driverId },
-      include: {
-        user: true,
-        vehicles: { where: { deletedAt: null } },
-      },
-    });
-    const driverRecord = freshDriver || session.driver;
-    const userRecord = freshDriver?.user || session.user;
-
-    // Fetch all active and upcoming assigned rides for this driver
-    const assignedBookings = await prisma.booking.findMany({
-      where: {
-        assignedDriverId: session.driverId,
-        deletedAt: null,
-        status: {
-          in: [
-            BookingStatus.DRIVER_ACCEPTED,
-            BookingStatus.DRIVER_EN_ROUTE,
-            BookingStatus.TRIP_STARTED,
-          ],
+    const [freshDriver, assignedBookings] = await Promise.all([
+      prisma.driver.findUnique({
+        where: { id: session.driverId },
+        include: {
+          user: true,
+          vehicles: { where: { deletedAt: null } },
         },
-      },
-      include: {
-        customer: {
-          include: {
-            user: { select: { fullName: true, phone: true } },
+      }),
+      // Fetch all active and upcoming assigned rides for this driver
+      prisma.booking.findMany({
+        where: {
+          assignedDriverId: session.driverId,
+          deletedAt: null,
+          status: {
+            in: [
+              BookingStatus.DRIVER_ACCEPTED,
+              BookingStatus.DRIVER_EN_ROUTE,
+              BookingStatus.TRIP_STARTED,
+            ],
           },
         },
-        vehicle: true,
-        tripEvents: {
-          select: { id: true, type: true, payloadJson: true, createdAt: true },
-          orderBy: { createdAt: 'desc' },
+        include: {
+          customer: {
+            include: {
+              user: { select: { fullName: true, phone: true } },
+            },
+          },
+          vehicle: true,
+          tripEvents: {
+            select: { id: true, type: true, payloadJson: true, createdAt: true },
+            orderBy: { createdAt: 'desc' },
+          },
         },
-      },
-      orderBy: { scheduledAt: 'asc' },
-    });
+        orderBy: { scheduledAt: 'asc' },
+      }),
+    ]);
+    const driverRecord = freshDriver || session.driver;
+    const userRecord = freshDriver?.user || session.user;
 
     // Filter out unstarted bookings whose scheduled pickup date/time is in the past (Missed Trips - not active upcoming)
     const activeAssignedBookings = assignedBookings.filter((b) => {
@@ -142,17 +144,6 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    // Safe scheduled date parser to handle 2-digit years or corrupt years gracefully
-    const parseSafeScheduledDate = (rawDate: any): Date | null => {
-      if (!rawDate) return null;
-      const d = new Date(rawDate);
-      if (isNaN(d.getTime())) return null;
-      if (d.getFullYear() < 100) {
-        d.setFullYear(2000 + d.getFullYear());
-      }
-      return d;
-    };
-
     // Determine primary active booking:
     // 1. Prioritize live trip in progress (TRIP_STARTED / DRIVER_EN_ROUTE)
     const liveTrip = parsedAssignedBookings.find(
@@ -177,29 +168,21 @@ export async function GET(req: NextRequest) {
 
     let activeBookingWithOtp: any = activeBooking;
     if (activeBooking) {
-      const otpEvent = await prisma.tripEvent.findFirst({
-        where: {
-          bookingId: activeBooking.id,
-          type: 'OTP_VERIFIED',
-        },
-        orderBy: { createdAt: 'desc' },
-      });
+      const events = Array.isArray(activeBooking.tripEvents) ? activeBooking.tripEvents : [];
+
+      const otpEvent = events.find((e: any) => e.type === 'OTP_VERIFIED');
       if (otpEvent) {
         const payload: any = otpEvent.payloadJson || {};
         activeBookingWithOtp = {
-          ...activeBooking,
+          ...activeBookingWithOtp,
           isOtpVerified: true,
           verifiedPickupOtp: payload.otp || activeBooking.pickupOtp || '',
         };
       }
 
-      const destEvent = await prisma.tripEvent.findFirst({
-        where: {
-          bookingId: activeBooking.id,
-          type: { in: ['DRIVER_ARRIVED_AT_DESTINATION', 'DESTINATION_REACHED'] },
-        },
-        orderBy: { createdAt: 'desc' },
-      });
+      const destEvent = events.find(
+        (e: any) => e.type === 'DRIVER_ARRIVED_AT_DESTINATION' || e.type === 'DESTINATION_REACHED'
+      );
       if (destEvent) {
         activeBookingWithOtp = {
           ...activeBookingWithOtp,
@@ -207,13 +190,7 @@ export async function GET(req: NextRequest) {
         };
       }
 
-      const waitingEvent = await prisma.tripEvent.findFirst({
-        where: {
-          bookingId: activeBooking.id,
-          type: 'WAITING_RECORDED',
-        },
-        orderBy: { createdAt: 'desc' },
-      });
+      const waitingEvent = events.find((e: any) => e.type === 'WAITING_RECORDED');
       if (waitingEvent) {
         const payload: any = waitingEvent.payloadJson || {};
         activeBookingWithOtp = {
@@ -283,22 +260,6 @@ export async function GET(req: NextRequest) {
         insuranceDocUrl: driverRecord.insuranceDocUrl || null,
       }));
     }
-
-    // Helper: auto-release if pickup time is within 5 hours of pickup (or pickup time has arrived)
-    const isBookingPhoneReleased = (b: any): boolean => {
-      if (!b) return false;
-      // 1. Explicit admin release
-      if (Boolean(b.customerPhoneReleased)) return true;
-      // 2. Driver is already en-route / at pickup / active on trip
-      if (['DRIVER_EN_ROUTE', 'TRIP_STARTED', 'ON_TRIP', 'COMPLETED'].includes(b.status)) return true;
-      // 3. Auto-release if pickup time is within 5 hours of pickup
-      if (!b.scheduledAt) return false;
-      const schedDate = parseSafeScheduledDate(b.scheduledAt);
-      if (!schedDate || isNaN(schedDate.getTime())) return false;
-      const now = new Date();
-      const diffHours = (schedDate.getTime() - now.getTime()) / (1000 * 60 * 60);
-      return diffHours <= 5 && diffHours >= -4;
-    };
 
     // Mask customer phone number if phone is not released yet by admin or auto-released within 5 hours on pickup day
     const maskBookingForDriver = (b: any) => {

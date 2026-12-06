@@ -1059,69 +1059,8 @@ export default function DriverTripStartScreen() {
         {/* STEP 2: CUSTOMER OTP ONLY */}
         {currentVerificationStep === 2 && (
           <>
-            {/* Passenger Information Card (Separate Section Box) */}
-            <LinearGradient
-              colors={['#fff8f2', '#ffedd5', '#fed7aa']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.customerBannerCard}
-            >
-              {/* Decorative Warm Shapes */}
-              <View style={styles.decorativeBlob1} />
-              <View style={styles.decorativeBlob2} />
-
-              <View style={styles.customerHeaderRow}>
-                <View style={styles.customerLeftGroup}>
-                  <View style={styles.customerAvatarCircle}>
-                    <Ionicons name="person" size={20} color="#1d4ed8" />
-                  </View>
-                  <View style={styles.customerInfoCol}>
-                    <Text style={styles.customerTagText}>{t('otp_screen.customer_details', 'Customer Details')}</Text>
-                    <Text style={styles.customerName} numberOfLines={1}>
-                      {booking?.customer?.user?.fullName || t('otp_screen.customer_default', 'Customer')}
-                    </Text>
-                    <Text style={styles.customerIdText}>
-                      {t('otp_screen.customer_id', {
-                        id: booking?.humanReadableRef || booking?.bookingNumber || 'Loading...',
-                        defaultValue: `Customer ID: ${booking?.humanReadableRef || booking?.bookingNumber || 'Loading...'}`,
-                      })}
-                    </Text>
-                    {(booking?.customer?.user?.phone || booking?.customerPhone || booking?.phone) ? (
-                      <Text style={[styles.customerIdText, { color: '#ea580c', fontWeight: '700', marginTop: 2 }]}>
-                        {booking?.customer?.user?.phone || booking?.customerPhone || booking?.phone}
-                      </Text>
-                    ) : null}
-                  </View>
-                </View>
-
-                {/* Call Now Button in Phone Section */}
-                {(() => {
-                  const phone = booking?.customer?.user?.phone || booking?.customerPhone || booking?.phone;
-                  return (
-                    <TouchableOpacity
-                      style={styles.callNowPill}
-                      onPress={() => {
-                        if (phone) {
-                          Linking.openURL(`tel:${phone}`);
-                        } else {
-                          Alert.alert(
-                            t('otp_screen.customer_contact_title', 'Customer Contact'),
-                            t('otp_screen.customer_contact_msg', 'Customer contact will be available upon arrival.')
-                          );
-                        }
-                      }}
-                      activeOpacity={0.82}
-                    >
-                      <Ionicons name="call" size={14} color="#ea580c" />
-                      <Text style={styles.callNowPillText}>{t('otp_screen.call_now', 'Call Now')}</Text>
-                    </TouchableOpacity>
-                  );
-                })()}
-              </View>
-            </LinearGradient>
-
-            {/* Customer Boarded Slider (Slide Right to unlock OTP) - Hidden once slided */}
-            {!isAdminAuthorized && !isCustomerBoarded && (
+            {/* Top Slider: Customer Boarded first; Continue to Trip only when OTP is ready and not yet slided */}
+            {!isAdminAuthorized && !isCustomerBoarded ? (
               <View style={styles.boardedSection}>
                 <View style={styles.boardedSliderBox}>
                   <SlideToAccept
@@ -1136,7 +1075,111 @@ export default function DriverTripStartScreen() {
                   />
                 </View>
               </View>
-            )}
+            ) : (isOtpVerified || isAdminAuthorized) && !loading ? (
+              <View style={styles.boardedSection}>
+                <View style={styles.boardedSliderBox}>
+                  <SlideToAccept
+                    onAccept={async () => {
+                      const activeOtp = pickupOtpRef.current || pickupOtp;
+                      const activeVerified = isOtpVerifiedRef.current || isOtpVerified;
+                      const activeAdminAuth = isAdminAuthorizedRef.current || isAdminAuthorized;
+                      if (!activeAdminAuth && !activeVerified && activeOtp.length < 4) {
+                        setError(t('otp_screen.incomplete_otp_msg', 'Please enter the 4-digit pickup OTP from the customer'));
+                        Alert.alert(
+                          t('otp_screen.customer_otp_required_title', 'Customer OTP Required'),
+                          t('otp_screen.customer_otp_required_msg', 'Please enter and verify the 4-digit pickup OTP shared by the customer before continuing to trip.')
+                        );
+                        return;
+                      }
+                      await handleStartTrip();
+                    }}
+                    isAccepting={loading}
+                    disabled={loading}
+                    title={t('otp_screen.continue_to_trip', 'CONTINUE TO TRIP')}
+                    acceptingTitle={t('otp_screen.starting_trip', 'STARTING TRIP...')}
+                  />
+                </View>
+              </View>
+            ) : null}
+
+            {/* Passenger Information Card (Clean Column Layout: Customer Name, Phone Number, Call Button) */}
+            {(() => {
+              const custName = booking?.customer?.user?.fullName || t('otp_screen.customer_default', 'Customer');
+              const phone = booking?.customer?.user?.phone || booking?.customerPhone || booking?.phone || '';
+              return (
+                <View
+                  style={{
+                    backgroundColor: '#ffffff',
+                    borderRadius: 0,
+                    borderTopWidth: 1,
+                    borderBottomWidth: 1,
+                    borderColor: '#cbd5e1',
+                    paddingHorizontal: 10,
+                    paddingVertical: 4,
+                    marginBottom: 4,
+                  }}
+                >
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      paddingVertical: 6,
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#64748b', minWidth: 112 }}>
+                        {t('otp_screen.customer_name_label', 'Customer Name:')}
+                      </Text>
+                      <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#0f172a', flex: 1 }} numberOfLines={1}>
+                        {custName}
+                      </Text>
+                    </View>
+
+                    <TouchableOpacity
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        backgroundColor: '#16a34a',
+                        minWidth: 96,
+                        paddingHorizontal: 18,
+                        paddingVertical: 5.5,
+                        borderRadius: 999,
+                        gap: 5,
+                      }}
+                      onPress={() => {
+                        if (phone) {
+                          Linking.openURL(`tel:${phone}`);
+                        } else {
+                          Alert.alert(
+                            t('otp_screen.customer_contact_title', 'Customer Contact'),
+                            t('otp_screen.customer_contact_msg', 'Customer contact will be available upon arrival.')
+                          );
+                        }
+                      }}
+                      activeOpacity={0.82}
+                    >
+                      <Ionicons name="call" size={13} color="#ffffff" />
+                      <Text style={{ fontSize: 12, fontWeight: '800', color: '#ffffff' }}>
+                        {t('otp_screen.call_btn', 'Call')}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={{ height: 1, backgroundColor: '#f1f5f9' }} />
+
+                  <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 6 }}>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#64748b', minWidth: 112 }}>
+                      {t('otp_screen.customer_phone_label', 'Phone Number:')}
+                    </Text>
+                    <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#0f172a', flex: 1 }} numberOfLines={1}>
+                      {phone || '--'}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })()}
 
             {/* Admin Authorization Notice OR Customer Pickup OTP Card */}
             {isAdminAuthorized ? (
@@ -1146,7 +1189,7 @@ export default function DriverTripStartScreen() {
                   <Text style={styles.authorizedTitle}>{t('trip_flow.admin_auth_title')}</Text>
                 </View>
               </View>
-            ) : (
+            ) : isCustomerBoarded ? (
               <View
                 style={[
                   styles.otpCard,
@@ -1300,14 +1343,14 @@ export default function DriverTripStartScreen() {
                   />
                 </TouchableOpacity>
               </View>
-            )}
+            ) : null}
           </>
         )}
       </ScrollView>
 
-      {/* Pinned Bottom Action Bar */}
-      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-        {currentVerificationStep === 1 ? (
+      {/* Pinned Bottom Action Bar (Step 1 only; Step 2 uses top slidable Continue to Trip) */}
+      {currentVerificationStep === 1 && (
+        <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 16) }]}>
           <TouchableOpacity
             style={[
               styles.yellowPrimaryButton,
@@ -1350,60 +1393,8 @@ export default function DriverTripStartScreen() {
               </Text>
             )}
           </TouchableOpacity>
-        ) : (
-          <TouchableOpacity
-            style={[
-              styles.continueTripBtn,
-              (isOtpVerified || isAdminAuthorized) && styles.continueTripBtnReady,
-              loading && styles.startButtonDisabled,
-            ]}
-            onPress={async () => {
-              if (!isCustomerBoarded) {
-                Alert.alert(
-                  t('otp_screen.customer_boarding_required_title', 'Customer Boarding Required'),
-                  t('otp_screen.customer_boarding_required_msg', 'Please slide the green bar on top to confirm customer boarded before continuing.')
-                );
-                return;
-              }
-              const activeOtp = pickupOtpRef.current || pickupOtp;
-              const activeVerified = isOtpVerifiedRef.current || isOtpVerified;
-              const activeAdminAuth = isAdminAuthorizedRef.current || isAdminAuthorized;
-
-              if (!activeAdminAuth && !activeVerified && activeOtp.length < 4) {
-                setError(t('otp_screen.incomplete_otp_msg', 'Please enter the 4-digit pickup OTP from the customer'));
-                Alert.alert(
-                  t('otp_screen.customer_otp_required_title', 'Customer OTP Required'),
-                  t('otp_screen.customer_otp_required_msg', 'Please enter and verify the 4-digit pickup OTP shared by the customer before continuing to trip.')
-                );
-                return;
-              }
-              await handleStartTrip();
-            }}
-            disabled={loading}
-            activeOpacity={0.88}
-          >
-            {loading ? (
-              <ActivityIndicator color="#ffffff" size="small" />
-            ) : (
-              <View style={styles.continueTripBtnContent}>
-                <Text
-                  style={[
-                    styles.continueTripBtnText,
-                    (isOtpVerified || isAdminAuthorized) && styles.continueTripBtnTextReady,
-                  ]}
-                >
-                  {t('otp_screen.continue_to_trip', 'Continue to Trip')}
-                </Text>
-                <Ionicons
-                  name="arrow-forward"
-                  size={19}
-                  color={(isOtpVerified || isAdminAuthorized) ? '#ffffff' : '#94a3b8'}
-                />
-              </View>
-            )}
-          </TouchableOpacity>
-        )}
-      </View>
+        </View>
+      )}
     </View>
   );
 }
@@ -1513,8 +1504,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: 12,
-    paddingTop: 6,
+    paddingHorizontal: 0,
+    paddingTop: 0,
     paddingBottom: 8,
   },
   errorContainer: {
@@ -2475,7 +2466,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   boardedSection: {
-    marginBottom: 14,
+    marginBottom: 0,
   },
   boardedSliderBox: {
     width: '100%',

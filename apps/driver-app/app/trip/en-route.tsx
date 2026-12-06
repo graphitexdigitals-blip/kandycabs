@@ -30,6 +30,7 @@ import { LinearGradient } from '../../components/SafeLinearGradient';
 import { formatTripDateTime } from '../../lib/tripRequirements';
 import { useTranslation } from 'react-i18next';
 import { OlaRouteMapView } from '../../components/OlaRouteMapView';
+import { parseViaStops } from '../dashboard';
 
 export default function DriverEnRouteScreen() {
   const { t } = useTranslation();
@@ -249,71 +250,62 @@ export default function DriverEnRouteScreen() {
       <TripFlowHeader currentStep={2} />
 
       <ScrollView style={styles.scrollArea} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        {/* Top Action: ARRIVED AT PICKUP */}
+        <View style={{ paddingHorizontal: 0, paddingTop: 4, marginBottom: 0 }}>
+          <SlideToAccept
+            onAccept={handleSlideReached}
+            isAccepting={isSlidingReached}
+            title={t('en_route.slide_arrived', 'ARRIVED AT PICKUP')}
+            acceptingTitle={t('en_route.starting_trip', 'STARTING TRIP...')}
+          />
+        </View>
+
         {/* Unified Customer & Trip Details Card */}
         <View style={styles.unifiedCard}>
-          {/* Top Section: Orange Gradient Customer Details */}
-          <LinearGradient
-            colors={['#fff8f2', '#ffedd5', '#fed7aa']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.customerBannerTop}
-          >
-            {/* Decorative Warm Shapes */}
-            <View style={styles.decorativeBlob1} />
-            <View style={styles.decorativeBlob2} />
-
-            <View style={styles.customerHeaderRow}>
-              <View style={styles.customerLeftGroup}>
-                <View style={styles.customerAvatarCircle}>
-                  <Ionicons name="person" size={20} color="#1d4ed8" />
-                </View>
-                <View style={styles.customerInfoCol}>
-                  <Text style={styles.customerTagText}>{t('en_route.customer_details', 'Customer Details')}</Text>
-                  <Text style={styles.customerName} numberOfLines={1}>
-                    {booking.customer?.user?.fullName || t('en_route.customer_default', 'Customer')}
-                  </Text>
-                  <Text style={styles.customerIdText}>
-                    {t('en_route.customer_id', {
-                      id: booking?.humanReadableRef || booking?.bookingNumber || 'KC-2026-925966',
-                      defaultValue: `Customer ID: ${booking?.humanReadableRef || booking?.bookingNumber || 'KC-2026-925966'}`,
-                    })}
-                  </Text>
-                </View>
+          {/* Bottom Section: White Background Trip Details */}
+          <View style={styles.tripDetailsBottom}>
+            {/* Customer Name Row */}
+            <View style={[styles.infoDetailRow, { alignItems: 'center', justifyContent: 'space-between' }]}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
+                <Text style={styles.detailLabelLeft}>{t('en_route.customer_name_label', 'Customer Name:')}</Text>
+                <Text style={[styles.detailValDark, { flex: 1 }]} numberOfLines={1}>
+                  {booking.customer?.user?.fullName || booking.customer?.name || booking.customerName || booking.passengerName || 'Customer'}
+                </Text>
               </View>
-
-              {/* Call Now Pill Button */}
               {(() => {
-                const isPhoneReleased = Boolean(booking.customerPhoneReleased) || (() => {
-                  if (['TRIP_STARTED', 'ON_TRIP', 'COMPLETED'].includes(booking.status)) return true;
+                const isPhoneReleased = (() => {
+                  if (Boolean(booking.customerPhoneReleased)) return true;
+                  if (['DRIVER_EN_ROUTE', 'TRIP_STARTED', 'ON_TRIP', 'COMPLETED'].includes(booking.status)) return true;
                   if (!booking.scheduledAt) return false;
                   const d = new Date(booking.scheduledAt);
                   if (isNaN(d.getTime())) return false;
-                  if (d.getFullYear() < 100) d.setFullYear(2000 + d.getFullYear());
-                  const now = new Date();
-                  const isSameDay =
-                    d.getDate() === now.getDate() &&
-                    d.getMonth() === now.getMonth() &&
-                    d.getFullYear() === now.getFullYear();
-                  if (!isSameDay) return false;
-                  const diffHours = (d.getTime() - now.getTime()) / (1000 * 60 * 60);
+                  const diffHours = (d.getTime() - Date.now()) / (1000 * 60 * 60);
                   return diffHours <= 5 && diffHours >= -4;
                 })();
-
-                const phone = isPhoneReleased
+                const custPhone = isPhoneReleased
                   ? (booking.customer?.user?.phone || booking.customerPhone || booking.phone)
                   : null;
-
                 return (
                   <TouchableOpacity
-                    style={[styles.callNowPill, !isPhoneReleased && { opacity: 0.8, backgroundColor: '#f1f5f9' }]}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: isPhoneReleased ? '#16a34a' : '#f1f5f9',
+                      minWidth: 96,
+                      paddingHorizontal: 18,
+                      paddingVertical: 5.5,
+                      borderRadius: 999,
+                      gap: 5,
+                    }}
                     onPress={() => {
                       if (!isPhoneReleased) {
                         Alert.alert(
                           'Phone Protected',
                           'Customer phone is protected and will unlock 5 hours before scheduled pickup, or when authorized by Admin.'
                         );
-                      } else if (phone) {
-                        Linking.openURL(`tel:${phone}`);
+                      } else if (custPhone) {
+                        Linking.openURL(`tel:${custPhone}`);
                       } else {
                         Alert.alert(
                           t('en_route.customer_contact_title', 'Customer Contact'),
@@ -321,23 +313,20 @@ export default function DriverEnRouteScreen() {
                         );
                       }
                     }}
-                    activeOpacity={0.82}
+                    activeOpacity={0.8}
                   >
-                    <Ionicons name={isPhoneReleased ? "call" : "lock-closed"} size={16} color={isPhoneReleased ? "#ea580c" : "#64748b"} />
-                    <Text style={[styles.callNowPillText, !isPhoneReleased && { color: '#64748b' }]}>
-                      {isPhoneReleased ? t('en_route.call_now', 'Call Now') : 'Locked'}
+                    <Ionicons name={isPhoneReleased ? 'call' : 'lock-closed'} size={13} color={isPhoneReleased ? '#ffffff' : '#64748b'} />
+                    <Text style={{ fontSize: 11.5, fontWeight: '800', color: isPhoneReleased ? '#ffffff' : '#64748b' }}>
+                      {isPhoneReleased ? t('en_route.call_btn', 'Call') : 'Locked'}
                     </Text>
                   </TouchableOpacity>
                 );
               })()}
             </View>
-          </LinearGradient>
 
-          {/* Line Separator between Top Orange and Bottom White */}
-          <View style={styles.sectionDivider} />
+            {/* Line Separator between rows */}
+            <View style={styles.divider} />
 
-          {/* Bottom Section: White Background Trip Details */}
-          <View style={styles.tripDetailsBottom}>
             {/* Pickup Location Row */}
             <TouchableOpacity
               style={styles.infoDetailRow}
@@ -384,21 +373,12 @@ export default function DriverEnRouteScreen() {
             }
             destinationAddress={booking.pickupAddress || t('en_route.pickup_point_fallback', 'Pickup Point')}
             isPickup={true}
-            height={230}
+            fillHeight={true}
+            borderRadius={0}
             onOpenNavigation={openNavigation}
           />
         </View>
       </ScrollView>
-
-      {/* Bottom Action: ARRIVED AT PICKUP */}
-      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-        <SlideToAccept
-          onAccept={handleSlideReached}
-          isAccepting={isSlidingReached}
-          title={t('en_route.slide_arrived', 'ARRIVED AT PICKUP')}
-          acceptingTitle={t('en_route.starting_trip', 'STARTING TRIP...')}
-        />
-      </View>
     </View>
   );
 }
@@ -494,7 +474,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 24,
+    flexGrow: 1,
+    paddingBottom: 0,
   },
   pickupHeaderSection: {
     paddingHorizontal: 20,
@@ -532,24 +513,26 @@ const styles = StyleSheet.create({
     lineHeight: 19,
   },
   mapCard: {
-    marginHorizontal: 16,
+    flex: 1,
+    minHeight: 340,
+    marginHorizontal: 0,
     marginTop: 0,
     backgroundColor: '#ffffff',
-    borderRadius: 20,
+    borderRadius: 0,
     padding: 0,
     overflow: 'hidden',
-    borderWidth: 1,
+    borderWidth: 0,
     borderColor: '#e2e8f0',
     shadowColor: '#0f172a',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.06,
     shadowRadius: 10,
     elevation: 3,
-    marginBottom: 16,
+    marginBottom: 0,
   },
   mapCanvas: {
     height: 220,
-    borderRadius: 20,
+    borderRadius: 0,
     backgroundColor: '#f1f5f9',
     overflow: 'hidden',
     position: 'relative',
@@ -695,10 +678,10 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
   unifiedCard: {
-    marginHorizontal: 14,
-    marginTop: 8,
-    marginBottom: 10,
-    borderRadius: 18,
+    marginHorizontal: 0,
+    marginTop: 0,
+    marginBottom: 0,
+    borderRadius: 0,
     backgroundColor: '#ffffff',
     overflow: 'hidden',
     shadowColor: '#0f172a',
@@ -719,8 +702,8 @@ const styles = StyleSheet.create({
   },
   tripDetailsBottom: {
     backgroundColor: '#ffffff',
-    paddingHorizontal: 12,
-    paddingVertical: 2,
+    paddingHorizontal: 8,
+    paddingVertical: 0,
   },
   customerBannerCard: {
     marginHorizontal: 16,
@@ -907,12 +890,12 @@ const styles = StyleSheet.create({
   divider: {
     height: 1,
     backgroundColor: '#f1f5f9',
-    marginVertical: 1,
+    marginVertical: 0,
   },
   infoDetailRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 6,
+    paddingVertical: 4,
   },
   detailLabelLeft: {
     fontSize: 12,

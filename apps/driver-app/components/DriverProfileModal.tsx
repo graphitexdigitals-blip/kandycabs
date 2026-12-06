@@ -14,9 +14,20 @@ import {
   KeyboardAvoidingView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import * as ImagePicker from 'expo-image-picker';
+const getImagePicker = (): any => {
+  try {
+    const { requireOptionalNativeModule } = require('expo-modules-core');
+    if (typeof requireOptionalNativeModule === 'function' && !requireOptionalNativeModule('ExponentImagePicker')) {
+      return null;
+    }
+    return require('expo-image-picker');
+  } catch {
+    return null;
+  }
+};
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AVAILABLE_LANGUAGES } from '../constants/languages';
+import { LanguagesMultiSelect } from './LanguagesMultiSelect';
 
 interface DriverProfileModalProps {
   visible: boolean;
@@ -109,9 +120,14 @@ export function DriverProfileModal({
   }, [visible, driver, isEditing]);
 
   const openPicker = async (source: 'camera' | 'gallery') => {
+    const ImagePicker = getImagePicker();
+    if (!ImagePicker) {
+      Alert.alert('Unavailable', 'Image picker is not available in this build.');
+      return;
+    }
     try {
       let result;
-      const options: ImagePicker.ImagePickerOptions = {
+      const options: any = {
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
         aspect: [1, 1],
@@ -410,43 +426,12 @@ export function DriverProfileModal({
                 {isEditing ? (
                   <View style={styles.langSelectorWrapper}>
                     <Text style={styles.langSelectorHint}>
-                      Select languages you can comfortably speak with passengers:
+                      Search or type languages you can comfortably speak with passengers:
                     </Text>
-                    <View style={styles.langChipsContainer}>
-                      {AVAILABLE_LANGUAGES.map((lang) => {
-                        const isSelected = selectedLanguages.includes(lang.id);
-                        return (
-                          <TouchableOpacity
-                            key={lang.id}
-                            style={[
-                              styles.langChip,
-                              isSelected && styles.langChipSelected,
-                            ]}
-                            onPress={() => {
-                              setSelectedLanguages((prev) =>
-                                isSelected ? prev.filter((l) => l !== lang.id) : [...prev, lang.id]
-                              );
-                            }}
-                            activeOpacity={0.7}
-                          >
-                            <Ionicons
-                              name={isSelected ? 'checkmark-circle' : 'add-circle-outline'}
-                              size={15}
-                              color={isSelected ? '#ffffff' : '#64748b'}
-                              style={{ marginRight: 5 }}
-                            />
-                            <Text
-                              style={[
-                                styles.langChipText,
-                                isSelected && styles.langChipTextSelected,
-                              ]}
-                            >
-                              {lang.label} {lang.native !== lang.label ? `(${lang.native})` : ''}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
+                    <LanguagesMultiSelect
+                      selectedLanguages={selectedLanguages}
+                      onChange={setSelectedLanguages}
+                    />
                   </View>
                 ) : (
                   <View style={styles.langReadOnlyContainer}>

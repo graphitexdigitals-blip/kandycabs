@@ -1373,6 +1373,18 @@ Exclusions (If applicable):
                           </span>
                         </div>
                       )}
+                      {(meta.selectedVehicleName || meta.fuelType) ? (
+                        <div className="bg-slate-50 p-2 sm:p-2.5 rounded-lg border border-slate-200">
+                          <span className="flex items-center gap-1 text-[10px] text-slate-500 font-semibold mb-0.5">
+                            <IconCar className="w-3 h-3 text-slate-500 shrink-0" />
+                            <span>Selected Cab</span>
+                          </span>
+                          <span className="font-bold text-slate-800 block text-[11px] sm:text-xs">
+                            {meta.selectedVehicleName || 'Standard Cab'}
+                            {meta.fuelType ? ` (${meta.fuelType})` : ''}
+                          </span>
+                        </div>
+                      ) : null}
                       {meta.passengers ? (
                         <div className="bg-slate-50 p-2 sm:p-2.5 rounded-lg border border-slate-200">
                           <span className="flex items-center gap-1 text-[10px] text-slate-500 font-semibold mb-0.5">
@@ -1389,6 +1401,9 @@ Exclusions (If applicable):
                             <span>Luggage</span>
                           </span>
                           <span className="font-bold text-slate-800 block">{meta.luggage}</span>
+                          {meta.luggageDetails && meta.luggageDetails !== meta.luggage ? (
+                            <span className="text-[10px] text-slate-500 block mt-0.5">{meta.luggageDetails}</span>
+                          ) : null}
                         </div>
                       ) : null}
                       {meta.hasCarrier ? (
@@ -1515,8 +1530,13 @@ Exclusions (If applicable):
                 <p className="text-xs text-slate-600 font-mono mt-0.5">
                   {booking.customer?.user?.phone || bookingMeta.passengerPhone || 'No Phone'}
                 </p>
-                {booking.customer?.email && (
-                  <p className="text-xs text-slate-500 mt-0.5">{booking.customer.email}</p>
+                {(booking.customer?.email || bookingMeta.customerEmail) && (
+                  <p className="text-xs text-slate-500 mt-0.5">{bookingMeta.customerEmail || booking.customer?.email}</p>
+                )}
+                {bookingMeta.alternatePhone && (
+                  <p className="text-xs text-slate-600 font-medium mt-1">
+                    Alt Phone: <span className="font-mono font-bold">{bookingMeta.alternatePhone}</span>
+                  </p>
                 )}
                 {bookingMeta.alternateEmail && (
                   <p className="text-xs text-sky-700 font-medium mt-1">
@@ -1927,6 +1947,16 @@ Exclusions (If applicable):
             {/* Financial Overview */}
             {(() => {
               const fMeta = getBookingMetadata(booking);
+              const completeEvent = booking.tripEvents?.find((e: any) => e.type === 'TRIP_COMPLETED');
+              const completedPayload = (completeEvent?.payloadJson as any) || {};
+              const tollAmt = Number(booking.tollAmount || completedPayload.tollAmount || 0);
+              const parkingAmt = Number(booking.parkingAmount || completedPayload.parkingAmount || 0);
+              const chargingAmt = Number(completedPayload.chargingAmount || 0);
+              const foodAmt = Number(completedPayload.foodCharges || 0);
+              const generalAmt = Number(completedPayload.generalCharges || 0);
+              const extraAddons = tollAmt + parkingAmt + chargingAmt + foodAmt + generalAmt;
+              const finalTotalFare = Number(booking.estimatedFare || 0) + extraAddons;
+              const finalBalanceToBill = Number(booking.balanceAmount || 0) + extraAddons;
               return (
                 <div className="p-3 sm:p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-1.5 sm:space-y-2 text-xs">
                   <h4 className="font-bold text-slate-700 uppercase tracking-wider mb-1.5">Fare & Invoice Breakdown</h4>
@@ -1991,23 +2021,45 @@ Exclusions (If applicable):
                     <span>Base Balance (75%):</span>
                     <span className="font-bold">₹{Number(booking.balanceAmount).toFixed(2)} ({booking.balancePaymentStatus})</span>
                   </div>
-                  {(Number(booking.tollAmount || 0) > 0 || Number(booking.parkingAmount || 0) > 0) && (
+                  {extraAddons > 0 && (
                     <div className="pt-1.5 border-t border-slate-200 space-y-1">
-                      {Number(booking.tollAmount || 0) > 0 && (
+                      {tollAmt > 0 && (
                         <div className="flex justify-between text-amber-700">
                           <span>Toll Gate Charges (Driver Added):</span>
-                          <span className="font-bold">+₹{Number(booking.tollAmount).toFixed(2)}</span>
+                          <span className="font-bold">+₹{tollAmt.toFixed(2)}</span>
                         </div>
                       )}
-                      {Number(booking.parkingAmount || 0) > 0 && (
+                      {parkingAmt > 0 && (
                         <div className="flex justify-between text-blue-700">
                           <span>Parking Charges (Driver Added):</span>
-                          <span className="font-bold">+₹{Number(booking.parkingAmount).toFixed(2)}</span>
+                          <span className="font-bold">+₹{parkingAmt.toFixed(2)}</span>
                         </div>
                       )}
-                      <div className="flex justify-between text-indigo-900 font-bold pt-1 border-t border-slate-200">
+                      {chargingAmt > 0 && (
+                        <div className="flex justify-between text-emerald-700">
+                          <span>EV Charging Charges (Driver Added):</span>
+                          <span className="font-bold">+₹{chargingAmt.toFixed(2)}</span>
+                        </div>
+                      )}
+                      {foodAmt > 0 && (
+                        <div className="flex justify-between text-orange-700">
+                          <span>Food / Refreshment Charges (Driver Added):</span>
+                          <span className="font-bold">+₹{foodAmt.toFixed(2)}</span>
+                        </div>
+                      )}
+                      {generalAmt > 0 && (
+                        <div className="flex justify-between text-purple-700">
+                          <span>Other Additional Charges (Driver Added):</span>
+                          <span className="font-bold">+₹{generalAmt.toFixed(2)}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between text-slate-900 font-bold pt-1 border-t border-slate-200">
+                        <span>Exact Trip Total (incl. Driver Charges):</span>
+                        <span>₹{finalTotalFare.toFixed(2)}</span>
+                      </div>
+                      <div className="flex justify-between text-indigo-900 font-bold">
                         <span>Final Invoice Balance to Bill:</span>
-                        <span>₹{(Number(booking.balanceAmount) + Number(booking.tollAmount || 0) + Number(booking.parkingAmount || 0)).toFixed(2)}</span>
+                        <span>₹{finalBalanceToBill.toFixed(2)}</span>
                       </div>
                     </div>
                   )}

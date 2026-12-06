@@ -203,7 +203,7 @@ function RazorpayCheckoutContent() {
       <div className="max-w-md w-full bg-slate-900/90 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl backdrop-blur-md text-center space-y-6">
         {/* Brand Header */}
         <div className="flex items-center justify-center gap-2">
-          <span className="text-3xl">🚖</span>
+          <span className="text-sm font-extrabold text-slate-900">KANDY CABS</span>
           <span className="text-2xl font-black tracking-tight text-white">
             KANDY <span className="text-[#f0750f]">CABS</span>
           </span>
@@ -286,7 +286,7 @@ function RazorpayCheckoutContent() {
 
             {errorMsg && (
               <div className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-xs text-rose-400 text-left">
-                ⚠️ {errorMsg}
+                {errorMsg}
               </div>
             )}
 

@@ -1197,6 +1197,17 @@ export default function DriverDashboardScreen() {
         );
       }
 
+      // Instant alert when customer updates an already-dispatched/assigned trip
+      if (payload && payload.customerTripUpdated) {
+        Alert.alert(
+          `Trip Updated (${payload.humanReadableRef || 'Booking'})`,
+          payload.summary || 'The customer has updated trip details. Your trip card has been refreshed.'
+        );
+        triggerDebouncedFetch(50);
+        fetchTripsData(true);
+        return;
+      }
+
       // 0ms instant optimistic sync on phone release broadcast
       if (payload && payload.bookingId && typeof payload.customerPhoneReleased === 'boolean') {
         setActiveBooking((prev: any) => {
@@ -2331,7 +2342,7 @@ export default function DriverDashboardScreen() {
 
                             {/* Toll Note Banner: outside amount section box */}
                             <View style={styles.dispatchTollNoteBanner}>
-                              <Ionicons name="information-circle" size={15} color="#ea580c" style={{ marginRight: 6 }} />
+                              <Ionicons name="information-circle" size={15} color="#fb923c" style={{ marginRight: 6 }} />
                               <Text style={styles.dispatchTollNoteText}>
                                 Toll, State Permit Tax & Parking extra (If applicable)
                               </Text>
@@ -3035,6 +3046,59 @@ export default function DriverDashboardScreen() {
                               </View>
                             </View>
                           </View>
+
+                          {/* Horizontal Divider */}
+                          <View style={styles.infoRowHorizontalDivider} />
+
+                          {/* Row 3: Customer Name & Phone Number */}
+                          {(() => {
+                            const upCustName =
+                              upBooking?.customer?.user?.fullName ||
+                              upBooking?.customer?.name ||
+                              upBooking?.customerName ||
+                              upBooking?.passengerName ||
+                              'Customer';
+                            const upCustPhone = upBooking?.customer?.user?.phone || upBooking?.customerPhone || null;
+                            const isPhoneVisible = Boolean(upBooking?.customerPhoneReleased && upCustPhone);
+                            return (
+                              <View style={styles.infoGridRow}>
+                                {/* Col 1: Customer Name */}
+                                <View style={styles.infoCell}>
+                                  <Ionicons name="person" size={20} color="#0f2744" style={styles.infoCellIcon} />
+                                  <View style={styles.infoCellContent}>
+                                    <Text style={styles.infoCellLabel}>Customer</Text>
+                                    <Text style={styles.infoCellValue} numberOfLines={2}>
+                                      {upCustName}
+                                    </Text>
+                                  </View>
+                                </View>
+
+                                <View style={styles.infoColDivider} />
+
+                                {/* Col 2: Customer Phone */}
+                                <View style={styles.infoCell}>
+                                  <Ionicons name="call" size={20} color={isPhoneVisible ? '#16a34a' : '#64748b'} style={styles.infoCellIcon} />
+                                  <View style={styles.infoCellContent}>
+                                    <Text style={styles.infoCellLabel}>Customer Phone</Text>
+                                    {isPhoneVisible ? (
+                                      <TouchableOpacity
+                                        onPress={() => Linking.openURL(`tel:${upCustPhone}`).catch(() => {})}
+                                        activeOpacity={0.75}
+                                      >
+                                        <Text style={[styles.infoCellValue, { color: '#15803d' }]} numberOfLines={1}>
+                                          {upCustPhone}
+                                        </Text>
+                                      </TouchableOpacity>
+                                    ) : (
+                                      <Text style={[styles.infoCellSubPhone, { color: '#64748b' }]} numberOfLines={1}>
+                                        Hidden until pickup
+                                      </Text>
+                                    )}
+                                  </View>
+                                </View>
+                              </View>
+                            );
+                          })()}
                         </View>
 
                         {/* Customer Requirements & Preferences Pills */}
@@ -3095,7 +3159,7 @@ export default function DriverDashboardScreen() {
                           );
                         })()}
 
-                        {/* Action Buttons: Pickup Route & Trip Details */}
+                        {/* Action Button: Pickup Route */}
                         <View style={{ marginTop: 12, flexDirection: 'row', gap: 8 }}>
                           <TouchableOpacity
                             style={[styles.creamViewRouteBtn, { flex: 1, paddingVertical: 11, backgroundColor: '#2563eb', borderColor: '#2563eb' }]}
@@ -3109,26 +3173,6 @@ export default function DriverDashboardScreen() {
                           >
                             <Ionicons name="location-sharp" size={14} color="#ffffff" style={{ marginRight: 4 }} />
                             <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#ffffff' }}>PICKUP ROUTE</Text>
-                          </TouchableOpacity>
-
-                          <TouchableOpacity
-                            style={[styles.creamViewRouteBtn, { flex: 1, paddingVertical: 11, backgroundColor: '#0f2744', borderColor: '#0f2744' }]}
-                            onPress={() => {
-                              const queuedVendorCost = Math.round(
-                                Number(upBooking.driverPayeeAmount || 0) > 0
-                                  ? Number(upBooking.driverPayeeAmount)
-                                  : (Number(upBooking.distanceKm || 0) * 10 + (Number(upBooking.driverAllowance) || 300))
-                              );
-                              const customerName = upBooking?.customer?.user?.fullName || upBooking?.customer?.name || upBooking?.customerName || upBooking?.passengerName || 'Customer';
-                              Alert.alert(
-                                `Queued Trip: ${upBooking.humanReadableRef}`,
-                                `Customer: ${customerName}\nPickup: ${upBooking.pickupAddress}\nDrop: ${upBooking.dropAddress}\nDistance: ${upBooking.distanceKm || '--'} km\nScheduled: ${pickupDateStr} ${pickupTimeStr}\nChauffeur Amount: ₹${queuedVendorCost.toLocaleString('en-IN')}`
-                              );
-                            }}
-                            activeOpacity={0.8}
-                          >
-                            <Ionicons name="document-text" size={14} color="#ffffff" />
-                            <Text style={[styles.creamBtnText, { fontSize: 11.5, color: '#ffffff' }]}>DETAILS</Text>
                           </TouchableOpacity>
                         </View>
                       </View>
@@ -6293,7 +6337,7 @@ const styles = StyleSheet.create({
   dispatchTollNoteBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FDF1E7',
+    backgroundColor: '#071A33',
     borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 5,
@@ -6303,7 +6347,7 @@ const styles = StyleSheet.create({
   dispatchTollNoteText: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: '#0f172a',
+    color: '#ffffff',
     flex: 1,
   },
   dispatchAmountDivider: {

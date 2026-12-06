@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import { BreakdownAlertModal } from './BreakdownAlertModal';
 import { CancellationAlertModal } from './CancellationAlertModal';
+import { TripUpdateAlertModal } from './TripUpdateAlertModal';
 
 function AuthGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -80,6 +81,7 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
       {children}
       <BreakdownAlertModal />
       <CancellationAlertModal />
+      <TripUpdateAlertModal />
     </>
   );
 }

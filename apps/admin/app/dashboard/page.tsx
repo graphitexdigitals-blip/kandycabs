@@ -550,7 +550,7 @@ export default function AdminDashboardPage() {
               </div>
               <div className="text-[10px] sm:text-[11px] text-slate-500 mt-1 flex items-center gap-1.5">
                 {operationalWatch.atRiskCount > 0 ? (
-                  <span className="text-amber-700 font-bold">⚠️ {operationalWatch.atRiskCount} at-risk</span>
+                  <span className="text-amber-700 font-bold">{operationalWatch.atRiskCount} at-risk</span>
                 ) : (
                   <span>Scheduled for today</span>
                 )}
@@ -666,13 +666,13 @@ export default function AdminDashboardPage() {
                       'Loading operational radar...'
                     ) : scheduleTab === 'MISSED' ? (
                       <div className="space-y-1">
-                        <span className="text-base">✅</span>
+                        <span className="text-xs font-bold text-emerald-700">OK</span>
                         <p className="font-semibold text-slate-700">No Missed Pickups</p>
                         <p className="text-xs text-slate-400">All scheduled pickups are on schedule or already started/completed.</p>
                       </div>
                     ) : scheduleTab === 'NOT_ACCEPTED' ? (
                       <div className="space-y-1">
-                        <span className="text-base">✅</span>
+                        <span className="text-xs font-bold text-emerald-700">OK</span>
                         <p className="font-semibold text-slate-700">All Dispatches Accepted</p>
                         <p className="text-xs text-slate-400">There are no pending driver acceptances right now.</p>
                       </div>
@@ -723,7 +723,7 @@ export default function AdminDashboardPage() {
                         </span>
                       ) : t.riskLevel === 'AT_RISK' ? (
                         <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-black bg-amber-500 text-white shadow-2xs flex items-center gap-1">
-                          <span>⚠️ AT RISK</span>
+                          <span>AT RISK</span>
                           <span>(Pickup in {t.diffMinutes}m • Driver not en route)</span>
                         </span>
                       ) : t.status === BookingStatus.DISPATCHED ? (
@@ -732,11 +732,11 @@ export default function AdminDashboardPage() {
                         </span>
                       ) : t.status === BookingStatus.PENDING_ADMIN ? (
                         <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
-                          ⚡ Needs Driver Dispatch
+                          Needs Driver Dispatch
                         </span>
                       ) : t.status === BookingStatus.DRIVER_EN_ROUTE ? (
                         <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-blue-100 text-blue-800 border border-blue-300">
-                          🚗 Driver En Route
+                          Driver En Route
                         </span>
                       ) : t.status === BookingStatus.TRIP_STARTED ? (
                         <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
@@ -805,7 +805,7 @@ export default function AdminDashboardPage() {
                           </div>
                         ) : (
                           <div className="font-bold text-rose-600 flex items-center gap-1">
-                            <span>⚠️ No Driver Assigned</span>
+                            <span>No Driver Assigned</span>
                           </div>
                         )}
                         <div className="text-[11px] font-extrabold text-slate-900 mt-0.5">

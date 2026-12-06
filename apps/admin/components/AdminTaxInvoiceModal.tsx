@@ -237,7 +237,7 @@ export function AdminTaxInvoiceModal({
             </div>
           ) : error ? (
             <div className="p-6 bg-rose-50 border border-rose-200 rounded-xl text-center max-w-md mx-auto my-12 text-rose-800">
-              <p className="font-bold text-sm mb-2">⚠️ {error}</p>
+              <p className="font-bold text-sm mb-2">{error}</p>
               <button
                 type="button"
                 onClick={onClose}
@@ -292,7 +292,7 @@ export function AdminTaxInvoiceModal({
                 <div className="mb-4 p-3.5 bg-rose-50/80 border border-rose-300 rounded-lg text-xs">
                   <div className="flex justify-between items-center pb-2 mb-2 border-b border-rose-200">
                     <span className="font-black text-rose-800 uppercase tracking-wider">
-                      ⚠️ Cancellation Charges & Refund Breakdown
+                      Cancellation Charges &amp; Refund Breakdown
                     </span>
                     <span className="px-2 py-0.5 bg-rose-700 text-white font-bold rounded-sm text-[10px]">
                       Trip Cancelled
@@ -372,6 +372,14 @@ export function AdminTaxInvoiceModal({
                       {invoice.customer?.pickupAddress}
                     </span>
                   </div>
+                  {invoice.customer?.dropAddress && (
+                    <div className="sm:col-span-3 pt-1 border-t border-slate-200/60">
+                      <span className="text-[10px] uppercase font-bold text-slate-500 block">Drop Address</span>
+                      <span className="font-medium text-slate-700">
+                        {invoice.customer.dropAddress}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -462,22 +470,81 @@ export function AdminTaxInvoiceModal({
                       </tr>
                     )}
 
-                    {invoice.financials?.tollAmount > 0 && (
-                      <tr>
-                        <td className="p-2.5 text-slate-700">Tollway Entry Charges</td>
-                        <td className="p-2.5 text-right font-semibold text-slate-900">
-                          ₹{invoice.financials.tollAmount.toFixed(2)}
-                        </td>
-                      </tr>
-                    )}
+                    {Array.isArray(invoice.financials?.additionalChargeItems) &&
+                    invoice.financials.additionalChargeItems.length > 0 ? (
+                      invoice.financials.additionalChargeItems.map((item: any, idx: number) => (
+                        <tr key={`extra-item-${idx}`}>
+                          <td className="p-2.5 text-slate-700">{item.label}</td>
+                          <td className="p-2.5 text-right font-semibold text-slate-900">
+                            ₹{Number(item.amount || 0).toFixed(2)}
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <>
+                        {invoice.financials?.tollAmount > 0 && (
+                          <tr>
+                            <td className="p-2.5 text-slate-700">Tollway Entry Charges</td>
+                            <td className="p-2.5 text-right font-semibold text-slate-900">
+                              ₹{invoice.financials.tollAmount.toFixed(2)}
+                            </td>
+                          </tr>
+                        )}
 
-                    {invoice.financials?.parkingAmount > 0 && (
-                      <tr>
-                        <td className="p-2.5 text-slate-700">Airport / Station Parking Fees</td>
-                        <td className="p-2.5 text-right font-semibold text-slate-900">
-                          ₹{invoice.financials.parkingAmount.toFixed(2)}
-                        </td>
-                      </tr>
+                        {invoice.financials?.parkingAmount > 0 && (
+                          <tr>
+                            <td className="p-2.5 text-slate-700">Airport / Station Parking Fees</td>
+                            <td className="p-2.5 text-right font-semibold text-slate-900">
+                              ₹{invoice.financials.parkingAmount.toFixed(2)}
+                            </td>
+                          </tr>
+                        )}
+
+                        {invoice.financials?.chargingAmount > 0 && (
+                          <tr>
+                            <td className="p-2.5 text-slate-700">EV Charging Charges (Driver Added)</td>
+                            <td className="p-2.5 text-right font-semibold text-slate-900">
+                              ₹{invoice.financials.chargingAmount.toFixed(2)}
+                            </td>
+                          </tr>
+                        )}
+
+                        {invoice.financials?.foodCharges > 0 && (
+                          <tr>
+                            <td className="p-2.5 text-slate-700">Food / Refreshment Charges (Driver Added)</td>
+                            <td className="p-2.5 text-right font-semibold text-slate-900">
+                              ₹{invoice.financials.foodCharges.toFixed(2)}
+                            </td>
+                          </tr>
+                        )}
+
+                        {invoice.financials?.generalCharges > 0 && (
+                          <tr>
+                            <td className="p-2.5 text-slate-700">Additional Charges (Driver Added)</td>
+                            <td className="p-2.5 text-right font-semibold text-slate-900">
+                              ₹{invoice.financials.generalCharges.toFixed(2)}
+                            </td>
+                          </tr>
+                        )}
+
+                        {invoice.financials?.petFee > 0 && (
+                          <tr>
+                            <td className="p-2.5 text-slate-700">Pet Friendly Sanitization Fee</td>
+                            <td className="p-2.5 text-right font-semibold text-slate-900">
+                              ₹{invoice.financials.petFee.toFixed(2)}
+                            </td>
+                          </tr>
+                        )}
+
+                        {invoice.financials?.extraKmAmount > 0 && (
+                          <tr>
+                            <td className="p-2.5 text-slate-700">Additional Distance Charges</td>
+                            <td className="p-2.5 text-right font-semibold text-slate-900">
+                              ₹{invoice.financials.extraKmAmount.toFixed(2)}
+                            </td>
+                          </tr>
+                        )}
+                      </>
                     )}
 
                     {/* Pre-tax Subtotal */}

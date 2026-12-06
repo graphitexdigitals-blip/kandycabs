@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
 import { verifyAuthToken, BookingStatus } from '@kandy-cabs/shared';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
+import { RealtimeEvents } from '@/lib/realtime-events';
 
 export const dynamic = 'force-dynamic';
 
@@ -116,7 +117,39 @@ export async function PATCH(
     }
 
     const body = await req.json().catch(() => ({}));
-    const { pickupAddress, dropAddress, scheduledAt, notes } = body;
+    const {
+      pickupAddress,
+      dropAddress,
+      scheduledAt,
+      notes,
+      category,
+      fleetId,
+      fleetName,
+      selectedVehicleName,
+      fuelType,
+      estimatedFare,
+      customerName,
+      customerPhone,
+      customerEmail,
+      alternatePhone,
+      companyName,
+      gstin,
+      passengers,
+      luggage,
+      luggageDetails,
+      hasCarrier,
+      hasPet,
+      petType,
+      isSeniorCitizen,
+      isBabyOnBoard,
+      isPregnancyFriendly,
+      isAccessibilityAssistance,
+      needReturnJourney,
+      needAirportDrop,
+      needAirportPickup,
+      flightNumber,
+      alternateEmail,
+    } = body;
 
     const changes: string[] = [];
     const dataToUpdate: any = {};
@@ -156,11 +189,135 @@ export async function PATCH(
       }
     }
 
-    if (notes && typeof notes === 'string' && notes.trim()) {
-      changes.push(`Trip notes: "${notes.trim()}"`);
+    const createdEvent = await prisma.tripEvent.findFirst({
+      where: { bookingId: booking.id, type: 'BOOKING_CREATED' },
+      orderBy: { createdAt: 'desc' },
+    });
+    const prevPayload: any = (createdEvent?.payloadJson as any) || {};
+    const nextPayload: any = { ...prevPayload };
+    let payloadChanged = false;
+
+    if (selectedVehicleName && String(selectedVehicleName).trim() && selectedVehicleName !== prevPayload.selectedVehicleName) {
+      changes.push(`Cab changed from "${prevPayload.selectedVehicleName || prevPayload.fleetName || 'Cab'}" to "${selectedVehicleName}"`);
+      nextPayload.selectedVehicleName = selectedVehicleName;
+      nextPayload.fleetName = fleetName || selectedVehicleName;
+      payloadChanged = true;
+    }
+    if (category && category !== prevPayload.category) {
+      nextPayload.category = category;
+      nextPayload.fleetId = fleetId || category;
+      payloadChanged = true;
+    }
+    if (fuelType && fuelType !== prevPayload.fuelType) {
+      nextPayload.fuelType = fuelType;
+      payloadChanged = true;
+    }
+    if (typeof estimatedFare === 'number' && estimatedFare > 0 && Math.round(estimatedFare) !== Math.round(Number(booking.estimatedFare || 0))) {
+      const newFare = Math.round(estimatedFare);
+      changes.push(`Fare updated from ₹${Math.round(Number(booking.estimatedFare || 0))} to ₹${newFare}`);
+      dataToUpdate.estimatedFare = newFare;
+      dataToUpdate.balanceAmount = Math.max(0, newFare - Math.round(Number(booking.advanceAmount || 0)));
+    }
+    if (customerName && String(customerName).trim() && customerName.trim() !== prevPayload.customerName) {
+      changes.push(`Passenger name updated to "${customerName.trim()}"`);
+      nextPayload.customerName = customerName.trim();
+      payloadChanged = true;
+    }
+    if (customerPhone && String(customerPhone).trim() && customerPhone.trim() !== prevPayload.customerPhone) {
+      changes.push(`Passenger phone updated to "${customerPhone.trim()}"`);
+      nextPayload.customerPhone = customerPhone.trim();
+      payloadChanged = true;
+    }
+    if (customerEmail !== undefined && customerEmail !== prevPayload.customerEmail) {
+      nextPayload.customerEmail = customerEmail || null;
+      payloadChanged = true;
+    }
+    if (alternatePhone !== undefined && alternatePhone !== prevPayload.alternatePhone) {
+      nextPayload.alternatePhone = alternatePhone || null;
+      payloadChanged = true;
+    }
+    if (companyName !== undefined && companyName !== prevPayload.companyName) {
+      nextPayload.companyName = companyName || null;
+      payloadChanged = true;
+    }
+    if (gstin !== undefined && gstin !== prevPayload.gstin) {
+      nextPayload.gstin = gstin || null;
+      payloadChanged = true;
+    }
+    if (typeof passengers === 'number' && passengers > 0 && passengers !== prevPayload.passengers) {
+      changes.push(`Passengers updated to ${passengers}`);
+      nextPayload.passengers = passengers;
+      payloadChanged = true;
+    }
+    if (luggage && luggage !== prevPayload.luggage) {
+      nextPayload.luggage = luggage;
+      payloadChanged = true;
+    }
+    if (typeof hasCarrier === 'boolean' && hasCarrier !== Boolean(prevPayload.hasCarrier)) {
+      nextPayload.hasCarrier = hasCarrier;
+      nextPayload.requestCarrier = hasCarrier;
+      payloadChanged = true;
+    }
+    if (luggageDetails !== undefined && luggageDetails !== prevPayload.luggageDetails) {
+      nextPayload.luggageDetails = luggageDetails || null;
+      payloadChanged = true;
+    }
+    if (typeof hasPet === 'boolean' && hasPet !== Boolean(prevPayload.hasPet)) {
+      nextPayload.hasPet = hasPet;
+      nextPayload.isPetFriendly = hasPet;
+      payloadChanged = true;
+    }
+    if (petType !== undefined && petType !== prevPayload.petType) {
+      nextPayload.petType = petType || null;
+      payloadChanged = true;
+    }
+    if (typeof isSeniorCitizen === 'boolean' && isSeniorCitizen !== Boolean(prevPayload.isSeniorCitizen)) {
+      nextPayload.isSeniorCitizen = isSeniorCitizen;
+      payloadChanged = true;
+    }
+    if (typeof isBabyOnBoard === 'boolean' && isBabyOnBoard !== Boolean(prevPayload.isBabyOnBoard)) {
+      nextPayload.isBabyOnBoard = isBabyOnBoard;
+      payloadChanged = true;
+    }
+    if (typeof isPregnancyFriendly === 'boolean' && isPregnancyFriendly !== Boolean(prevPayload.isPregnancyFriendly)) {
+      nextPayload.isPregnancyFriendly = isPregnancyFriendly;
+      payloadChanged = true;
+    }
+    if (
+      typeof isAccessibilityAssistance === 'boolean' &&
+      isAccessibilityAssistance !== Boolean(prevPayload.isAccessibilityAssistance)
+    ) {
+      nextPayload.isAccessibilityAssistance = isAccessibilityAssistance;
+      payloadChanged = true;
+    }
+    if (typeof needReturnJourney === 'boolean' && needReturnJourney !== Boolean(prevPayload.needReturnJourney)) {
+      nextPayload.needReturnJourney = needReturnJourney;
+      payloadChanged = true;
+    }
+    if (typeof needAirportDrop === 'boolean' && needAirportDrop !== Boolean(prevPayload.needAirportDrop)) {
+      nextPayload.needAirportDrop = needAirportDrop;
+      payloadChanged = true;
+    }
+    if (typeof needAirportPickup === 'boolean' && needAirportPickup !== Boolean(prevPayload.needAirportPickup)) {
+      nextPayload.needAirportPickup = needAirportPickup;
+      payloadChanged = true;
+    }
+    if (flightNumber !== undefined && flightNumber !== prevPayload.flightNumber) {
+      nextPayload.flightNumber = flightNumber || null;
+      payloadChanged = true;
+    }
+    if (alternateEmail !== undefined && alternateEmail !== prevPayload.alternateEmail) {
+      nextPayload.alternateEmail = alternateEmail || null;
+      payloadChanged = true;
     }
 
-    if (changes.length === 0) {
+    if (notes && typeof notes === 'string' && notes.trim()) {
+      changes.push(`Trip notes: "${notes.trim()}"`);
+      nextPayload.notes = notes.trim();
+      payloadChanged = true;
+    }
+
+    if (changes.length === 0 && !payloadChanged) {
       const res = NextResponse.json({
         success: true,
         message: 'No changes detected',
@@ -170,17 +327,33 @@ export async function PATCH(
     }
 
     // 1. Update Booking record
-    const updatedBooking = await prisma.booking.update({
-      where: { id: booking.id },
-      data: dataToUpdate,
-      include: {
-        customer: true,
-        assignedDriver: true,
-        payments: true,
-      },
-    });
+    const updatedBooking = Object.keys(dataToUpdate).length > 0
+      ? await prisma.booking.update({
+          where: { id: booking.id },
+          data: dataToUpdate,
+          include: {
+            customer: true,
+            assignedDriver: true,
+            payments: true,
+          },
+        })
+      : await prisma.booking.findUnique({
+          where: { id: booking.id },
+          include: {
+            customer: true,
+            assignedDriver: true,
+            payments: true,
+          },
+        });
 
-    const changeSummary = changes.join(' | ');
+    if (payloadChanged && createdEvent) {
+      await prisma.tripEvent.update({
+        where: { id: createdEvent.id },
+        data: { payloadJson: nextPayload },
+      }).catch(() => {});
+    }
+
+    const changeSummary = changes.join(' | ') || 'Trip details updated by customer';
 
     // 2. Create AuditLog entry visible in Admin Audit Trail
     await prisma.auditLog.create({
@@ -201,12 +374,41 @@ export async function PATCH(
         payloadJson: {
           actorName,
           actorUserId,
+          bookingRef: booking.humanReadableRef,
           changes,
           summary: changeSummary,
+          acknowledgedByAdmin: false,
           timestamp: new Date().toISOString(),
         },
       },
     });
+
+    // 4. Notify assigned / dispatched drivers in real-time if already dispatched
+    try {
+      const dispatches = await prisma.bookingDispatch.findMany({
+        where: {
+          bookingId: booking.id,
+          status: { in: ['PENDING', 'ACCEPTED'] },
+        },
+        select: { driverId: true },
+      });
+      const notifyDriverIds = new Set<string>();
+      if (booking.assignedDriverId) notifyDriverIds.add(booking.assignedDriverId);
+      dispatches.forEach((d) => {
+        if (d.driverId) notifyDriverIds.add(d.driverId);
+      });
+      notifyDriverIds.forEach((driverId) => {
+        RealtimeEvents.emitToDriver(driverId, 'TRIP_STATUS', {
+          bookingId: booking.id,
+          humanReadableRef: booking.humanReadableRef,
+          customerTripUpdated: true,
+          summary: changeSummary,
+          changes,
+        });
+      });
+    } catch (rtErr) {
+      console.warn('Driver realtime update notify error:', rtErr);
+    }
 
     const res = NextResponse.json(
       {

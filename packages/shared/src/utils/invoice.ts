@@ -27,7 +27,10 @@ export interface KandyInvoiceCustomer {
   name: string;
   phone: string;
   pickupAddress: string;
+  dropAddress?: string;
   email?: string | null;
+  companyName?: string | null;
+  gstin?: string | null;
 }
 
 export interface KandyInvoiceTripDetails {
@@ -52,9 +55,25 @@ export interface KandyInvoiceFinancials {
   gstTotal: number;
   grandTotal: number;
   tollAmount: number;
+  nhTollAmount?: number;
+  expresswayTollAmount?: number;
+  specialPermitAmount?: number;
+  statePermitAmount?: number;
+  airportFeeAmount?: number;
   parkingAmount: number;
+  chargingAmount?: number;
+  foodCharges?: number;
+  generalCharges?: number;
   petFee?: number;
+  petType?: string;
   extraKmAmount?: number;
+  extraKm?: number;
+  extraKmRate?: number;
+  waitingCharges?: number;
+  waitingMinutes?: number;
+  additionalChargeItems?: Array<{ label: string; amount: number }>;
+  totalAdditionalCharges?: number;
+  pendingAmount?: number;
   advancePaid: number;
   advanceStatus: string;
   advancePaidDate?: string | null;
@@ -314,15 +333,29 @@ export function formatTripTypeLabel(
  * Build standard KandyInvoiceData from Prisma Booking record
  */
 export function buildKandyInvoiceData(booking: any): KandyInvoiceData {
+  // Extract booking created & completed event payloads if available
+  const createdEvent = booking.tripEvents?.find((e: any) => e.type === 'BOOKING_CREATED');
+  const payload = (createdEvent?.payloadJson as any) || {};
+  const otpEvent = booking.tripEvents?.find((e: any) => e.type === 'OTP_VERIFIED');
+  const otpPayload = (otpEvent?.payloadJson as any) || {};
+  const startedEvent = booking.tripEvents?.find((e: any) => e.type === 'TRIP_STARTED');
+  const startedPayload = (startedEvent?.payloadJson as any) || {};
+  const completedEvent = booking.tripEvents?.find((e: any) => e.type === 'TRIP_COMPLETED');
+  const completedPayload = (completedEvent?.payloadJson as any) || {};
+
   const estimatedFare = Number(booking.estimatedFare || 0);
   const advanceAmount = Number(booking.advanceAmount || 0);
   const balanceAmount = Number(booking.balanceAmount || 0);
-  const tollAmount = Number(booking.tollAmount || 0);
-  const parkingAmount = Number(booking.parkingAmount || 0);
+  const tollAmount = Number(booking.tollAmount || completedPayload.tollAmount || 0);
+  const parkingAmount = Number(booking.parkingAmount || completedPayload.parkingAmount || 0);
+  const chargingAmount = Number(completedPayload.chargingAmount || 0);
+  const foodCharges = Number(completedPayload.foodCharges || completedPayload.foodAmount || 0);
+  const generalCharges = Number(completedPayload.generalCharges || completedPayload.generalAmount || 0);
   const driverAllowance = Number(booking.driverAllowance || 0);
 
-  // Grand total including toll/parking if charged
-  const totalWithExtras = estimatedFare + tollAmount + parkingAmount;
+  // Grand total including driver-entered additional charges (toll, parking, charging, food, other)
+  const driverExtraAddons = tollAmount + parkingAmount + chargingAmount + foodCharges + generalCharges;
+  const totalWithExtras = estimatedFare + driverExtraAddons;
 
   // Reverse calculate 5% GST (Taxable Value + 2.5% CGST + 2.5% SGST)
   const taxableValue = Math.round((estimatedFare / 1.05) * 100) / 100;
@@ -332,10 +365,6 @@ export function buildKandyInvoiceData(booking: any): KandyInvoiceData {
 
   // Base service fare (taxable minus chauffeur allowance)
   const serviceAmount = Math.max(0, Math.round((taxableValue - driverAllowance) * 100) / 100);
-
-  // Extract booking created event payload if available
-  const createdEvent = booking.tripEvents?.find((e: any) => e.type === 'BOOKING_CREATED');
-  const payload = (createdEvent?.payloadJson as any) || {};
 
   const distanceKm = Math.round(Number(booking.distanceKm || booking.actualDistanceKm || payload.distanceKm || 100));
 
@@ -361,8 +390,18 @@ export function buildKandyInvoiceData(booking: any): KandyInvoiceData {
     corporateTotalDays,
   };
 
+  const resolvedPickupAddress =
+    booking.actualPickupAddress || startedPayload.actualPickupAddress || booking.pickupAddress;
+  const resolvedDropAddress =
+    booking.actualDropAddress || completedPayload.actualDropAddress || booking.dropAddress;
+
   const tripTypeFormatted = formatTripTypeLabel(booking.tripType || payload.tripType, extraMeta);
-  const routeStr = formatInvoiceRoute(booking.pickupAddress, booking.dropAddress, booking.tripType || payload.tripType, extraMeta);
+  const routeStr = formatInvoiceRoute(
+    resolvedPickupAddress,
+    resolvedDropAddress,
+    booking.tripType || payload.tripType,
+    extraMeta
+  );
 
   // KM Limit description according to trip type
   let kmLimitStr = `${distanceKm} Kilometres Limit`;
@@ -457,8 +496,56 @@ export function buildKandyInvoiceData(booking: any): KandyInvoiceData {
   }
 
   const chauffeurNightAllowance = Number(payload.nightAllowance || booking.nightAllowance || 0);
-  const petFee = Number(payload.petFee || booking.petFee || 0);
-  const extraKmAmount = Number(payload.extraKmAmount || booking.extraKmAmount || 0);
+  const petFee = Number(
+    payload.petFee ?? payload.petCharge ?? payload.petCharges ?? booking.petFee ?? completedPayload.petFee ?? 0
+  );
+  const petType = String(payload.petType || booking.petType || '').trim();
+  const nhTollAmount = Number(completedPayload.nhTollAmount || 0);
+  const expresswayTollAmount = Number(completedPayload.expresswayTollAmount || 0);
+  const specialPermitAmount = Number(completedPayload.specialPermitAmount || 0);
+  const statePermitAmount = Number(completedPayload.statePermitAmount || 0);
+  const airportFeeAmount = Number(completedPayload.airportFeeAmount || 0);
+  const extraKmAmount = Number(payload.extraKmAmount || booking.extraKmAmount || completedPayload.extraKmCharge || 0);
+  const extraKm = Number(completedPayload.extraKm || 0);
+  const extraKmRate = Number(completedPayload.extraKmRate || 0);
+  const waitingCharges = Number(completedPayload.waitingCharges || completedPayload.waitingAmount || booking.waitingCharges || 0);
+  const waitingMinutes = Number(completedPayload.waitingMinutes || 0);
+  const totalAdditionalCharges = driverExtraAddons + extraKmAmount + waitingCharges;
+
+  const additionalChargeItems: Array<{ label: string; amount: number }> = [];
+  if (nhTollAmount > 0) additionalChargeItems.push({ label: 'NH Toll Charges', amount: nhTollAmount });
+  if (expresswayTollAmount > 0) additionalChargeItems.push({ label: 'Expressway Toll Charges', amount: expresswayTollAmount });
+  if (specialPermitAmount > 0) additionalChargeItems.push({ label: 'Special Entry Permit', amount: specialPermitAmount });
+  if (statePermitAmount > 0) additionalChargeItems.push({ label: 'State Border Permit', amount: statePermitAmount });
+  if (airportFeeAmount > 0) additionalChargeItems.push({ label: 'Airport Entry / Toll Fee', amount: airportFeeAmount });
+  const itemizedTollSum =
+    nhTollAmount + expresswayTollAmount + specialPermitAmount + statePermitAmount + airportFeeAmount;
+  const remainingToll = Math.max(0, Math.round((tollAmount - itemizedTollSum) * 100) / 100);
+  if (remainingToll > 0) {
+    additionalChargeItems.push({ label: 'Highway Toll Charges (FASTag)', amount: remainingToll });
+  }
+  if (parkingAmount > 0) additionalChargeItems.push({ label: 'Airport & Parking Charges', amount: parkingAmount });
+  if (chargingAmount > 0) additionalChargeItems.push({ label: 'EV Charging Charges', amount: chargingAmount });
+  if (foodCharges > 0) additionalChargeItems.push({ label: 'Food / Refreshment Charges', amount: foodCharges });
+  if (generalCharges > 0) additionalChargeItems.push({ label: 'Additional Charges (Other)', amount: generalCharges });
+  if (petFee > 0) {
+    additionalChargeItems.push({
+      label: petType ? `Pet Friendly Sanitization Fee (${petType})` : 'Pet Friendly Sanitization Fee',
+      amount: petFee,
+    });
+  }
+  if (waitingCharges > 0) {
+    additionalChargeItems.push({
+      label: waitingMinutes > 0 ? `Waiting Charges (${waitingMinutes} min)` : 'Waiting Charges',
+      amount: waitingCharges,
+    });
+  }
+  if (extraKmAmount > 0) {
+    additionalChargeItems.push({
+      label: extraKm > 0 ? `Additional Distance (${extraKm} km)` : 'Additional Distance Charges',
+      amount: extraKmAmount,
+    });
+  }
 
   // Cancellation Details & Refund Calculation
   const cancelledEvent = booking.tripEvents?.find((e: any) => e.type === 'BOOKING_CANCELLED');
@@ -528,6 +615,28 @@ export function buildKandyInvoiceData(booking: any): KandyInvoiceData {
 
   const balanceDueDate = scheduledDate ? formatOrdinalDate(scheduledDate) : null;
 
+  const advPaidActual = isAdvPaid ? advanceAmount : 0;
+  const balPaidActual = isBalPaid ? (balanceAmount || Math.max(0, estimatedFare - advanceAmount)) : 0;
+  const pendingAmount = isCancelled
+    ? 0
+    : Math.max(0, totalWithExtras - advPaidActual - balPaidActual);
+
+  const actualOtpTimeRaw = otpPayload.verifiedAt || otpEvent?.createdAt || booking.actualStartedAt;
+  let formattedPickupTime = formatPickupTimeRange(scheduledDate);
+  if (actualOtpTimeRaw) {
+    const otpDate = new Date(actualOtpTimeRaw);
+    if (!isNaN(otpDate.getTime())) {
+      formattedPickupTime = otpDate
+        .toLocaleTimeString('en-IN', {
+          hour: 'numeric',
+          minute: '2-digit',
+          hour12: true,
+          timeZone: 'Asia/Kolkata',
+        })
+        .toUpperCase();
+    }
+  }
+
   return {
     invoiceNumber,
     invoiceDate: invoiceDate.toISOString(),
@@ -540,8 +649,11 @@ export function buildKandyInvoiceData(booking: any): KandyInvoiceData {
     customer: {
       name: customerName.startsWith('Mr.') || customerName.startsWith('Ms.') || customerName.startsWith('Dr.') ? customerName : `Mr. ${customerName}`,
       phone: booking.customer?.user?.phone || booking.customerPhone || '',
-      pickupAddress: booking.actualPickupAddress || booking.pickupAddress || 'Address on file',
-      email: booking.customer?.email || null,
+      pickupAddress: resolvedPickupAddress || 'Address on file',
+      dropAddress: resolvedDropAddress || 'Address on file',
+      email: payload.alternateEmail || booking.customer?.email || null,
+      companyName: payload.companyName || null,
+      gstin: payload.gstin || null,
     },
     tripDetails: {
       travelDate: formatOrdinalDate(scheduledDate),
@@ -549,7 +661,7 @@ export function buildKandyInvoiceData(booking: any): KandyInvoiceData {
       numberOfDays,
       route: routeStr,
       passengers: passengersStr,
-      pickupTime: formatPickupTimeRange(scheduledDate),
+      pickupTime: formattedPickupTime,
       kmLimit: kmLimitStr,
       tollParkingStatus,
     },
@@ -562,21 +674,37 @@ export function buildKandyInvoiceData(booking: any): KandyInvoiceData {
       cgst,
       sgst,
       gstTotal,
-      grandTotal: estimatedFare,
+      grandTotal: totalWithExtras,
       tollAmount,
+      nhTollAmount,
+      expresswayTollAmount,
+      specialPermitAmount,
+      statePermitAmount,
+      airportFeeAmount,
       parkingAmount,
+      chargingAmount,
+      foodCharges,
+      generalCharges,
       petFee,
+      petType,
       extraKmAmount,
+      extraKm,
+      extraKmRate,
+      waitingCharges,
+      waitingMinutes,
+      additionalChargeItems,
+      totalAdditionalCharges,
+      pendingAmount,
       advancePaid: advanceAmount,
       advanceStatus: booking.advancePaymentStatus || 'COMPLETED',
       advancePaidDate,
-      balanceDue: balanceAmount + tollAmount + parkingAmount,
+      balanceDue: balanceAmount + driverExtraAddons,
       balanceStatus: booking.balancePaymentStatus || 'PENDING',
       balancePaidDate,
       fullPaymentDate,
       balanceDueDate,
     },
-    amountInWords: numberToWordsINR(estimatedFare),
+    amountInWords: numberToWordsINR(totalWithExtras),
     remarks,
     company: OFFICIAL_KANDY_COMPANY,
     signatory: OFFICIAL_KANDY_SIGNATORY,
@@ -1128,6 +1256,11 @@ export function generateKandyInvoiceHtml(invoice: KandyInvoiceData, options?: { 
         <td class="label">Pickup Address</td>
         <td class="val" colspan="3">${invoice.customer.pickupAddress}</td>
       </tr>
+      ${invoice.customer.dropAddress ? `
+      <tr>
+        <td class="label">Drop Address</td>
+        <td class="val" colspan="3">${invoice.customer.dropAddress}</td>
+      </tr>` : ''}
     </table>
 
     <!-- Section: Trip Details -->
@@ -1183,6 +1316,17 @@ export function generateKandyInvoiceHtml(invoice: KandyInvoiceData, options?: { 
           <td>Chauffeur Night Stay Allowance</td>
           <td class="amount-col">₹${invoice.financials.chauffeurNightAllowance.toFixed(2)}</td>
         </tr>` : ''}
+        ${Array.isArray(invoice.financials.additionalChargeItems) && invoice.financials.additionalChargeItems.length > 0
+          ? invoice.financials.additionalChargeItems
+              .map(
+                (item) => `
+        <tr>
+          <td>${String(item.label).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</td>
+          <td class="amount-col">₹${Number(item.amount).toFixed(2)}</td>
+        </tr>`
+              )
+              .join('')
+          : `
         ${invoice.financials.tollAmount > 0 ? `
         <tr>
           <td>Highway Toll Charges (FASTag)</td>
@@ -1193,6 +1337,21 @@ export function generateKandyInvoiceHtml(invoice: KandyInvoiceData, options?: { 
           <td>Airport & Parking Charges</td>
           <td class="amount-col">₹${invoice.financials.parkingAmount.toFixed(2)}</td>
         </tr>` : ''}
+        ${invoice.financials.chargingAmount && invoice.financials.chargingAmount > 0 ? `
+        <tr>
+          <td>EV Charging Charges (Driver Added)</td>
+          <td class="amount-col">₹${invoice.financials.chargingAmount.toFixed(2)}</td>
+        </tr>` : ''}
+        ${invoice.financials.foodCharges && invoice.financials.foodCharges > 0 ? `
+        <tr>
+          <td>Food / Refreshment Charges (Driver Added)</td>
+          <td class="amount-col">₹${invoice.financials.foodCharges.toFixed(2)}</td>
+        </tr>` : ''}
+        ${invoice.financials.generalCharges && invoice.financials.generalCharges > 0 ? `
+        <tr>
+          <td>Additional Charges (Driver Added)</td>
+          <td class="amount-col">₹${invoice.financials.generalCharges.toFixed(2)}</td>
+        </tr>` : ''}
         ${invoice.financials.petFee && invoice.financials.petFee > 0 ? `
         <tr>
           <td>Pet Friendly Travel & Sanitization Fee</td>
@@ -1202,7 +1361,7 @@ export function generateKandyInvoiceHtml(invoice: KandyInvoiceData, options?: { 
         <tr>
           <td>Additional Distance Charges</td>
           <td class="amount-col">₹${invoice.financials.extraKmAmount.toFixed(2)}</td>
-        </tr>` : ''}
+        </tr>` : ''}`}
         <tr class="taxable-row">
           <td><strong>Taxable Value</strong></td>
           <td class="amount-col"><strong>₹${invoice.financials.taxableValue.toFixed(2)}</strong></td>

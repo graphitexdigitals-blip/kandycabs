@@ -16,7 +16,17 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import * as Linking from 'expo-linking';
 import * as FileSystem from 'expo-file-system';
-import * as Sharing from 'expo-sharing';
+const getSharing = (): any => {
+  try {
+    const { requireOptionalNativeModule } = require('expo-modules-core');
+    if (typeof requireOptionalNativeModule === 'function' && !requireOptionalNativeModule('ExpoSharing')) {
+      return null;
+    }
+    return require('expo-sharing');
+  } catch {
+    return null;
+  }
+};
 import { KANDY_LOGO_BASE64, generateKandyInvoiceHtml } from '@kandy-cabs/shared';
 import { customerApiClient, getDynamicBaseUrl, customerTokenStorage } from '../lib/api';
 
@@ -293,7 +303,10 @@ function normalizeInvoiceData(raw: any): any {
       name: customerName,
       phone: customer.phone || booking.customerPhone || '',
       pickupAddress: pickupAddress,
+      dropAddress: customer.dropAddress || booking.actualDropAddress || booking.dropAddress || '',
       email: customer.email || null,
+      companyName: customer.companyName || null,
+      gstin: customer.gstin || null,
     },
     tripDetails: {
       travelDate: tripDetails.travelDate || invoiceDateFormatted,
@@ -316,9 +329,26 @@ function normalizeInvoiceData(raw: any): any {
       gstTotal,
       grandTotal,
       tollAmount,
+      nhTollAmount: Number(financials.nhTollAmount || 0),
+      expresswayTollAmount: Number(financials.expresswayTollAmount || 0),
+      specialPermitAmount: Number(financials.specialPermitAmount || 0),
+      statePermitAmount: Number(financials.statePermitAmount || 0),
+      airportFeeAmount: Number(financials.airportFeeAmount || 0),
       parkingAmount,
+      chargingAmount: Number(financials.chargingAmount || 0),
+      foodCharges: Number(financials.foodCharges || 0),
+      generalCharges: Number(financials.generalCharges || 0),
       petFee,
+      petType: financials.petType || '',
       extraKmAmount,
+      extraKm: Number(financials.extraKm || 0),
+      extraKmRate: Number(financials.extraKmRate || 0),
+      waitingCharges: Number(financials.waitingCharges || 0),
+      waitingMinutes: Number(financials.waitingMinutes || 0),
+      additionalChargeItems: Array.isArray(financials.additionalChargeItems)
+        ? financials.additionalChargeItems
+        : undefined,
+      pendingAmount: typeof financials.pendingAmount === 'number' ? financials.pendingAmount : undefined,
       advancePaid,
       advanceStatus,
       balanceDue,
@@ -472,7 +502,8 @@ export function TaxInvoiceModal({
       // 2. Share as actual PDF file using expo-sharing (shows WhatsApp PDF document card)
       let sharedAsFile = false;
       try {
-        if (await Sharing.isAvailableAsync()) {
+        const Sharing = getSharing();
+        if (Sharing && (await Sharing.isAvailableAsync())) {
           await Sharing.shareAsync(localUri, {
             mimeType: 'application/pdf',
             dialogTitle: `Kandy Cabs Tax Invoice #${invoice.invoiceNumber}`,
@@ -684,7 +715,15 @@ export function TaxInvoiceModal({
                       <Text style={styles.valTxtBold}>{invoice.customer?.name}</Text>
                     </View>
                   </View>
-                  <View style={[styles.tableRow, { borderBottomWidth: 0 }]}>
+                  <View
+                    style={[
+                      styles.tableRow,
+                      !invoice.customer?.dropAddress &&
+                        !invoice.customer?.email &&
+                        !invoice.customer?.companyName &&
+                        !invoice.customer?.gstin && { borderBottomWidth: 0 },
+                    ]}
+                  >
                     <View style={[styles.tableCell, styles.cellLabel, { width: '24%' }]}>
                       <Text style={styles.labelTxt}>Pickup Address</Text>
                     </View>
@@ -692,6 +731,64 @@ export function TaxInvoiceModal({
                       <Text style={styles.valTxt}>{invoice.customer?.pickupAddress}</Text>
                     </View>
                   </View>
+                  {invoice.customer?.dropAddress ? (
+                    <View
+                      style={[
+                        styles.tableRow,
+                        !invoice.customer?.email &&
+                          !invoice.customer?.companyName &&
+                          !invoice.customer?.gstin && { borderBottomWidth: 0 },
+                      ]}
+                    >
+                      <View style={[styles.tableCell, styles.cellLabel, { width: '24%' }]}>
+                        <Text style={styles.labelTxt}>Drop Address</Text>
+                      </View>
+                      <View style={[styles.tableCell, { flex: 1, borderRightWidth: 0 }]}>
+                        <Text style={styles.valTxt}>{invoice.customer.dropAddress}</Text>
+                      </View>
+                    </View>
+                  ) : null}
+                  {invoice.customer?.email ? (
+                    <View
+                      style={[
+                        styles.tableRow,
+                        !invoice.customer?.companyName &&
+                          !invoice.customer?.gstin && { borderBottomWidth: 0 },
+                      ]}
+                    >
+                      <View style={[styles.tableCell, styles.cellLabel, { width: '24%' }]}>
+                        <Text style={styles.labelTxt}>Email</Text>
+                      </View>
+                      <View style={[styles.tableCell, { flex: 1, borderRightWidth: 0 }]}>
+                        <Text style={styles.valTxt}>{invoice.customer.email}</Text>
+                      </View>
+                    </View>
+                  ) : null}
+                  {invoice.customer?.companyName ? (
+                    <View
+                      style={[
+                        styles.tableRow,
+                        !invoice.customer?.gstin && { borderBottomWidth: 0 },
+                      ]}
+                    >
+                      <View style={[styles.tableCell, styles.cellLabel, { width: '24%' }]}>
+                        <Text style={styles.labelTxt}>Company Name</Text>
+                      </View>
+                      <View style={[styles.tableCell, { flex: 1, borderRightWidth: 0 }]}>
+                        <Text style={styles.valTxtBold}>{invoice.customer.companyName}</Text>
+                      </View>
+                    </View>
+                  ) : null}
+                  {invoice.customer?.gstin ? (
+                    <View style={[styles.tableRow, { borderBottomWidth: 0 }]}>
+                      <View style={[styles.tableCell, styles.cellLabel, { width: '24%' }]}>
+                        <Text style={styles.labelTxt}>GSTIN</Text>
+                      </View>
+                      <View style={[styles.tableCell, { flex: 1, borderRightWidth: 0 }]}>
+                        <Text style={styles.valTxtBold}>{invoice.customer.gstin}</Text>
+                      </View>
+                    </View>
+                  ) : null}
                 </View>
 
                 {/* 5. Section: TRIP DETAILS */}
@@ -801,49 +898,98 @@ export function TaxInvoiceModal({
                     </View>
                   ) : null}
 
-                  {invoice.financials?.tollAmount > 0 ? (
-                    <View style={styles.tableRow}>
-                      <View style={[styles.tableCell, { flex: 1 }]}>
-                        <Text style={styles.valTxt}>Highway Toll Charges (FASTag)</Text>
+                  {Array.isArray(invoice.financials?.additionalChargeItems) &&
+                  invoice.financials.additionalChargeItems.length > 0 ? (
+                    invoice.financials.additionalChargeItems.map((item: any, idx: number) => (
+                      <View key={`extra-item-${idx}`} style={styles.tableRow}>
+                        <View style={[styles.tableCell, { flex: 1 }]}>
+                          <Text style={styles.valTxt}>{item.label}</Text>
+                        </View>
+                        <View style={[styles.tableCell, { width: '28%', alignItems: 'flex-end', borderRightWidth: 0 }]}>
+                          <Text style={styles.amountTxt}>₹{Number(item.amount || 0).toFixed(2)}</Text>
+                        </View>
                       </View>
-                      <View style={[styles.tableCell, { width: '28%', alignItems: 'flex-end', borderRightWidth: 0 }]}>
-                        <Text style={styles.amountTxt}>₹{invoice.financials?.tollAmount?.toFixed(2)}</Text>
-                      </View>
-                    </View>
-                  ) : null}
+                    ))
+                  ) : (
+                    <>
+                      {invoice.financials?.tollAmount > 0 ? (
+                        <View style={styles.tableRow}>
+                          <View style={[styles.tableCell, { flex: 1 }]}>
+                            <Text style={styles.valTxt}>Highway Toll Charges (FASTag)</Text>
+                          </View>
+                          <View style={[styles.tableCell, { width: '28%', alignItems: 'flex-end', borderRightWidth: 0 }]}>
+                            <Text style={styles.amountTxt}>₹{invoice.financials?.tollAmount?.toFixed(2)}</Text>
+                          </View>
+                        </View>
+                      ) : null}
 
-                  {invoice.financials?.parkingAmount > 0 ? (
-                    <View style={styles.tableRow}>
-                      <View style={[styles.tableCell, { flex: 1 }]}>
-                        <Text style={styles.valTxt}>Airport & Parking Charges</Text>
-                      </View>
-                      <View style={[styles.tableCell, { width: '28%', alignItems: 'flex-end', borderRightWidth: 0 }]}>
-                        <Text style={styles.amountTxt}>₹{invoice.financials?.parkingAmount?.toFixed(2)}</Text>
-                      </View>
-                    </View>
-                  ) : null}
+                      {invoice.financials?.parkingAmount > 0 ? (
+                        <View style={styles.tableRow}>
+                          <View style={[styles.tableCell, { flex: 1 }]}>
+                            <Text style={styles.valTxt}>Airport & Parking Charges</Text>
+                          </View>
+                          <View style={[styles.tableCell, { width: '28%', alignItems: 'flex-end', borderRightWidth: 0 }]}>
+                            <Text style={styles.amountTxt}>₹{invoice.financials?.parkingAmount?.toFixed(2)}</Text>
+                          </View>
+                        </View>
+                      ) : null}
 
-                  {invoice.financials?.petFee > 0 ? (
-                    <View style={styles.tableRow}>
-                      <View style={[styles.tableCell, { flex: 1 }]}>
-                        <Text style={styles.valTxt}>Pet Friendly Sanitization Fee</Text>
-                      </View>
-                      <View style={[styles.tableCell, { width: '28%', alignItems: 'flex-end', borderRightWidth: 0 }]}>
-                        <Text style={styles.amountTxt}>₹{invoice.financials?.petFee?.toFixed(2)}</Text>
-                      </View>
-                    </View>
-                  ) : null}
+                      {invoice.financials?.chargingAmount > 0 ? (
+                        <View style={styles.tableRow}>
+                          <View style={[styles.tableCell, { flex: 1 }]}>
+                            <Text style={styles.valTxt}>EV Charging Charges (Driver Added)</Text>
+                          </View>
+                          <View style={[styles.tableCell, { width: '28%', alignItems: 'flex-end', borderRightWidth: 0 }]}>
+                            <Text style={styles.amountTxt}>₹{invoice.financials?.chargingAmount?.toFixed(2)}</Text>
+                          </View>
+                        </View>
+                      ) : null}
 
-                  {invoice.financials?.extraKmAmount > 0 ? (
-                    <View style={styles.tableRow}>
-                      <View style={[styles.tableCell, { flex: 1 }]}>
-                        <Text style={styles.valTxt}>Additional Distance Charges</Text>
-                      </View>
-                      <View style={[styles.tableCell, { width: '28%', alignItems: 'flex-end', borderRightWidth: 0 }]}>
-                        <Text style={styles.amountTxt}>₹{invoice.financials?.extraKmAmount?.toFixed(2)}</Text>
-                      </View>
-                    </View>
-                  ) : null}
+                      {invoice.financials?.foodCharges > 0 ? (
+                        <View style={styles.tableRow}>
+                          <View style={[styles.tableCell, { flex: 1 }]}>
+                            <Text style={styles.valTxt}>Food / Refreshment Charges (Driver Added)</Text>
+                          </View>
+                          <View style={[styles.tableCell, { width: '28%', alignItems: 'flex-end', borderRightWidth: 0 }]}>
+                            <Text style={styles.amountTxt}>₹{invoice.financials?.foodCharges?.toFixed(2)}</Text>
+                          </View>
+                        </View>
+                      ) : null}
+
+                      {invoice.financials?.generalCharges > 0 ? (
+                        <View style={styles.tableRow}>
+                          <View style={[styles.tableCell, { flex: 1 }]}>
+                            <Text style={styles.valTxt}>Additional Charges (Driver Added)</Text>
+                          </View>
+                          <View style={[styles.tableCell, { width: '28%', alignItems: 'flex-end', borderRightWidth: 0 }]}>
+                            <Text style={styles.amountTxt}>₹{invoice.financials?.generalCharges?.toFixed(2)}</Text>
+                          </View>
+                        </View>
+                      ) : null}
+
+                      {invoice.financials?.petFee > 0 ? (
+                        <View style={styles.tableRow}>
+                          <View style={[styles.tableCell, { flex: 1 }]}>
+                            <Text style={styles.valTxt}>Pet Friendly Sanitization Fee</Text>
+                          </View>
+                          <View style={[styles.tableCell, { width: '28%', alignItems: 'flex-end', borderRightWidth: 0 }]}>
+                            <Text style={styles.amountTxt}>₹{invoice.financials?.petFee?.toFixed(2)}</Text>
+                          </View>
+                        </View>
+                      ) : null}
+
+                      {invoice.financials?.extraKmAmount > 0 ? (
+                        <View style={styles.tableRow}>
+                          <View style={[styles.tableCell, { flex: 1 }]}>
+                            <Text style={styles.valTxt}>Additional Distance Charges</Text>
+                          </View>
+                          <View style={[styles.tableCell, { width: '28%', alignItems: 'flex-end', borderRightWidth: 0 }]}>
+                            <Text style={styles.amountTxt}>₹{invoice.financials?.extraKmAmount?.toFixed(2)}</Text>
+                          </View>
+                        </View>
+                      ) : null}
+                    </>
+                  )}
 
                   {/* Taxable Value Warm Peach Highlight Row */}
                   <View style={[styles.tableRow, styles.taxableRowHighlight]}>
@@ -901,11 +1047,50 @@ export function TaxInvoiceModal({
                         Excess Refund: <Text style={{ fontWeight: '800', color: '#047857' }}>₹{(invoice.cancellation.refundAmount ?? 0).toFixed(2)}</Text>
                       </Text>
                     ) : (
-                      <Text style={styles.paymentBadgeTxt}>
-                        Advance: <Text style={{ fontWeight: '800' }}>₹{invoice.financials?.advancePaid?.toFixed(2)} ({invoice.financials?.advanceStatus})</Text>
-                        {'  '}|{'  '}
-                        Balance: <Text style={{ fontWeight: '800' }}>₹{invoice.financials?.balanceDue?.toFixed(2)} ({invoice.financials?.balanceStatus})</Text>
-                      </Text>
+                      <View>
+                        <Text style={styles.paymentBadgeTxt}>
+                          Advance: <Text style={{ fontWeight: '800' }}>₹{invoice.financials?.advancePaid?.toFixed(2)} ({invoice.financials?.advanceStatus})</Text>
+                          {'  '}|{'  '}
+                          Balance: <Text style={{ fontWeight: '800' }}>₹{invoice.financials?.balanceDue?.toFixed(2)} ({invoice.financials?.balanceStatus})</Text>
+                        </Text>
+                        {(() => {
+                          const f = invoice.financials || {};
+                          const computedPending =
+                            typeof f.pendingAmount === 'number'
+                              ? f.pendingAmount
+                              : Math.max(
+                                  0,
+                                  Number(f.grandTotal || 0) -
+                                    (f.advanceStatus === 'PAID' ? Number(f.advancePaid || 0) : 0) -
+                                    (f.balanceStatus === 'PAID' ? Number(f.balanceDue || 0) : 0)
+                                );
+                          return (
+                            <View
+                              style={{
+                                marginTop: 8,
+                                paddingVertical: 6,
+                                paddingHorizontal: 10,
+                                borderRadius: 6,
+                                backgroundColor: computedPending > 0 ? '#fff7ed' : '#ecfdf5',
+                                borderWidth: 1,
+                                borderColor: computedPending > 0 ? '#fed7aa' : '#a7f3d0',
+                              }}
+                            >
+                              <Text
+                                style={{
+                                  fontSize: 11,
+                                  fontWeight: '800',
+                                  color: computedPending > 0 ? '#c2410c' : '#047857',
+                                }}
+                              >
+                                {computedPending > 0
+                                  ? `Pending Amount Yet to Be Paid: ₹${computedPending.toFixed(2)}`
+                                  : 'Payment Status: Paid in Full ✓'}
+                              </Text>
+                            </View>
+                          );
+                        })()}
+                      </View>
                     )}
                   </View>
                 </View>

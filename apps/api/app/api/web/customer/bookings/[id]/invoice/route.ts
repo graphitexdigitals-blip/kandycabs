@@ -70,7 +70,7 @@ export async function GET(
         },
         vehicle: true,
         tripEvents: {
-          where: { type: { in: ['BOOKING_CREATED', 'BOOKING_CANCELLED'] } },
+          where: { type: { in: ['BOOKING_CREATED', 'BOOKING_CANCELLED', 'OTP_VERIFIED', 'TRIP_STARTED', 'TRIP_COMPLETED'] } },
           orderBy: { createdAt: 'desc' },
         },
         payments: {

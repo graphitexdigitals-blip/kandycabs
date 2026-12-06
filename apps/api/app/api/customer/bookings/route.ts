@@ -13,6 +13,7 @@ import {
   parseSafeIsoDate,
 } from '@kandy-cabs/shared';
 import { calculateRouteDistance } from '@/lib/distance';
+import { geocodeAddressServer, resolveStopsCoordinates } from '@/lib/geocode';
 import { isSessionSuperceded, resolveCustomerSession } from '@/lib/auth';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 import { recordCouponUsage } from '@/lib/couponStore';
@@ -131,13 +132,47 @@ export async function POST(req: NextRequest) {
       } catch (e) {}
     }
 
-    if (!pickupAddress || !dropAddress || typeof pickupLat !== 'number' || typeof dropLat !== 'number') {
+    if (!pickupAddress || !dropAddress) {
       const res = NextResponse.json(
         { success: false, message: 'Pickup and drop location details are required' },
         { status: 400 }
       );
       return setCorsHeaders(res);
     }
+
+    let resolvedPickupLat = typeof pickupLat === 'number' && pickupLat !== 0 ? pickupLat : NaN;
+    let resolvedPickupLng = typeof pickupLng === 'number' && pickupLng !== 0 ? pickupLng : NaN;
+    if (!Number.isFinite(resolvedPickupLat) || !Number.isFinite(resolvedPickupLng)) {
+      const geo = await geocodeAddressServer(String(pickupAddress));
+      if (geo) {
+        resolvedPickupLat = geo.lat;
+        resolvedPickupLng = geo.lng;
+      }
+    }
+
+    let resolvedDropLat = typeof dropLat === 'number' && dropLat !== 0 ? dropLat : NaN;
+    let resolvedDropLng = typeof dropLng === 'number' && dropLng !== 0 ? dropLng : NaN;
+    if (!Number.isFinite(resolvedDropLat) || !Number.isFinite(resolvedDropLng)) {
+      const geo = await geocodeAddressServer(String(dropAddress));
+      if (geo) {
+        resolvedDropLat = geo.lat;
+        resolvedDropLng = geo.lng;
+      }
+    }
+
+    if (!Number.isFinite(resolvedPickupLat) || !Number.isFinite(resolvedPickupLng) || !Number.isFinite(resolvedDropLat) || !Number.isFinite(resolvedDropLng)) {
+      const res = NextResponse.json(
+        { success: false, message: 'Unable to locate pickup or drop address. Please pick a location from suggestions.' },
+        { status: 400 }
+      );
+      return setCorsHeaders(res);
+    }
+
+    const rawStopsInput =
+      Array.isArray(body.viaStops) && body.viaStops.length > 0
+        ? body.viaStops
+        : body.stops;
+    const resolvedStops = await resolveStopsCoordinates(rawStopsInput);
 
     // Must have advance payment / order id or idempotency key
     const headerIdemp = req.headers.get('idempotency-key') || req.headers.get('x-idempotency-key');
@@ -163,7 +198,7 @@ export async function POST(req: NextRequest) {
     }
 
     // 2. Authoritative server distance calculation
-    const route = await calculateRouteDistance(pickupLat, pickupLng, dropLat, dropLng);
+    const route = await calculateRouteDistance(resolvedPickupLat, resolvedPickupLng, resolvedDropLat, resolvedDropLng);
     const distanceKm = route.distanceKm;
 
     // 3. Authoritative server fare calculation (with pet friendly convenience fee if requested)
@@ -285,11 +320,11 @@ export async function POST(req: NextRequest) {
           customerId: customer.id,
           tripType,
           pickupAddress,
-          pickupLat,
-          pickupLng,
+          pickupLat: resolvedPickupLat,
+          pickupLng: resolvedPickupLng,
           dropAddress,
-          dropLat,
-          dropLng,
+          dropLat: resolvedDropLat,
+          dropLng: resolvedDropLng,
           scheduledAt: parseSafeIsoDate(scheduledAt),
           distanceKm: (typeof body.exactDistanceKm === 'number' && body.exactDistanceKm > 0) ? body.exactDistanceKm : pricing.billableDistanceKm,
           estimatedFare: effectiveTotalFare,
@@ -338,8 +373,8 @@ export async function POST(req: NextRequest) {
             fleetName: body.fleetName || body.selectedVehicleName || undefined,
             selectedVehicleName: body.selectedVehicleName || body.fleetName || undefined,
             tripType,
-            viaStops: Array.isArray(body.viaStops) ? body.viaStops : (Array.isArray(body.stops) ? body.stops : []),
-            stops: Array.isArray(body.viaStops) ? body.viaStops : (Array.isArray(body.stops) ? body.stops : []),
+            viaStops: resolvedStops,
+            stops: resolvedStops,
             passengers: passengerCount,
             luggage: luggageDetails,
             requestCarrier,

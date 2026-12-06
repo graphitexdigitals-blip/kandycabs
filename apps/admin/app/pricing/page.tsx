@@ -907,7 +907,7 @@ export default function AdminPricingPage() {
                     Airport Transfer Pricing Policy
                   </h3>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-200">
-                    ⚡ 100% As Per KM Rate
+                    100% As Per KM Rate
                   </span>
                 </div>
                 <p className="text-[11px] sm:text-xs text-slate-500">
@@ -933,7 +933,7 @@ export default function AdminPricingPage() {
 
           <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3.5 sm:p-4 space-y-3">
             <div className="flex items-start gap-3">
-              <span className="text-xl">✈️</span>
+              <span className="text-xs font-bold text-sky-700">AIR</span>
               <div className="space-y-1">
                 <span className="text-xs font-black uppercase tracking-wider text-emerald-950 block">
                   Per-KM Tariff Billing Active For All Airport Transfers

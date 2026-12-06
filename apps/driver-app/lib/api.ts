@@ -71,33 +71,6 @@ export const DEFAULT_EMULATOR_HOST = '10.0.2.2';
 export const DEFAULT_LOCAL_URL = 'http://127.0.0.1:3001';
 
 export function resolveDefaultApiUrl(): string {
-  // 1. In Expo dev client / Expo Go, dynamically detect the host machine IP
-  if (__DEV__) {
-    const hostUri = Constants.expoConfig?.hostUri || (Constants as any)?.manifest?.debuggerHost || (Constants as any)?.expoGoConfig?.debuggerHost;
-    if (hostUri) {
-      const host = hostUri.split(':')[0];
-      if (host && host !== '127.0.0.1' && host !== 'localhost') {
-        return `http://${host}:3001`;
-      }
-    }
-  }
-
-  // 2. EXPO_PUBLIC_API_URL from environment
-  const envUrl = process.env.EXPO_PUBLIC_API_URL;
-  if (envUrl && envUrl.startsWith('http')) {
-    if (__DEV__ && (envUrl.includes('127.0.0.1') || envUrl.includes('localhost'))) {
-      const hostUri = Constants.expoConfig?.hostUri || (Constants as any)?.manifest?.debuggerHost;
-      if (hostUri) {
-        const host = hostUri.split(':')[0];
-        if (host && host !== '127.0.0.1' && host !== 'localhost') {
-          return envUrl.replace(/127\.0\.0\.1|localhost/, host).replace(/\/+$/, '');
-        }
-      }
-    }
-    return envUrl.replace(/\/+$/, '');
-  }
-
-  // 3. Fallback for emulator vs physical device
   const isPhysicalPhone =
     Constants.isDevice ||
     (Platform.OS === 'android' &&
@@ -105,13 +78,36 @@ export function resolveDefaultApiUrl(): string {
       !Platform.constants?.Model?.toLowerCase().includes('sdk') &&
       !Platform.constants?.Model?.toLowerCase().includes('emulator'));
 
-  if (Platform.OS === 'android') {
-    if (isPhysicalPhone) {
-      return `http://192.168.1.3:3001`;
-    }
-    return 'http://10.0.2.2:3001';
+  // On Android Emulator, always connect directly to host PC's local API via 10.0.2.2:3001
+  if (Platform.OS === 'android' && !isPhysicalPhone) {
+    return `http://${DEFAULT_EMULATOR_HOST}:3001`;
   }
-  return `http://192.168.1.3:3001`;
+
+  // In standalone Release builds on physical phones (!__DEV__), prefer production HTTPS URL
+  const envUrl = process.env.EXPO_PUBLIC_API_URL;
+  if (!__DEV__) {
+    if (envUrl && envUrl.startsWith('https://')) {
+      return envUrl.replace(/\/+$/, '');
+    }
+    return PROD_API_URL;
+  }
+
+  // 1. In Expo dev client / Expo Go, dynamically detect the host machine IP
+  const hostUri = Constants.expoConfig?.hostUri || (Constants as any)?.manifest?.debuggerHost || (Constants as any)?.expoGoConfig?.debuggerHost;
+  if (hostUri) {
+    const host = hostUri.split(':')[0];
+    if (host && host !== '127.0.0.1' && host !== 'localhost') {
+      return `http://${host}:3001`;
+    }
+  }
+
+  // 2. EXPO_PUBLIC_API_URL from environment
+  if (envUrl && envUrl.startsWith('http')) {
+    return envUrl.replace(/\/+$/, '');
+  }
+
+  // 3. Fallback for physical device
+  return `http://${DEFAULT_LAN_HOST}:3001`;
 }
 
 export const DEFAULT_LAN_URL = resolveDefaultApiUrl();
@@ -197,8 +193,15 @@ export function handleDriverSessionTerminated(message?: string) {
 
 class ResilientDriverApiClient extends KandyApiClient {
   async fetch<T = any>(endpoint: string, options: RequestInit = {}): Promise<T> {
+    const current = this.getBaseUrl();
+    const isLocal = current.includes('192.168.') || current.includes('10.0.') || current.includes('localhost') || current.includes('127.0.0.1');
+    const reqOptions = {
+      timeoutMs: isLocal ? 15000 : 25000,
+      ...options,
+    } as RequestInit;
+
     try {
-      return await super.fetch<T>(endpoint, options);
+      return await super.fetch<T>(endpoint, reqOptions);
     } catch (err: any) {
       if (
         err?.code === 'SESSION_TERMINATED' ||
@@ -209,18 +212,30 @@ class ResilientDriverApiClient extends KandyApiClient {
         throw err;
       }
 
-      const current = this.getBaseUrl();
-      const isLocal = current.includes('192.168.') || current.includes('10.0.') || current.includes('localhost') || current.includes('127.0.0.1');
-
-      // If local server timed out or failed (e.g. driver switched from Wi-Fi to 4G cellular), fail over to production
+      // If local LAN server timed out on emulator, try 10.0.2.2 / 127.0.0.1 first in __DEV__, then production
       if (isLocal) {
+        if (__DEV__ && !current.includes('10.0.2.2') && !current.includes('127.0.0.1')) {
+          const emuUrl = `http://${DEFAULT_EMULATOR_HOST}:3001${endpoint.startsWith('/') ? '' : '/'}${endpoint}`;
+          try {
+            const res = await super.fetch<T>(emuUrl, { timeoutMs: 5000, ...options } as any);
+            activeBaseUrl = `http://${DEFAULT_EMULATOR_HOST}:3001`;
+            return res;
+          } catch (_) {
+            // Try adb-reversed localhost next
+            const localUrl = `${DEFAULT_LOCAL_URL}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`;
+            try {
+              const res = await super.fetch<T>(localUrl, { timeoutMs: 5000, ...options } as any);
+              activeBaseUrl = DEFAULT_LOCAL_URL;
+              return res;
+            } catch (_) {
+            }
+          }
+        }
         console.warn(`[driverApiClient] Primary local API (${current}) failed, trying fallback to ${PROD_API_URL}...`);
         const fallbackUrl = `${PROD_API_URL}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`;
         try {
-          const res = await super.fetch<T>(fallbackUrl, options);
-          if (!__DEV__) {
-            activeBaseUrl = PROD_API_URL;
-          }
+          const res = await super.fetch<T>(fallbackUrl, { timeoutMs: 25000, ...options } as any);
+          activeBaseUrl = PROD_API_URL;
           return res;
         } catch (_) {
           throw err;

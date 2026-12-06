@@ -305,6 +305,9 @@ export default function BookingFunnelScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const params = useLocalSearchParams();
+  const editBookingId = typeof params.editBookingId === 'string' ? params.editBookingId : '';
+  const isEditMode = Boolean(editBookingId);
+  const [updatingBooking, setUpdatingBooking] = useState(false);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const isSmallDevice = width < 380;
@@ -624,6 +627,86 @@ export default function BookingFunnelScreen() {
     params.isHandicapped === 'true' || /handicap|wheelchair|disabilit/i.test(specialReqParam)
   );
   const [pickupNotes, setPickupNotes] = useState<string>(specialReqParam);
+
+  const hydratedEditBookingRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!editBookingId || hydratedEditBookingRef.current === editBookingId) return;
+    hydratedEditBookingRef.current = editBookingId;
+
+    let meta: any = {};
+    if (typeof params.editMetaJson === 'string' && params.editMetaJson.trim()) {
+      try {
+        meta = JSON.parse(params.editMetaJson);
+      } catch {}
+    }
+
+    const eName = meta.passengerName || (params.editCustomerName as string) || '';
+    if (eName) setPassengerName(String(eName));
+
+    const ePhoneRaw = String(meta.passengerPhone || (params.editCustomerPhone as string) || '').replace(/\D/g, '').slice(-10);
+    if (ePhoneRaw.length === 10) {
+      setPassengerPhone(`+91 ${ePhoneRaw.slice(0, 5)} ${ePhoneRaw.slice(5)}`);
+    }
+
+    const eEmail = meta.customerEmail || (params.editCustomerEmail as string) || '';
+    if (eEmail) setPassengerEmail(String(eEmail));
+
+    if (meta.alternatePhone) setAlternatePhone(String(meta.alternatePhone));
+    if (meta.alternateEmail) {
+      setAlternateEmail(String(meta.alternateEmail));
+      setShowAlternateEmail(true);
+    }
+    if (meta.companyName) setCompanyName(String(meta.companyName));
+    if (meta.gstin) {
+      setGstin(String(meta.gstin));
+      setShowGst(true);
+    }
+    if (meta.flightNumber) setFlightNumber(String(meta.flightNumber));
+
+    const ePax = Number(meta.passengers ?? params.editPassengers ?? 0);
+    if (ePax > 0) setPassengerCount(ePax);
+
+    const lugStr = String(meta.luggageDetails || meta.luggage || params.editLuggage || '');
+    if (lugStr) {
+      const nextCounts: Record<LuggageKey, number> = { small: 0, medium: 0, large: 0, extraLarge: 0 };
+      const sm = lugStr.match(/small[^0-9]*(\d+)/i);
+      const md = lugStr.match(/medium[^0-9]*(\d+)/i);
+      const lg = lugStr.match(/(?:^|[^a-z])large[^0-9]*(\d+)/i);
+      const xl = lugStr.match(/extra\s*large[^0-9]*(\d+)/i);
+      if (sm) nextCounts.small = Number(sm[1]) || 0;
+      if (md) nextCounts.medium = Number(md[1]) || 0;
+      if (lg) nextCounts.large = Number(lg[1]) || 0;
+      if (xl) nextCounts.extraLarge = Number(xl[1]) || 0;
+      const sumParsed = nextCounts.small + nextCounts.medium + nextCounts.large + nextCounts.extraLarge;
+      if (sumParsed === 0) {
+        const bagMatch = lugStr.match(/(\d+)\s*bag/i);
+        if (bagMatch) {
+          nextCounts.medium = Number(bagMatch[1]) || 0;
+        }
+      }
+      if (Object.values(nextCounts).some((v) => v > 0)) {
+        setLuggageCounts(nextCounts);
+      }
+    }
+
+    if (meta.hasCarrier) setRequestCarrier(true);
+    if (meta.hasPet) {
+      setIsPetFriendly(true);
+      if (meta.petType === 'cat' || meta.petType === 'dog' || meta.petType === 'bird') {
+        setSelectedPetType(meta.petType);
+      }
+    }
+    if (meta.isSeniorCitizen) setIsSeniorCitizen(true);
+    if (meta.isBabyOnBoard) setIsBabyOnBoard(true);
+    if (meta.isPregnancyFriendly) setIsPregnancyFriendly(true);
+    if (meta.isAccessibilityAssistance) setIsHandicapped(true);
+    if (meta.needReturnJourney) setNeedReturnJourney(true);
+    if (meta.needAirportDrop) setNeedAirportDrop(true);
+    if (meta.needAirportPickup) setNeedAirportPickup(true);
+    if (meta.notes || params.editNotes) {
+      setPickupNotes(String(meta.notes || params.editNotes || ''));
+    }
+  }, [editBookingId]);
 
   // Luggage Capacity Modal & Refs for Special Notes Navigation
   const [showLuggageAlertModal, setShowLuggageAlertModal] = useState<boolean>(false);
@@ -1949,7 +2032,68 @@ function buildRazorpayCheckoutHtml(data: {
   const payableAmount = paymentOption === 'FULL' ? totalFare : advanceAmount;
   const dueToDriver = paymentOption === 'FULL' ? 0 : balanceAmount;
 
-  // Proceed to Step 2
+  const handleUpdateExistingBooking = async () => {
+    if (!editBookingId) return;
+    setUpdatingBooking(true);
+    try {
+      const scheduledAt = createSafeScheduledIso(pickupDate, pickupTime);
+      const cleanPhone = passengerPhone.replace(/\D/g, '').slice(-10);
+      const totalBags = Object.values(luggageCounts).reduce((a, b) => a + b, 0);
+      const res = await customerApiClient.fetch(`/api/customer/bookings/${editBookingId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          scheduledAt,
+          category: vehicleInfo.category,
+          fleetId: rawCategory,
+          fleetName: customVehicleName,
+          selectedVehicleName: customVehicleName,
+          fuelType:
+            (params.fuelType as string)?.toUpperCase() ||
+            (vehicleInfo.category === VehicleCategory.HATCHBACK ? FuelType.CNG : FuelType.DIESEL),
+          estimatedFare: totalFare,
+          customerName: passengerName.trim(),
+          customerPhone: cleanPhone,
+          customerEmail: passengerEmail.trim() || undefined,
+          alternatePhone: alternatePhone.trim() || undefined,
+          companyName: companyName.trim() || undefined,
+          gstin: gstin.trim() || undefined,
+          passengers: passengerCount,
+          luggage: totalBags > 0 ? `${totalBags} Bags` : luggageDetailsParam,
+          luggageDetails: selectedLuggageSummary || undefined,
+          hasCarrier: requestCarrier,
+          hasPet: isPetFriendly,
+          petType: isPetFriendly ? selectedPetType : undefined,
+          isSeniorCitizen,
+          isBabyOnBoard,
+          isPregnancyFriendly,
+          isAccessibilityAssistance: isHandicapped,
+          needReturnJourney,
+          needAirportDrop,
+          needAirportPickup,
+          flightNumber: flightNumber.trim() || undefined,
+          alternateEmail: alternateEmail.trim() || undefined,
+          notes: pickupNotes.trim() || (params.editNotes as string) || undefined,
+        }),
+      });
+
+      if (res && res.success) {
+        Alert.alert(
+          'Booking Updated',
+          res.message || 'Your trip details have been updated successfully.',
+          [{ text: 'OK', onPress: () => router.replace('/my-bookings') }]
+        );
+      } else {
+        Alert.alert('Update Failed', res?.message || 'Unable to update booking. Please try again.');
+      }
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Failed to update booking.');
+    } finally {
+      setUpdatingBooking(false);
+    }
+  };
+
+  // Proceed to Step 2 (or Update existing booking when in Edit Mode)
   const handleProceedToStep2 = () => {
     if (passengerCount <= 0) {
       setShowTravellersRequiredModal(true);
@@ -1978,6 +2122,11 @@ function buildRazorpayCheckoutHtml(data: {
     }
     if (!customerTokenStorage.getToken() && cleanPhone.length === 10) {
       customerTokenStorage.setToken('token-' + cleanPhone);
+    }
+
+    if (isEditMode) {
+      handleUpdateExistingBooking();
+      return;
     }
 
     setStep(2);
@@ -3901,18 +4050,27 @@ function buildRazorpayCheckoutHtml(data: {
               </Text>
             </View>
 
-            {/* Bottom CTA: Continue to Review & Pay / Send Booking Approval Request */}
+            {/* Bottom CTA: Update (Edit Mode) or Continue to Review & Pay */}
             <TouchableOpacity
-              style={styles.continueToReviewBtn}
+              style={[styles.continueToReviewBtn, updatingBooking && { opacity: 0.7 }]}
               activeOpacity={0.85}
+              disabled={updatingBooking}
               onPress={handleProceedToStep2}
             >
-              <Text style={styles.continueToReviewText} numberOfLines={1} adjustsFontSizeToFit={true}>
-                {isLargeFleetApproval
-                  ? t('passengerDetails.sendBookingApproval', { defaultValue: 'Send Booking Approval Request' })
-                  : t('passengerDetails.continueToReview', { defaultValue: 'Continue to Review & Pay' })}
-              </Text>
-              <Ionicons name="chevron-forward" size={18} color="#ffffff" style={{ marginLeft: 6 }} />
+              {updatingBooking ? (
+                <ActivityIndicator size="small" color="#ffffff" />
+              ) : (
+                <>
+                  <Text style={styles.continueToReviewText} numberOfLines={1} adjustsFontSizeToFit={true}>
+                    {isEditMode
+                      ? t('common.update', { defaultValue: 'Update' })
+                      : isLargeFleetApproval
+                        ? t('passengerDetails.sendBookingApproval', { defaultValue: 'Send Booking Approval Request' })
+                        : t('passengerDetails.continueToReview', { defaultValue: 'Continue to Review & Pay' })}
+                  </Text>
+                  <Ionicons name="chevron-forward" size={18} color="#ffffff" style={{ marginLeft: 6 }} />
+                </>
+              )}
             </TouchableOpacity>
           </View>
         )}
@@ -5454,12 +5612,12 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: '#cbd5e1',
     shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.03,
-    shadowRadius: 6,
-    elevation: 1,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.14,
+    shadowRadius: 8,
+    elevation: 6,
   },
   userAvatarBox: {
     width: 40,
@@ -5519,15 +5677,15 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: '#cbd5e1',
     paddingHorizontal: 14,
     paddingVertical: 12,
     marginBottom: 0,
     shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.14,
+    shadowRadius: 8,
+    elevation: 6,
   },
   topSummaryUpperRow: {
     flexDirection: 'row',
@@ -5696,15 +5854,15 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: '#cbd5e1',
     paddingHorizontal: 14,
     paddingVertical: 13,
     marginBottom: 0,
     shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.03,
-    shadowRadius: 6,
-    elevation: 1,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.14,
+    shadowRadius: 8,
+    elevation: 6,
   },
   leadPassengerHeaderRow: {
     flexDirection: 'row',
@@ -5803,13 +5961,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: '#cbd5e1',
     padding: 12,
     shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.02,
-    shadowRadius: 4,
-    elevation: 1,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.14,
+    shadowRadius: 8,
+    elevation: 6,
   },
   subCardHeader: {
     flexDirection: 'row',
@@ -6041,13 +6199,13 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 8,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: '#cbd5e1',
     marginTop: 0,
     shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.03,
-    shadowRadius: 4,
-    elevation: 1,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.14,
+    shadowRadius: 8,
+    elevation: 6,
   },
   passengerSummaryHeader: {
     flexDirection: 'row',
@@ -8078,15 +8236,15 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: '#cbd5e1',
     paddingHorizontal: 14,
     paddingVertical: 13,
     marginBottom: 0,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.14,
+    shadowRadius: 8,
+    elevation: 6,
   },
   requirementsTriggerTopRow: {
     flexDirection: 'row',

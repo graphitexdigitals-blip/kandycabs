@@ -9,11 +9,16 @@ export interface BookingDetailsMetadata {
   notes?: string;
   passengers?: number;
   luggage?: string;
+  luggageDetails?: string;
+  selectedVehicleName?: string;
+  fuelType?: string;
   hasCarrier: boolean;
   hasPet: boolean;
   petType?: string;
   petFee: number;
   flightNumber?: string;
+  customerEmail?: string;
+  alternatePhone?: string;
   alternateEmail?: string;
   companyName?: string;
   gstin?: string;
@@ -101,10 +106,15 @@ export function getBookingMetadata(booking: any): BookingDetailsMetadata {
   let notes = booking?.notes;
   let passengers = booking?.passengers;
   let luggage = booking?.luggage;
+  let luggageDetails = booking?.luggageDetails;
+  let selectedVehicleName = booking?.selectedVehicleName || booking?.fleetName;
+  let fuelType = booking?.fuelType;
   let source = booking?.source;
   let passengerPhone = booking?.passengerPhone;
   let passengerName = booking?.passengerName;
   let flightNumber = booking?.flightNumber ? String(booking.flightNumber).trim().toUpperCase() : undefined;
+  let customerEmail = booking?.customerEmail ? String(booking.customerEmail).trim() : undefined;
+  let alternatePhone = booking?.alternatePhone ? String(booking.alternatePhone).trim() : undefined;
   let alternateEmail = booking?.alternateEmail ? String(booking.alternateEmail).trim() : undefined;
   let companyName = booking?.companyName ? String(booking.companyName).trim() : undefined;
   let gstin = booking?.gstin ? String(booking.gstin).trim().toUpperCase() : undefined;
@@ -144,10 +154,17 @@ export function getBookingMetadata(booking: any): BookingDetailsMetadata {
         if (!notes && p.notes) notes = p.notes;
         if (!passengers && p.passengers) passengers = p.passengers;
         if (!luggage && p.luggage) luggage = p.luggage;
+        if (!luggageDetails && p.luggageDetails) luggageDetails = String(p.luggageDetails).trim();
+        if (!selectedVehicleName && (p.selectedVehicleName || p.fleetName)) {
+          selectedVehicleName = String(p.selectedVehicleName || p.fleetName).trim();
+        }
+        if (!fuelType && p.fuelType) fuelType = String(p.fuelType).trim().toUpperCase();
         if (!source && p.source) source = p.source;
-        if (!passengerPhone && p.passengerPhone) passengerPhone = String(p.passengerPhone).trim();
-        if (!passengerName && p.passengerName) passengerName = String(p.passengerName).trim();
+        if (!passengerPhone && (p.passengerPhone || p.customerPhone)) passengerPhone = String(p.passengerPhone || p.customerPhone).trim();
+        if (!passengerName && (p.passengerName || p.customerName)) passengerName = String(p.passengerName || p.customerName).trim();
         if (!flightNumber && p.flightNumber) flightNumber = String(p.flightNumber).trim().toUpperCase();
+        if (!customerEmail && (p.customerEmail || p.email)) customerEmail = String(p.customerEmail || p.email).trim();
+        if (!alternatePhone && p.alternatePhone) alternatePhone = String(p.alternatePhone).trim();
         if (!alternateEmail && p.alternateEmail) alternateEmail = String(p.alternateEmail).trim();
         if (!companyName && p.companyName) companyName = String(p.companyName).trim();
         if (!gstin && p.gstin) gstin = String(p.gstin).trim().toUpperCase();
@@ -243,11 +260,16 @@ export function getBookingMetadata(booking: any): BookingDetailsMetadata {
     notes,
     passengers,
     luggage,
+    luggageDetails,
+    selectedVehicleName,
+    fuelType,
     hasCarrier,
     hasPet,
     petType,
     petFee,
     flightNumber,
+    customerEmail,
+    alternatePhone,
     alternateEmail,
     companyName,
     gstin,

@@ -30,12 +30,17 @@ import { CircularImageCropperModal } from '../components/CircularImageCropperMod
 import { LanguageSelectionModal } from '../components/LanguageSelectionModal';
 import { formatTitleCase } from '../constants/typography';
 
-let ImagePicker: any = null;
-try {
-  ImagePicker = require('expo-image-picker');
-} catch {
-  // Not bundled in native APK
-}
+const getImagePicker = (): any => {
+  try {
+    const { requireOptionalNativeModule } = require('expo-modules-core');
+    if (typeof requireOptionalNativeModule === 'function' && !requireOptionalNativeModule('ExponentImagePicker')) {
+      return null;
+    }
+    return require('expo-image-picker');
+  } catch {
+    return null;
+  }
+};
 
 const cleanCustomerName = (n: string | null | undefined, phone?: string | null): string => {
   if (n) {
@@ -170,6 +175,7 @@ export default function ProfileScreen() {
   };
 
   const handlePickImage = async () => {
+    const ImagePicker = getImagePicker();
     if (!ImagePicker || !ImagePicker.requestMediaLibraryPermissionsAsync) {
       Alert.alert(
         'Photo Upload Unavailable',

@@ -531,7 +531,7 @@ export default function CancellationPage() {
               {/* Information Grid */}
               <div className="p-5 rounded-2xl bg-amber-50 border border-amber-200 space-y-3">
                 <div className="flex items-center gap-2.5">
-                  <span className="text-amber-600 text-base font-bold">⚠️</span>
+                  <span className="text-amber-600 text-xs font-bold">!</span>
                   <h4 className="text-xs font-black text-amber-950 uppercase tracking-wide">
                     Advance Policy Rules for {selectedTripMeta.label}
                   </h4>

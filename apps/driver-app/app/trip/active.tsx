@@ -12,12 +12,14 @@ import {
   StatusBar,
   Alert,
   BackHandler,
+  useWindowDimensions,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from '../../components/SafeLinearGradient';
 import { TripFlowHeader } from '../../components/TripFlowHeader';
+import { SlideToAccept } from '../../components/SlideToAccept';
 import { useTranslation } from 'react-i18next';
 import { OlaRouteMapView } from '../../components/OlaRouteMapView';
 import { getDistanceInMeters } from '@kandy-cabs/shared';
@@ -89,47 +91,63 @@ const formatSessionTimeRange = (s: any) => {
   return `${dayName}, ${ordinal} ${ampm} • ${cleanStart}–${stop}`;
 };
 
+const activeBookingCache = new Map<string, any>();
+
 export default function DriverTripActiveScreen() {
   const router = useRouter();
+  const routerRef = useRef(router);
+  routerRef.current = router;
+  const scrollViewRef = useRef<ScrollView>(null);
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const { t } = useTranslation();
   const topInset = Math.max(insets.top, Platform.OS === 'android' ? (StatusBar.currentHeight || 24) : 0);
+  const mapViewportHeight = Math.max(420, windowHeight - topInset - 134);
   const { bookingId } = useLocalSearchParams<{ bookingId: string }>();
-  const [booking, setBooking] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const initialCached = bookingId ? activeBookingCache.get(bookingId) : undefined;
+  const [booking, setBooking] = useState<any>(initialCached || null);
+  const [loading, setLoading] = useState(!initialCached);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [sliderKey, setSliderKey] = useState(0);
+  const [isAtBottom, setIsAtBottom] = useState(false);
 
   const fetchTrip = useCallback(async () => {
-    if (!bookingId) return;
+    setErrorMsg(null);
     try {
       const res = await driverApiClient.fetch('/api/driver/status');
-      if (res.success && res.activeBooking && res.activeBooking.id === bookingId) {
-        const s = res.activeBooking.status;
+      const active = res?.activeBooking;
+      const targetId = bookingId || active?.id;
+
+      if (res?.success && active && (!bookingId || active.id === bookingId)) {
+        const s = active.status;
         // If already completed in DB, go home — don't re-show trip screen
         if (s === 'COMPLETED' || s === 'TRIP_COMPLETED' || s === 'TRIP_ENDED') {
-          router.replace('/dashboard');
+          activeBookingCache.delete(active.id);
+          routerRef.current.replace('/dashboard');
           return;
         }
         // If destination was already reached & confirmed, advance to complete/drop screen
         const hasReachedDest =
-          res.activeBooking.isDestinationReached ||
-          isTripDestinationReachedSync(bookingId) ||
-          (await isTripDestinationReached(bookingId)) ||
-          res.activeBooking.tripEvents?.some(
+          active.isDestinationReached ||
+          (targetId ? isTripDestinationReachedSync(targetId) : false) ||
+          (targetId ? await isTripDestinationReached(targetId) : false) ||
+          active.tripEvents?.some(
             (e: any) => e.type === 'DRIVER_ARRIVED_AT_DESTINATION' || e.type === 'DESTINATION_REACHED'
           );
         if (hasReachedDest) {
-          router.replace({ pathname: '/trip/complete', params: { bookingId } });
+          routerRef.current.replace({ pathname: '/trip/complete', params: { bookingId: targetId } });
           return;
         }
         // If not on-trip yet, redirect back to pickup/OTP screen
         if (s !== 'TRIP_STARTED' && s !== 'IN_PROGRESS' && s !== 'ON_TRIP') {
-          router.replace({ pathname: '/trip/start', params: { bookingId } });
+          routerRef.current.replace({ pathname: '/trip/start', params: { bookingId: targetId } });
           return;
         }
-        setBooking(res.activeBooking);
-        if (res.activeBooking?.waitingState) {
-          const ws = res.activeBooking.waitingState;
-          const id = res.activeBooking.id;
+        activeBookingCache.set(active.id, active);
+        setBooking(active);
+        if (active?.waitingState) {
+          const ws = active.waitingState;
+          const id = active.id;
           const currentLocal = getTripWaitingStateSync(id);
           if (!currentLocal || (!currentLocal.sessions?.length && ws.sessions?.length)) {
             setTripWaitingState(id, ws);
@@ -138,16 +156,20 @@ export default function DriverTripActiveScreen() {
             setDisplaySeconds(ws.totalAccumulatedSeconds || 0);
           }
         }
-      } else if (res.success && !res.activeBooking) {
+      } else if (res?.success && !active) {
         // No active booking — trip must be done, go home
-        router.replace('/dashboard');
+        if (bookingId) activeBookingCache.delete(bookingId);
+        routerRef.current.replace('/dashboard');
+      } else {
+        setErrorMsg(res?.message || 'Unable to load active trip details.');
       }
     } catch (err) {
       console.error('Failed to fetch active trip:', err);
+      setErrorMsg('Connection error while loading trip. Please retry.');
     } finally {
       setLoading(false);
     }
-  }, [bookingId, router]);
+  }, [bookingId]);
 
   useEffect(() => {
     fetchTrip();
@@ -193,6 +215,18 @@ export default function DriverTripActiveScreen() {
   };
 
   const handleProceedToComplete = () => {
+    if (isWaitingActive) {
+      setSliderKey((k) => k + 1);
+      Alert.alert(
+        t('active_trip.stop_waiting_title', 'Stop Waiting First'),
+        t(
+          'active_trip.stop_waiting_msg',
+          'Customer waiting timer is still running. Please stop the waiting timer before marking Reached Destination.'
+        )
+      );
+      return;
+    }
+
     const targetBookingId = bookingId || booking?.id;
     Alert.alert(
       t('active_trip.confirm_destination_title', 'Confirm Destination Reached'),
@@ -201,6 +235,7 @@ export default function DriverTripActiveScreen() {
         {
           text: t('active_trip.cancel'),
           style: 'cancel',
+          onPress: () => setSliderKey((k) => k + 1),
         },
         {
           text: t('active_trip.confirm_and_complete'),
@@ -738,10 +773,44 @@ export default function DriverTripActiveScreen() {
     );
   };
 
-  if (loading || !booking) {
+  if (loading && !booking) {
     return (
       <View style={[styles.container, { justifyContent: 'center' }]}>
         <ActivityIndicator size="large" color="#f59e0b" />
+      </View>
+    );
+  }
+
+  if (!booking) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center', padding: 24 }]}>
+        <Ionicons name="alert-circle-outline" size={44} color="#f59e0b" style={{ marginBottom: 12 }} />
+        <Text style={{ fontSize: 15, fontWeight: '700', color: '#0f172a', textAlign: 'center', marginBottom: 16 }}>
+          {errorMsg || 'Unable to load active trip.'}
+        </Text>
+        <TouchableOpacity
+          onPress={() => {
+            setLoading(true);
+            fetchTrip();
+          }}
+          style={{
+            backgroundColor: '#059669',
+            paddingHorizontal: 24,
+            paddingVertical: 12,
+            borderRadius: 8,
+            marginBottom: 10,
+          }}
+          activeOpacity={0.85}
+        >
+          <Text style={{ color: '#ffffff', fontWeight: '800', fontSize: 14 }}>Retry</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => router.replace('/dashboard')}
+          style={{ paddingHorizontal: 18, paddingVertical: 10 }}
+          activeOpacity={0.8}
+        >
+          <Text style={{ color: '#64748b', fontWeight: '700', fontSize: 13 }}>Back to Dashboard</Text>
+        </TouchableOpacity>
       </View>
     );
   }
@@ -754,23 +823,27 @@ export default function DriverTripActiveScreen() {
       <TripFlowHeader currentStep={5} />
 
       <ScrollView
+        ref={scrollViewRef}
         style={styles.scrollArea}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        scrollEnabled={isAtBottom}
+        scrollEventThrottle={16}
+        onScroll={(e) => {
+          const y = e.nativeEvent.contentOffset.y;
+          setIsAtBottom(y > 24);
+        }}
       >
-        {/* Destination Drop Point Card & Navigation (Top Placement) */}
+        {/* Destination Drop Point Card & Navigation */}
         <View style={styles.dropCard}>
-          <View style={styles.dropHeaderRow}>
-            <Ionicons name="location-sharp" size={16} color="#059669" />
-            <Text style={styles.dropCardLabel}>{t('active_trip.destination_drop_point')}</Text>
-          </View>
-          
-          <Text style={styles.dropAddressText} numberOfLines={2}>
-            {booking.dropAddress || 'Destination Drop Location'}
-          </Text>
-
           {/* Real Interactive Ola Maps View with Pinch & Zoom */}
-          <View style={{ marginTop: 12 }}>
+          <View
+            style={
+              waitingSessions.length > 0
+                ? { height: mapViewportHeight, position: 'relative' }
+                : { flex: 1, minHeight: 320, position: 'relative' }
+            }
+          >
             <OlaRouteMapView
               driverLocation={currentCoords}
               destinationLocation={
@@ -780,230 +853,172 @@ export default function DriverTripActiveScreen() {
               }
               destinationAddress={booking.dropAddress || 'Destination Drop Location'}
               isPickup={false}
-              height={230}
+              fillHeight
+              borderRadius={0}
+              viaStops={booking ? parseViaStops(booking) : []}
+              topControlsOffset={78}
+              bottomControlsOffset={64}
               onOpenNavigation={openDropNavigation}
             />
-          </View>
 
-          {/* Row 1: Quick Actions (Breakdown & Call KandyCabs) */}
-          <View style={styles.emergencyActionsRow}>
-            {/* 1. Breakdown Pill */}
-            <TouchableOpacity
-              style={styles.breakdownPillButton}
-              onPress={handleVehicleBreakdown}
-              activeOpacity={0.82}
-            >
-              <Ionicons name="warning" size={16} color="#dc2626" style={{ marginRight: 6 }} />
-              <Text
-                style={styles.breakdownPillText}
-                numberOfLines={1}
-              >
-                {t('active_trip.vehicle_breakdown', 'Breakdown')}
-              </Text>
-              <Ionicons name="chevron-forward" size={14} color="#64748b" style={{ marginLeft: 'auto' }} />
-            </TouchableOpacity>
-
-            {/* 2. KandyCabs Helpline Pill */}
-            <TouchableOpacity
-              style={styles.callSupportPillButton}
-              onPress={handleCallKandyCabs}
-              activeOpacity={0.82}
-            >
-              <Ionicons name="call" size={16} color="#16a34a" style={{ marginRight: 6 }} />
-              <Text
-                style={styles.callSupportPillText}
-                numberOfLines={1}
-              >
-                {t('active_trip.call_kandy_cabs', 'KandyCabs')}
-              </Text>
-              <Ionicons name="chevron-forward" size={14} color="#64748b" style={{ marginLeft: 'auto' }} />
-            </TouchableOpacity>
-          </View>
-
-          {/* Row 2: Customer Waiting + Start Capsule (Redesigned Pill with Orange Clock & Rounded Gradient CTA) */}
-          <View style={styles.waitingCapsuleCombined}>
-            <TouchableOpacity
-              style={styles.waitingCapsuleNavySide}
-              onPress={isWaitingActive ? handleStopWaiting : handleStartWaiting}
-              activeOpacity={0.85}
-            >
-              <Ionicons
-                name={isWaitingActive ? 'time' : 'time-outline'}
-                size={20}
-                color="#FF6500"
-                style={{ marginRight: 8 }}
+            {/* Floating inside map at top: REACHED DESTINATION Slider */}
+            <View style={styles.mapTopSliderOverlay} pointerEvents="box-none">
+              <SlideToAccept
+                key={sliderKey}
+                onAccept={handleProceedToComplete}
+                title={t('active_trip.reached_destination', 'REACHED DESTINATION')}
+                acceptingTitle={t('active_trip.reached_destination', 'REACHED DESTINATION')}
               />
-              <Text
-                style={styles.waitingCapsuleNavyLabel}
-                numberOfLines={1}
-              >
-                {isWaitingActive
-                  ? `${getOrdinal(waitingSessions.length + 1)} Waiting: ${formatTimerDisplay(currentSessionSeconds)}`
-                  : waitingSessions.length > 0
-                  ? `Customer Waiting (${formatTimerDisplay(totalAccumulatedSeconds)})`
-                  : 'Customer Waiting'}
-              </Text>
-            </TouchableOpacity>
+            </View>
 
-            <TouchableOpacity
-              onPress={isWaitingActive ? handleStopWaiting : handleStartWaiting}
-              activeOpacity={0.88}
-              style={styles.waitingStartBtnTouchWrap}
-            >
-              <LinearGradient
-                colors={isWaitingActive ? ['#ef4444', '#dc2626'] : ['#FFA000', '#FF4E00']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0.8 }}
-                style={styles.waitingStartBtnGradient}
+            {/* Scroll to bottom / back to top button above Start */}
+            {(waitingSessions.length > 0 || parseViaStops(booking).length > 0) && (
+              <TouchableOpacity
+                style={styles.scrollToBottomBtn}
+                onPress={() => {
+                  if (isAtBottom) {
+                    scrollViewRef.current?.scrollTo({ y: 0, animated: true });
+                    setIsAtBottom(false);
+                  } else {
+                    scrollViewRef.current?.scrollToEnd({ animated: true });
+                    setIsAtBottom(true);
+                  }
+                }}
+                activeOpacity={0.85}
+                accessibilityLabel={isAtBottom ? 'Scroll back to top' : 'Scroll to bottom details'}
               >
-                <Ionicons
-                  name={isWaitingActive ? 'stop' : 'play'}
-                  size={13}
-                  color="#ffffff"
-                  style={{ marginRight: 6 }}
-                />
-                <Text style={styles.waitingCapsuleActionLabel}>
-                  {isWaitingActive ? 'Stop' : 'Start'}
+                <Ionicons name={isAtBottom ? 'chevron-up' : 'chevron-down'} size={20} color="#0f172a" />
+              </TouchableOpacity>
+            )}
+
+            {/* Floating inside map at bottom, to the right of Full Map button */}
+            <View style={styles.mapBottomOverlayRow} pointerEvents="box-none">
+              {/* 1. Breakdown Pill */}
+              <TouchableOpacity
+                style={styles.breakdownPillButton}
+                onPress={handleVehicleBreakdown}
+                activeOpacity={0.82}
+              >
+                <Ionicons name="warning" size={14} color="#dc2626" style={{ marginRight: 4 }} />
+                <Text
+                  style={styles.breakdownPillText}
+                  numberOfLines={1}
+                >
+                  {t('active_trip.car_breakdown', 'Car Breakdown')}
                 </Text>
-              </LinearGradient>
-            </TouchableOpacity>
+                <Ionicons name="chevron-forward" size={13} color="#64748b" style={{ marginLeft: 'auto' }} />
+              </TouchableOpacity>
+
+              {/* 2. Customer Waiting + Start Capsule */}
+              <View style={styles.waitingCapsuleCombined}>
+                <TouchableOpacity
+                  style={styles.waitingCapsuleNavySide}
+                  onPress={isWaitingActive ? handleStopWaiting : handleStartWaiting}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons
+                    name={isWaitingActive ? 'time' : 'time-outline'}
+                    size={15}
+                    color="#FF6500"
+                    style={{ marginRight: 5 }}
+                  />
+                  <Text
+                    style={styles.waitingCapsuleNavyLabel}
+                    numberOfLines={1}
+                  >
+                    {isWaitingActive
+                      ? `${getOrdinal(waitingSessions.length + 1)}: ${formatTimerDisplay(currentSessionSeconds)}`
+                      : waitingSessions.length > 0
+                      ? `Waiting (${formatTimerDisplay(totalAccumulatedSeconds)})`
+                      : 'Customer Waiting'}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={isWaitingActive ? handleStopWaiting : handleStartWaiting}
+                  activeOpacity={0.88}
+                  style={styles.waitingStartBtnTouchWrap}
+                >
+                  <LinearGradient
+                    colors={isWaitingActive ? ['#ef4444', '#dc2626'] : ['#FFA000', '#FF4E00']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0.8 }}
+                    style={styles.waitingStartBtnGradient}
+                  >
+                    <Ionicons
+                      name={isWaitingActive ? 'stop' : 'play'}
+                      size={11}
+                      color="#ffffff"
+                      style={{ marginRight: 3 }}
+                    />
+                    <Text style={styles.waitingCapsuleActionLabel}>
+                      {isWaitingActive ? 'Stop' : 'Start'}
+                    </Text>
+                  </LinearGradient>
+                </TouchableOpacity>
+              </View>
+            </View>
           </View>
 
-          {/* Recorded Sessions Breakdown (Redesigned with Green Accent & Clean Time Range) */}
+          {/* Recorded Sessions Breakdown (below map, swipe down to view) */}
           {waitingSessions.length > 0 && (
-            <View style={styles.waitingRecordedDrawer}>
-              <View style={styles.waitingRecordedLeftBar} />
-              <View style={styles.waitingRecordedDrawerHeader}>
-                <View style={styles.waitingRecordedDot} />
-                <Text style={styles.waitingRecordedDrawerTitle}>
-                  Recorded Meeting{' '}
-                  <Text style={styles.waitingRecordedTotalTime}>
-                    {formatTimerDisplay(totalAccumulatedSeconds)}
-                  </Text>{' '}
-                  <Text style={styles.waitingRecordedSessionCount}>
-                    ({waitingSessions.length} {waitingSessions.length === 1 ? 'session' : 'sessions'})
+            <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 16 }}>
+              <View style={[styles.waitingRecordedDrawer, { marginTop: 0 }]}>
+                <View style={styles.waitingRecordedLeftBar} />
+                <View style={styles.waitingRecordedDrawerHeader}>
+                  <View style={styles.waitingRecordedDot} />
+                  <Text style={styles.waitingRecordedDrawerTitle}>
+                    Recorded Meeting{' '}
+                    <Text style={styles.waitingRecordedTotalTime}>
+                      {formatTimerDisplay(totalAccumulatedSeconds)}
+                    </Text>{' '}
+                    <Text style={styles.waitingRecordedSessionCount}>
+                      ({waitingSessions.length} {waitingSessions.length === 1 ? 'session' : 'sessions'})
+                    </Text>
                   </Text>
-                </Text>
-              </View>
+                </View>
 
-              <View style={styles.waitingSessionsListWrap}>
-                {waitingSessions.map((s, idx) => (
-                  <View
-                    key={s.id || String(idx)}
-                    style={[
-                      styles.waitingSessionItemRow,
-                      idx > 0 && styles.waitingSessionItemRowBorder,
-                    ]}
-                  >
-                    <View style={styles.waitingSessionTimesCol}>
-                      <Text style={styles.waitingSessionTimeRangeText} numberOfLines={1}>
-                        {formatSessionTimeRange(s)}
-                      </Text>
-                      <View style={styles.waitingSessionLocationRow}>
-                        <Ionicons
-                          name="location-sharp"
-                          size={12}
-                          color="#ef4444"
-                          style={{ marginRight: 3, marginTop: 1 }}
-                        />
-                        <Text style={styles.waitingSessionLocationText} numberOfLines={1}>
-                          {s.address || s.location?.address || booking?.pickupAddress || 'Current Location'}
+                <View style={styles.waitingSessionsListWrap}>
+                  {waitingSessions.map((s, idx) => (
+                    <View
+                      key={s.id || String(idx)}
+                      style={[
+                        styles.waitingSessionItemRow,
+                        idx > 0 && styles.waitingSessionItemRowBorder,
+                      ]}
+                    >
+                      <View style={styles.waitingSessionTimesCol}>
+                        <Text style={styles.waitingSessionTimeRangeText} numberOfLines={1}>
+                          {formatSessionTimeRange(s)}
+                        </Text>
+                        <View style={styles.waitingSessionLocationRow}>
+                          <Ionicons
+                            name="location-sharp"
+                            size={12}
+                            color="#ef4444"
+                            style={{ marginRight: 3, marginTop: 1 }}
+                          />
+                          <Text style={styles.waitingSessionLocationText} numberOfLines={1}>
+                            {s.address || s.location?.address || booking?.pickupAddress || 'Current Location'}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View style={styles.waitingSessionDurationCol}>
+                        <View style={styles.waitingSessionVerticalDivider} />
+                        <Text style={styles.waitingSessionDurationText}>
+                          {formatSessionDuration(s.durationSeconds)}
                         </Text>
                       </View>
                     </View>
-
-                    <View style={styles.waitingSessionDurationCol}>
-                      <View style={styles.waitingSessionVerticalDivider} />
-                      <Text style={styles.waitingSessionDurationText}>
-                        {formatSessionDuration(s.durationSeconds)}
-                      </Text>
-                    </View>
-                  </View>
-                ))}
+                  ))}
+                </View>
               </View>
             </View>
           )}
         </View>
 
-        {/* Multi-Drop Route Stops Card (if customer selected multiple locations, placed below main destination) */}
-        {booking && parseViaStops(booking).length > 0 && (
-          <View style={styles.multiStopsCard}>
-            <View style={styles.multiStopsHeaderRow}>
-              <View style={styles.multiStopsHeaderLeft}>
-                <Ionicons name="git-commit-outline" size={17} color="#d97706" />
-                <Text style={styles.multiStopsHeaderTitle}>Customer Selected Multiple Locations</Text>
-              </View>
-            </View>
-
-            <View style={styles.stopsTimelineWrap}>
-              {/* Pickup */}
-              <View style={styles.timelinePoint}>
-                <View style={styles.timelinePickupDot} />
-                <View style={styles.timelineContent}>
-                  <Text style={styles.timelineAddress}>{booking.pickupAddress}</Text>
-                </View>
-              </View>
-
-              {/* Each Intermediate Stop */}
-              {parseViaStops(booking).map((stopName: string, sIdx: number) => (
-                <View key={`active-stop-${sIdx}`}>
-                  <View style={styles.timelineConnector} />
-                  <View style={styles.timelinePoint}>
-                    <View style={styles.timelineViaBadge}>
-                      <Text style={styles.timelineViaNum}>{sIdx + 1}</Text>
-                    </View>
-                    <View style={styles.timelineContent}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                        <Text style={[styles.timelineAddressBold, { flex: 1 }]}>{stopName}</Text>
-                        <TouchableOpacity
-                          style={styles.navigateStopSmallBtn}
-                          onPress={() => {
-                            const query = encodeURIComponent(stopName);
-                            Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${query}&travelmode=driving`);
-                          }}
-                          activeOpacity={0.8}
-                        >
-                          <Ionicons name="navigate" size={12} color="#2563eb" style={{ marginRight: 3 }} />
-                          <Text style={styles.navigateStopSmallText}>Navigate</Text>
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-                  </View>
-                </View>
-              ))}
-
-              {/* Final Drop */}
-              <View style={styles.timelineConnector} />
-              <View style={styles.timelinePoint}>
-                <View style={styles.timelineDropDot} />
-                <View style={styles.timelineContent}>
-                  <Text style={styles.timelineAddress}>{booking.dropAddress}</Text>
-                </View>
-              </View>
-            </View>
-          </View>
-        )}
       </ScrollView>
-
-      {/* Pinned Bottom Complete CTA Bar */}
-      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-        <TouchableOpacity
-          style={styles.completeButtonWrap}
-          onPress={handleProceedToComplete}
-          activeOpacity={0.88}
-        >
-          <LinearGradient
-            colors={['#059669', '#047857']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={styles.completeButtonGradient}
-          >
-            <Ionicons name="location-sharp" size={20} color="#ffffff" style={{ marginRight: 10 }} />
-            <Text style={styles.completeButtonText}>{t('active_trip.reached_destination')}</Text>
-            <Ionicons name="arrow-forward" size={20} color="#ffffff" />
-          </LinearGradient>
-        </TouchableOpacity>
-      </View>
     </View>
   );
 }
@@ -1092,9 +1107,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: 14,
-    paddingTop: 10,
-    paddingBottom: 10,
+    flexGrow: 1,
+    paddingHorizontal: 0,
+    paddingTop: 0,
+    paddingBottom: 0,
   },
   telemetryCard: {
     flexDirection: 'row',
@@ -1137,11 +1153,13 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
   dropCard: {
+    flex: 1,
     backgroundColor: '#ffffff',
-    borderRadius: 20,
-    padding: 16,
-    marginBottom: 12,
-    borderWidth: 1,
+    borderRadius: 0,
+    padding: 0,
+    marginBottom: 0,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
     borderColor: '#e2e8f0',
     shadowColor: '#0f172a',
     shadowOffset: { width: 0, height: 2 },
@@ -1374,29 +1392,65 @@ const styles = StyleSheet.create({
     letterSpacing: 0.1,
     flex: 1,
   },
+  scrollToBottomBtn: {
+    position: 'absolute',
+    bottom: 64,
+    right: 12,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.16,
+    shadowRadius: 4,
+    elevation: 5,
+    zIndex: 30,
+  },
+  mapTopSliderOverlay: {
+    position: 'absolute',
+    top: 8,
+    left: 0,
+    right: 0,
+    zIndex: 35,
+  },
+  mapBottomOverlayRow: {
+    position: 'absolute',
+    bottom: 12,
+    left: 12,
+    right: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    zIndex: 30,
+  },
   emergencyActionsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
     marginTop: 12,
   },
   breakdownPillButton: {
-    flex: 1,
-    height: 42,
-    borderRadius: 22,
-    backgroundColor: '#ffffff',
+    flex: 0.95,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingLeft: 14,
-    paddingRight: 14,
+    paddingLeft: 10,
+    paddingRight: 8,
     shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 1.5 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    elevation: 4,
   },
   breakdownPillText: {
-    fontSize: 13,
+    fontSize: 11.5,
     fontWeight: '700',
     color: '#0f172a',
     letterSpacing: -0.2,
@@ -1423,34 +1477,34 @@ const styles = StyleSheet.create({
     letterSpacing: -0.2,
   },
   waitingCapsuleCombined: {
-    width: '100%',
-    height: 48,
-    borderRadius: 24,
+    flex: 1.45,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: '#0a1728',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     overflow: 'hidden',
-    marginTop: 10,
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.16,
+    shadowOpacity: 0.2,
     shadowRadius: 5,
-    elevation: 4,
+    elevation: 5,
   },
   waitingCapsuleNavySide: {
     flex: 1,
     height: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingLeft: 16,
-    paddingRight: 8,
+    paddingLeft: 10,
+    paddingRight: 4,
   },
   waitingCapsuleNavyLabel: {
-    fontSize: 14,
+    fontSize: 11,
     fontWeight: '700',
     color: '#ffffff',
-    letterSpacing: -0.1,
+    letterSpacing: -0.2,
+    flexShrink: 1,
   },
   waitingStartBtnTouchWrap: {
     height: '100%',
@@ -1459,14 +1513,14 @@ const styles = StyleSheet.create({
   },
   waitingStartBtnGradient: {
     height: '100%',
-    borderRadius: 24,
-    paddingHorizontal: 22,
+    borderRadius: 20,
+    paddingHorizontal: 11,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
   },
   waitingCapsuleActionLabel: {
-    fontSize: 14,
+    fontSize: 11.5,
     fontWeight: '800',
     color: '#ffffff',
     letterSpacing: 0.2,

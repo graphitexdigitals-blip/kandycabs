@@ -5,6 +5,11 @@ import { TripType, VehicleCategory, PaymentStatus } from '@kandy-cabs/shared';
 import { ALL_LOCATIONS, PlaceLocation, calculateGeoDistanceKm } from '@/lib/locations';
 import { calculateRouteDistance } from '@/lib/distance';
 import {
+  searchOlaPlacesAdmin,
+  geocodeOlaAddressAdmin,
+  getOlaDirectionsDistanceAdmin,
+} from '@/lib/olaMaps';
+import {
   IconPhone,
   IconUser,
   IconMail,
@@ -181,6 +186,10 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
   const [dropAddress, setDropAddress] = useState('');
   const [pickupPlace, setPickupPlace] = useState<PlaceLocation | null>(null);
   const [dropPlace, setDropPlace] = useState<PlaceLocation | null>(null);
+  const [viaStops, setViaStops] = useState<Array<{ label: string; lat?: number; lng?: number }>>([]);
+  const [activeStopIdx, setActiveStopIdx] = useState<number | null>(null);
+  const [osmStopResults, setOsmStopResults] = useState<PlaceLocation[]>([]);
+  const [isSearchingOsmStop, setIsSearchingOsmStop] = useState(false);
 
   // Location dropdown & OSM state
   const [isPickupFocused, setIsPickupFocused] = useState(false);
@@ -463,7 +472,7 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
     }).slice(0, 8);
   }, [dropAddress]);
 
-  // OSM Live Search for Pickup (Debounced 350ms)
+  // Ola Maps Live Search for Pickup (with OSM Nominatim fallback)
   useEffect(() => {
     if (!pickupAddress || pickupAddress.trim().length < 2) {
       setOsmPickupResults([]);
@@ -473,6 +482,11 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
     const timer = setTimeout(async () => {
       setIsSearchingOsmPickup(true);
       try {
+        const olaPlaces = await searchOlaPlacesAdmin(pickupAddress.trim(), { lat: 12.9141, lng: 74.8560 });
+        if (olaPlaces.length > 0) {
+          setOsmPickupResults(olaPlaces as any);
+          return;
+        }
         const q = encodeURIComponent(`${pickupAddress.trim()}, Karnataka, India`);
         const res = await fetch(
           `https://nominatim.openstreetmap.org/search?format=json&q=${q}&countrycodes=in&limit=6&addressdetails=1`
@@ -493,7 +507,7 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
           setOsmPickupResults(places);
         }
       } catch {
-        // Ignore network errors in OSM search
+        // Ignore network errors
       } finally {
         setIsSearchingOsmPickup(false);
       }
@@ -501,7 +515,7 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
     return () => clearTimeout(timer);
   }, [pickupAddress]);
 
-  // OSM Live Search for Drop (Debounced 350ms)
+  // Ola Maps Live Search for Drop (with OSM Nominatim fallback)
   useEffect(() => {
     if (!dropAddress || dropAddress.trim().length < 2) {
       setOsmDropResults([]);
@@ -511,6 +525,11 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
     const timer = setTimeout(async () => {
       setIsSearchingOsmDrop(true);
       try {
+        const olaPlaces = await searchOlaPlacesAdmin(dropAddress.trim(), { lat: 12.9141, lng: 74.8560 });
+        if (olaPlaces.length > 0) {
+          setOsmDropResults(olaPlaces as any);
+          return;
+        }
         const q = encodeURIComponent(`${dropAddress.trim()}, Karnataka, India`);
         const res = await fetch(
           `https://nominatim.openstreetmap.org/search?format=json&q=${q}&countrycodes=in&limit=6&addressdetails=1`
@@ -531,7 +550,7 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
           setOsmDropResults(places);
         }
       } catch {
-        // Ignore network errors in OSM search
+        // Ignore network errors
       } finally {
         setIsSearchingOsmDrop(false);
       }
@@ -539,41 +558,137 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
     return () => clearTimeout(timer);
   }, [dropAddress]);
 
-  // Driving distance recalculation
-  const recalcDistance = useCallback(async (p: PlaceLocation, d: PlaceLocation) => {
-    setIsCalculatingDistance(true);
-    try {
-      const route = await calculateRouteDistance(p.lat, p.lng, d.lat, d.lng);
-      const dist = Math.max(Math.round(route.distanceKm * 10) / 10, 1);
-      setDistanceKm(String(dist));
-      setDistanceSource('AUTO');
-      handleDistanceChange(String(dist));
-    } catch {
-      const geo = calculateGeoDistanceKm(p.lat, p.lng, d.lat, d.lng);
-      const est = Math.max(Math.round(geo * 1.25 * 10) / 10, 5);
-      setDistanceKm(String(est));
-      setDistanceSource('AUTO');
-      handleDistanceChange(String(est));
-    } finally {
-      setIsCalculatingDistance(false);
+  // Ola Maps Live Search for active Multi-Stop input (with OSM fallback)
+  useEffect(() => {
+    if (activeStopIdx === null) {
+      setOsmStopResults([]);
+      setIsSearchingOsmStop(false);
+      return;
     }
-  }, [selectedFleetId, tripType]);
+    const qText = (viaStops[activeStopIdx]?.label || '').trim();
+    if (qText.length < 2) {
+      setOsmStopResults([]);
+      setIsSearchingOsmStop(false);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      setIsSearchingOsmStop(true);
+      try {
+        const olaPlaces = await searchOlaPlacesAdmin(qText, { lat: 12.9141, lng: 74.8560 });
+        if (olaPlaces.length > 0) {
+          setOsmStopResults(olaPlaces as any);
+          return;
+        }
+        const q = encodeURIComponent(`${qText}, India`);
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/search?format=json&q=${q}&countrycodes=in&limit=5&addressdetails=1`
+        );
+        if (res.ok) {
+          const data = await res.json();
+          const places: PlaceLocation[] = data.map((item: any) => {
+            const parts = (item.display_name || '').split(',');
+            return {
+              label: parts[0]?.trim() || item.display_name,
+              sublabel: parts.slice(1, 4).join(',').trim(),
+              lat: parseFloat(item.lat),
+              lng: parseFloat(item.lon),
+              category: 'OUTSTATION' as const,
+              source: 'OSM_LIVE' as const,
+            };
+          });
+          setOsmStopResults(places);
+        }
+      } catch {
+        // Ignore network errors
+      } finally {
+        setIsSearchingOsmStop(false);
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [viaStops, activeStopIdx]);
 
-  const handleSelectPickup = (place: PlaceLocation) => {
+  // Driving distance recalculation (Ola Maps Directions primary, OSRM fallback)
+  const recalcDistance = useCallback(
+    async (
+      p: PlaceLocation,
+      d: PlaceLocation,
+      stopsOverride?: Array<{ label: string; lat?: number; lng?: number }>
+    ) => {
+      setIsCalculatingDistance(true);
+      try {
+        const activeStops = (stopsOverride ?? viaStops).filter(
+          (s) => typeof s.lat === 'number' && typeof s.lng === 'number' && s.lat !== 0 && s.lng !== 0
+        ) as Array<{ label: string; lat: number; lng: number }>;
+
+        const olaKm = await getOlaDirectionsDistanceAdmin(
+          { lat: p.lat, lng: p.lng },
+          { lat: d.lat, lng: d.lng },
+          activeStops.map((s) => ({ lat: s.lat, lng: s.lng }))
+        );
+
+        let totalKm = olaKm ?? 0;
+        if (!olaKm) {
+          const waypoints = [
+            { lat: p.lat, lng: p.lng },
+            ...activeStops.map((s) => ({ lat: s.lat, lng: s.lng })),
+            { lat: d.lat, lng: d.lng },
+          ];
+          for (let i = 0; i < waypoints.length - 1; i++) {
+            const seg = await calculateRouteDistance(
+              waypoints[i].lat,
+              waypoints[i].lng,
+              waypoints[i + 1].lat,
+              waypoints[i + 1].lng
+            );
+            totalKm += seg.distanceKm;
+          }
+        }
+        const dist = Math.max(Math.round(totalKm * 10) / 10, 1);
+        setDistanceKm(String(dist));
+        setDistanceSource('AUTO');
+        handleDistanceChange(String(dist));
+      } catch {
+        const geo = calculateGeoDistanceKm(p.lat, p.lng, d.lat, d.lng);
+        const est = Math.max(Math.round(geo * 1.25 * 10) / 10, 5);
+        setDistanceKm(String(est));
+        setDistanceSource('AUTO');
+        handleDistanceChange(String(est));
+      } finally {
+        setIsCalculatingDistance(false);
+      }
+    },
+    [selectedFleetId, tripType, viaStops]
+  );
+
+  const handleSelectPickup = async (place: PlaceLocation) => {
     setPickupAddress(place.label);
-    setPickupPlace(place);
     setIsPickupFocused(false);
-    if (dropPlace && place.lat && place.lng && dropPlace.lat && dropPlace.lng) {
-      recalcDistance(place, dropPlace);
+    let resolved = place;
+    if (!place.lat || !place.lng) {
+      const geo = await geocodeOlaAddressAdmin(place.sublabel || place.label);
+      if (geo) {
+        resolved = { ...place, lat: geo.lat, lng: geo.lng };
+      }
+    }
+    setPickupPlace(resolved);
+    if (dropPlace && resolved.lat && resolved.lng && dropPlace.lat && dropPlace.lng) {
+      recalcDistance(resolved, dropPlace);
     }
   };
 
-  const handleSelectDrop = (place: PlaceLocation) => {
+  const handleSelectDrop = async (place: PlaceLocation) => {
     setDropAddress(place.label);
-    setDropPlace(place);
     setIsDropFocused(false);
-    if (pickupPlace && place.lat && place.lng && pickupPlace.lat && pickupPlace.lng) {
-      recalcDistance(pickupPlace, place);
+    let resolved = place;
+    if (!place.lat || !place.lng) {
+      const geo = await geocodeOlaAddressAdmin(place.sublabel || place.label);
+      if (geo) {
+        resolved = { ...place, lat: geo.lat, lng: geo.lng };
+      }
+    }
+    setDropPlace(resolved);
+    if (pickupPlace && resolved.lat && resolved.lng && pickupPlace.lat && pickupPlace.lng) {
+      recalcDistance(pickupPlace, resolved);
     }
   };
 
@@ -651,6 +766,14 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
         flightNumber: flightNumber.trim() || undefined,
         specialRequirements: compiledSpecialRequirements || undefined,
         notes: notes.trim() || undefined,
+        viaStops: viaStops.filter((s) => s.label.trim().length > 0).map((s) => ({
+          label: s.label.trim(),
+          ...(typeof s.lat === 'number' && typeof s.lng === 'number' ? { lat: s.lat, lng: s.lng } : {}),
+        })),
+        stops: viaStops.filter((s) => s.label.trim().length > 0).map((s) => ({
+          label: s.label.trim(),
+          ...(typeof s.lat === 'number' && typeof s.lng === 'number' ? { lat: s.lat, lng: s.lng } : {}),
+        })),
       };
 
       const res = await fetch('/api/admin/bookings', {
@@ -821,7 +944,7 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                   </label>
                   {pickupPlace && (
                     <span className="text-[10px] text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200 flex items-center space-x-1">
-                      <span>📍 Pinned</span>
+                      <span>Pinned</span>
                     </span>
                   )}
                 </div>
@@ -871,10 +994,10 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                     {filteredPickupPresets.map((loc, idx) => {
                       const badge =
                         loc.category === 'AIRPORTS'
-                          ? { text: 'Airport', bg: 'bg-sky-50 text-sky-700 border-sky-200', icon: '✈️' }
+                          ? { text: 'Airport', bg: 'bg-sky-50 text-sky-700 border-sky-200' }
                           : loc.category === 'MANGALURU'
-                          ? { text: 'Coastal', bg: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: '📍' }
-                          : { text: 'Outstation', bg: 'bg-amber-50 text-amber-700 border-amber-200', icon: '🚗' };
+                          ? { text: 'Coastal', bg: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
+                          : { text: 'Outstation', bg: 'bg-amber-50 text-amber-700 border-amber-200' };
                       return (
                         <button
                           key={`preset-p-${idx}-${loc.label}`}
@@ -886,7 +1009,7 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                           className="w-full text-left px-3 py-2 hover:bg-amber-50/60 transition flex items-center justify-between group cursor-pointer"
                         >
                           <div className="flex items-center space-x-2.5 min-w-0 pr-2">
-                            <span className="text-sm shrink-0">{badge.icon}</span>
+                            <IconMapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                             <div className="min-w-0">
                               <div className="font-semibold text-slate-800 text-xs truncate group-hover:text-amber-600">
                                 {loc.label}
@@ -906,7 +1029,9 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                     {osmPickupResults.length > 0 && (
                       <>
                         <div className="px-3 py-1 bg-slate-50 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-y border-slate-100">
-                          Live OpenStreetMap Results
+                          {(osmPickupResults[0] as any)?.source === 'OLA_MAPS'
+                            ? 'Live Ola Maps Results'
+                            : 'Live OpenStreetMap Results'}
                         </div>
                         {osmPickupResults.map((loc, idx) => (
                           <button
@@ -919,7 +1044,7 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                             className="w-full text-left px-3 py-2 hover:bg-amber-50/60 transition flex items-center justify-between group cursor-pointer"
                           >
                             <div className="flex items-center space-x-2.5 min-w-0 pr-2">
-                              <span className="text-sm shrink-0">🌐</span>
+                              <IconMapPin className="w-3.5 h-3.5 text-sky-500 shrink-0" />
                               <div className="min-w-0">
                                 <div className="font-semibold text-slate-800 text-xs truncate group-hover:text-amber-600">
                                   {loc.label}
@@ -929,8 +1054,14 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                                 )}
                               </div>
                             </div>
-                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full border shrink-0 bg-purple-50 text-purple-700 border-purple-200">
-                              Live OSM
+                            <span
+                              className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border shrink-0 ${
+                                (loc as any).source === 'OLA_MAPS'
+                                  ? 'bg-sky-50 text-sky-700 border-sky-200'
+                                  : 'bg-purple-50 text-purple-700 border-purple-200'
+                              }`}
+                            >
+                              {(loc as any).source === 'OLA_MAPS' ? 'Ola Maps' : 'Live OSM'}
                             </span>
                           </button>
                         ))}
@@ -956,7 +1087,7 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                   </label>
                   {dropPlace && (
                     <span className="text-[10px] text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200 flex items-center space-x-1">
-                      <span>🏁 Pinned</span>
+                      <span>Pinned</span>
                     </span>
                   )}
                 </div>
@@ -1006,10 +1137,10 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                     {filteredDropPresets.map((loc, idx) => {
                       const badge =
                         loc.category === 'AIRPORTS'
-                          ? { text: 'Airport', bg: 'bg-sky-50 text-sky-700 border-sky-200', icon: '✈️' }
+                          ? { text: 'Airport', bg: 'bg-sky-50 text-sky-700 border-sky-200' }
                           : loc.category === 'MANGALURU'
-                          ? { text: 'Coastal', bg: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: '📍' }
-                          : { text: 'Outstation', bg: 'bg-amber-50 text-amber-700 border-amber-200', icon: '🚗' };
+                          ? { text: 'Coastal', bg: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
+                          : { text: 'Outstation', bg: 'bg-amber-50 text-amber-700 border-amber-200' };
                       return (
                         <button
                           key={`preset-d-${idx}-${loc.label}`}
@@ -1021,7 +1152,7 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                           className="w-full text-left px-3 py-2 hover:bg-amber-50/60 transition flex items-center justify-between group cursor-pointer"
                         >
                           <div className="flex items-center space-x-2.5 min-w-0 pr-2">
-                            <span className="text-sm shrink-0">{badge.icon}</span>
+                            <IconMapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                             <div className="min-w-0">
                               <div className="font-semibold text-slate-800 text-xs truncate group-hover:text-amber-600">
                                 {loc.label}
@@ -1041,7 +1172,9 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                     {osmDropResults.length > 0 && (
                       <>
                         <div className="px-3 py-1 bg-slate-50 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-y border-slate-100">
-                          Live OpenStreetMap Results
+                          {(osmDropResults[0] as any)?.source === 'OLA_MAPS'
+                            ? 'Live Ola Maps Results'
+                            : 'Live OpenStreetMap Results'}
                         </div>
                         {osmDropResults.map((loc, idx) => (
                           <button
@@ -1054,7 +1187,7 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                             className="w-full text-left px-3 py-2 hover:bg-amber-50/60 transition flex items-center justify-between group cursor-pointer"
                           >
                             <div className="flex items-center space-x-2.5 min-w-0 pr-2">
-                              <span className="text-sm shrink-0">🌐</span>
+                              <IconMapPin className="w-3.5 h-3.5 text-sky-500 shrink-0" />
                               <div className="min-w-0">
                                 <div className="font-semibold text-slate-800 text-xs truncate group-hover:text-amber-600">
                                   {loc.label}
@@ -1064,8 +1197,14 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                                 )}
                               </div>
                             </div>
-                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full border shrink-0 bg-purple-50 text-purple-700 border-purple-200">
-                              Live OSM
+                            <span
+                              className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border shrink-0 ${
+                                (loc as any).source === 'OLA_MAPS'
+                                  ? 'bg-sky-50 text-sky-700 border-sky-200'
+                                  : 'bg-purple-50 text-purple-700 border-purple-200'
+                              }`}
+                            >
+                              {(loc as any).source === 'OLA_MAPS' ? 'Ola Maps' : 'Live OSM'}
                             </span>
                           </button>
                         ))}
@@ -1082,6 +1221,132 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                   </div>
                 )}
               </div>
+            </div>
+
+            {/* Multiple Stops (Via Stops) */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-slate-600">
+                  Intermediate Stops {viaStops.length > 0 ? `(${viaStops.length})` : '(Optional)'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextIdx = viaStops.length;
+                    setViaStops((prev) => [...prev, { label: '' }]);
+                    setActiveStopIdx(nextIdx);
+                    setOsmStopResults([]);
+                  }}
+                  className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-[11px] font-bold transition cursor-pointer"
+                >
+                  <span>+ Add Stop</span>
+                </button>
+              </div>
+
+              {viaStops.length > 0 && (
+                <div className="space-y-2">
+                  {viaStops.map((stop, sIdx) => (
+                    <div key={`admin-via-stop-${sIdx}`} className="relative">
+                      <div className="flex items-center space-x-2">
+                        <span className="w-5 h-5 rounded-full bg-amber-500 text-white text-[10px] font-extrabold flex items-center justify-center shrink-0">
+                          {sIdx + 1}
+                        </span>
+                        <div className="relative flex-1">
+                          <input
+                            type="text"
+                            placeholder={`Stop ${sIdx + 1} address or landmark...`}
+                            value={stop.label}
+                            onFocus={() => setActiveStopIdx(sIdx)}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setActiveStopIdx(sIdx);
+                              setViaStops((prev) =>
+                                prev.map((item, idx) =>
+                                  idx === sIdx ? { label: val } : item
+                                )
+                              );
+                            }}
+                            className="w-full pl-3 pr-8 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium focus:ring-2 focus:ring-amber-500 focus:outline-hidden transition"
+                          />
+                          {typeof stop.lat === 'number' && typeof stop.lng === 'number' && (
+                            <span className="absolute right-2 top-1.5 text-[10px] text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                              Pinned
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextStops = viaStops.filter((_, idx) => idx !== sIdx);
+                            setViaStops(nextStops);
+                            setActiveStopIdx(null);
+                            setOsmStopResults([]);
+                            if (pickupPlace && dropPlace) {
+                              recalcDistance(pickupPlace, dropPlace, nextStops);
+                            }
+                          }}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition cursor-pointer"
+                          title="Remove stop"
+                        >
+                          <IconX className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      {activeStopIdx === sIdx && (osmStopResults.length > 0 || isSearchingOsmStop) && (
+                        <div className="absolute left-7 right-8 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-2xl max-h-48 overflow-y-auto z-50 divide-y divide-slate-100">
+                          {isSearchingOsmStop && osmStopResults.length === 0 && (
+                            <div className="px-3 py-2 text-[11px] text-slate-400">Searching stop locations...</div>
+                          )}
+                          {osmStopResults.map((loc, rIdx) => (
+                            <button
+                              key={`stop-res-${sIdx}-${rIdx}`}
+                              type="button"
+                              onMouseDown={async (e) => {
+                                e.preventDefault();
+                                let lat = loc.lat;
+                                let lng = loc.lng;
+                                if (!lat || !lng) {
+                                  const geo = await geocodeOlaAddressAdmin(loc.sublabel || loc.label);
+                                  if (geo) {
+                                    lat = geo.lat;
+                                    lng = geo.lng;
+                                  }
+                                }
+                                const nextStops = viaStops.map((item, idx) =>
+                                  idx === sIdx ? { label: loc.label, lat, lng } : item
+                                );
+                                setViaStops(nextStops);
+                                setActiveStopIdx(null);
+                                setOsmStopResults([]);
+                                if (pickupPlace && dropPlace) {
+                                  recalcDistance(pickupPlace, dropPlace, nextStops);
+                                }
+                              }}
+                              className="w-full text-left px-3 py-2 hover:bg-amber-50/60 transition flex items-center justify-between cursor-pointer"
+                            >
+                              <div className="min-w-0 pr-2">
+                                <div className="font-semibold text-slate-800 text-xs truncate">{loc.label}</div>
+                                {loc.sublabel && (
+                                  <div className="text-[10px] text-slate-400 truncate">{loc.sublabel}</div>
+                                )}
+                              </div>
+                              <span
+                                className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border shrink-0 ${
+                                  (loc as any).source === 'OLA_MAPS'
+                                    ? 'bg-sky-50 text-sky-700 border-sky-200'
+                                    : 'bg-purple-50 text-purple-700 border-purple-200'
+                                }`}
+                              >
+                                {(loc as any).source === 'OLA_MAPS' ? 'Ola Maps' : 'Live OSM'}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1126,7 +1391,7 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                       className="text-[9px] font-bold text-emerald-700 bg-emerald-50 px-1 py-0.2 rounded border border-emerald-200"
                       title="Calculated from real road route"
                     >
-                      ⚡ Auto Route
+                      Auto Route
                     </span>
                   ) : null}
                 </div>
@@ -1192,7 +1457,7 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                     <div className="mt-2.5 pt-2 border-t border-slate-100 space-y-1">
                       <div className="flex items-center justify-between text-[10px] text-slate-600 font-medium">
                         <span>👥 {f.passengers}+1 Seats</span>
-                        <span>🧳 {f.luggage} Bags</span>
+                        <span>{f.luggage} Bags</span>
                       </div>
                       <div className="flex items-center justify-between text-[10px]">
                         <span className="text-slate-500 truncate text-[9px] font-semibold">{f.fuel}</span>
@@ -1269,7 +1534,7 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="text-xs font-bold text-slate-700 flex items-center space-x-1.5">
-                    <span>🧳</span>
+                    <IconPackage className="w-3.5 h-3.5 text-slate-500" />
                     <span>Luggage Load</span>
                   </label>
                   <span className="text-[10px] font-bold text-amber-700">
@@ -1325,7 +1590,7 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                 <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg flex flex-col justify-between">
                   <div>
                     <div className="font-bold text-xs text-slate-800 flex items-center space-x-1">
-                      <span>🧳</span>
+                      <IconPackage className="w-3.5 h-3.5 text-slate-500" />
                       <span>Medium (10 Kg)</span>
                     </div>
                     <div className="text-[9px] text-slate-500 mt-0.5 leading-tight">Cabin-size trolley bags</div>
@@ -1354,7 +1619,7 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                 <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg flex flex-col justify-between">
                   <div>
                     <div className="font-bold text-xs text-slate-800 flex items-center space-x-1">
-                      <span>🧳</span>
+                      <IconPackage className="w-3.5 h-3.5 text-slate-500" />
                       <span>Large (20 Kg)</span>
                     </div>
                     <div className="text-[9px] text-slate-500 mt-0.5 leading-tight">Standard check-in suitcases</div>
@@ -1441,7 +1706,6 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                 />
                 <div>
                   <div className="font-bold text-xs text-slate-800 flex items-center space-x-1">
-                    <span>👶</span>
                     <span>Baby on Board</span>
                   </div>
                   <p className="text-[10px] text-slate-500 leading-tight mt-0.5">
@@ -1460,7 +1724,6 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                 />
                 <div>
                   <div className="font-bold text-xs text-slate-800 flex items-center space-x-1">
-                    <span>🤰</span>
                     <span>Pregnancy Friendly</span>
                   </div>
                   <p className="text-[10px] text-slate-500 leading-tight mt-0.5">
@@ -1479,7 +1742,6 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                 />
                 <div>
                   <div className="font-bold text-xs text-slate-800 flex items-center space-x-1">
-                    <span>♿</span>
                     <span>Accessibility Assistance</span>
                   </div>
                   <p className="text-[10px] text-slate-500 leading-tight mt-0.5">
@@ -1499,7 +1761,6 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                   />
                   <div>
                     <div className="font-bold text-xs text-slate-800 flex items-center space-x-1">
-                      <span>🐾</span>
                       <span>Pet Friendly</span>
                     </div>
                     <p className="text-[10px] text-slate-500 leading-tight mt-0.5">
@@ -1539,7 +1800,6 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                 />
                 <div>
                   <div className="font-bold text-xs text-slate-800 flex items-center space-x-1">
-                    <span>🧳</span>
                     <span>Roof Carrier?</span>
                     {!selectedFleet.hasCarrier && (
                       <span className="text-[9px] font-bold text-slate-400 bg-slate-100 px-1 py-0.2 rounded">
@@ -1563,7 +1823,6 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                 />
                 <div>
                   <div className="font-bold text-xs text-slate-800 flex items-center space-x-1">
-                    <span>✈️</span>
                     <span>Need an Airport Drop?</span>
                   </div>
                   <p className="text-[10px] text-slate-500 leading-tight mt-0.5">
@@ -1583,7 +1842,6 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                   />
                   <div>
                     <div className="font-bold text-xs text-slate-800 flex items-center space-x-1">
-                      <span>🛫</span>
                       <span>Need an Airport Pickup?</span>
                     </div>
                     <p className="text-[10px] text-slate-500 leading-tight mt-0.5">
@@ -1698,7 +1956,7 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                 : 'bg-amber-50 text-amber-900 border-amber-200'
             }`}>
               <div className="flex items-center space-x-2">
-                <span>{advancePaymentStatus === PaymentStatus.PAID ? '✅' : 'ℹ️'}</span>
+                <IconCheckCircle className="w-3.5 h-3.5 shrink-0" />
                 <span>
                   {advancePaymentStatus === PaymentStatus.PAID
                     ? `Advance of ₹${advanceAmount || '0'} is PAID. Customer pays remaining Balance of ₹${Math.max(0, (parseFloat(estimatedFare) || 0) - (parseFloat(advanceAmount) || 0))} directly to the driver at drop.`

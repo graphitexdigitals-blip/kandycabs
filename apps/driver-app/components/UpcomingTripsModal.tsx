@@ -1127,6 +1127,64 @@ export function UpcomingTripCard({
             </View>
           </View>
         </View>
+
+        {/* Horizontal Divider between rows */}
+        <View style={styles.infoRowHorizontalDivider} />
+
+        {/* Row 3: Customer Name & Phone Number */}
+        {(() => {
+          const custName =
+            trip?.customer?.user?.fullName ||
+            trip?.customer?.name ||
+            trip?.customerName ||
+            trip?.passengerName ||
+            'Customer';
+          const custPhone = trip?.customer?.user?.phone || trip?.customerPhone || null;
+          const isPhoneVisible = Boolean((effectiveIsOnTrip || isPhoneReleased) && custPhone);
+          return (
+            <View style={styles.infoGridRow}>
+              {/* Col 1: Customer Name */}
+              <View style={styles.infoCell}>
+                <Ionicons name="person" size={20} color="#0f2744" style={styles.infoCellIcon} />
+                <View style={styles.infoCellContent}>
+                  <Text style={styles.infoCellLabel}>Customer</Text>
+                  <Text style={styles.infoCellValue} numberOfLines={2}>
+                    {custName}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.infoColDivider} />
+
+              {/* Col 2: Customer Phone */}
+              <View style={styles.infoCell}>
+                <Ionicons
+                  name="call"
+                  size={20}
+                  color={isPhoneVisible ? '#16a34a' : '#64748b'}
+                  style={styles.infoCellIcon}
+                />
+                <View style={styles.infoCellContent}>
+                  <Text style={styles.infoCellLabel}>Customer Phone</Text>
+                  {isPhoneVisible ? (
+                    <TouchableOpacity
+                      onPress={() => Linking.openURL(`tel:${custPhone}`).catch(() => {})}
+                      activeOpacity={0.75}
+                    >
+                      <Text style={[styles.infoCellValue, { color: '#15803d' }]} numberOfLines={1}>
+                        {custPhone}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <Text style={[styles.infoCellSubPhone, { color: '#64748b' }]} numberOfLines={1}>
+                      Hidden until pickup
+                    </Text>
+                  )}
+                </View>
+              </View>
+            </View>
+          );
+        })()}
       </View>
 
       {/* Customer Requirements Section */}
@@ -1290,10 +1348,10 @@ export function UpcomingTripCard({
                 <Ionicons
                   name="call"
                   size={14}
-                  color="#0f172a"
+                  color="#ffffff"
                 />
                 <Text style={styles.quickActionText}>
-                  {t('dashboard.call_customer', 'CALL')}
+                  {t('dashboard.call_customer_full', { defaultValue: 'CALL CUSTOMER' })}
                 </Text>
               </TouchableOpacity>
             )}
@@ -1309,28 +1367,13 @@ export function UpcomingTripCard({
                 <Ionicons
                   name="chatbox"
                   size={14}
-                  color="#0f172a"
+                  color="#ffffff"
                 />
                 <Text style={styles.quickActionText}>
                   {t('dashboard.message', 'MESSAGE')}
                 </Text>
               </TouchableOpacity>
             )}
-
-            <TouchableOpacity
-              style={[styles.quickActionPill, styles.quickActionDetailsPill]}
-              onPress={() => {
-                const customerName = trip?.customer?.user?.fullName || trip?.customer?.name || trip?.customerName || trip?.passengerName || 'Customer';
-                Alert.alert(
-                  `Trip: ${trip?.humanReadableRef || 'Details'}`,
-                  `Customer: ${customerName}\nPickup: ${trip?.pickupAddress || '--'}\nDrop: ${trip?.dropAddress || '--'}\nDistance: ${trip?.distanceKm || '--'} km\nScheduled: ${pickupDateFormatted} ${pickupTimeFormatted}\nTrip Type: ${tripTypeDisplay}\nVehicle Charges: ₹${activeVehicleCharges.toLocaleString('en-IN')}\nChauffeur Allowance: ₹${activeAllowance.toLocaleString('en-IN')}\nTotal Amount: ₹${activeVendorCost.toLocaleString('en-IN')}`
-                );
-              }}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="document-text" size={14} color="#ffffff" />
-              <Text style={[styles.quickActionText, styles.quickActionDetailsText]}>{t('dashboard.details', 'DETAILS')}</Text>
-            </TouchableOpacity>
           </View>
         </>
       )}
@@ -1888,16 +1931,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    backgroundColor: '#ffffff',
+    backgroundColor: '#0f2744',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: '#0f2744',
     paddingVertical: 10,
     borderRadius: 20,
   },
   quickActionText: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#0f172a',
+    color: '#ffffff',
   },
   quickActionDetailsPill: {
     backgroundColor: '#0f2744',

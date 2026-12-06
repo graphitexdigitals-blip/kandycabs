@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { ALL_LOCATIONS, PlaceLocation } from '@/lib/locations';
+import { searchOlaPlaces, reverseGeocodeOla } from '@/lib/olaMaps';
 
 interface LocationPickerModalProps {
   isOpen: boolean;
@@ -48,7 +49,7 @@ export function LocationPickerModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  // Live OSM Nominatim Search (Debounced 350ms)
+  // Live Ola Maps Autocomplete Search with OSM Nominatim Fallback (Debounced 350ms)
   useEffect(() => {
     if (!searchQuery || searchQuery.trim().length < 2) {
       setOsmResults([]);
@@ -59,6 +60,11 @@ export function LocationPickerModal({
     const timer = setTimeout(async () => {
       setIsSearchingOsm(true);
       try {
+        const olaPlaces = await searchOlaPlaces(searchQuery.trim(), { lat: 12.9141, lng: 74.8560 });
+        if (olaPlaces.length > 0) {
+          setOsmResults(olaPlaces);
+          return;
+        }
         const q = encodeURIComponent(`${searchQuery.trim()}, Karnataka, India`);
         const res = await fetch(
           `https://nominatim.openstreetmap.org/search?format=json&q=${q}&countrycodes=in&limit=8&addressdetails=1`
@@ -79,7 +85,7 @@ export function LocationPickerModal({
           setOsmResults(places);
         }
       } catch (err) {
-        console.error('OSM Search Error:', err);
+        console.error('Search Error:', err);
       } finally {
         setIsSearchingOsm(false);
       }
@@ -102,6 +108,17 @@ export function LocationPickerModal({
       async (pos) => {
         const { latitude, longitude } = pos.coords;
         try {
+          const olaPlace = await reverseGeocodeOla(latitude, longitude);
+          if (olaPlace) {
+            onSelectLocation({
+              ...olaPlace,
+              label: olaPlace.label.includes('Current Location')
+                ? olaPlace.label
+                : `${olaPlace.label} (Current Location)`,
+            });
+            onClose();
+            return;
+          }
           const res = await fetch(
             `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`
           );

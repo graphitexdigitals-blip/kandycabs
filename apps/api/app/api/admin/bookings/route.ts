@@ -13,7 +13,9 @@ import {
 } from '@kandy-cabs/shared';
 import { getAdminSession } from '@/lib/auth';
 import { resolveImageUrl } from '@/lib/resolveImageUrl';
+import { isBookingPhoneReleased } from '@/lib/phoneRelease';
 import { calculateRouteDistance } from '@/lib/distance';
+import { geocodeAddressServer, resolveStopsCoordinates } from '@/lib/geocode';
 import { RealtimeEvents } from '@/lib/realtime-events';
 
 export const dynamic = 'force-dynamic';
@@ -180,6 +182,7 @@ export async function GET(req: NextRequest) {
     // Format lightweight image paths (Supabase Storage URLs / local paths)
     const bookings = rawBookings.map((b) => ({
       ...b,
+      customerPhoneReleased: isBookingPhoneReleased(b),
       startingOdometerImagePath: resolveImageUrl(b.startingOdometerImagePath) || null,
       finalOdometerImagePath: resolveImageUrl(b.finalOdometerImagePath) || null,
       vehicleInspectionPhotos: Array.isArray(b.vehicleInspectionPhotos)
@@ -256,6 +259,8 @@ export async function POST(req: NextRequest) {
       isBabyOnBoard = false,
       isPregnancyFriendly = false,
       isHandicapped = false,
+      viaStops: passedViaStops = [],
+      stops: passedStops = [],
       needAirportDrop = false,
       needAirportPickup = false,
       needReturnJourney = false,
@@ -353,17 +358,52 @@ export async function POST(req: NextRequest) {
 
     const customer = user.customer!;
 
-    // 4. Coordinates & Distance
-    const pLat = typeof pickupLat === 'number' ? pickupLat : 12.9141;
-    const pLng = typeof pickupLng === 'number' ? pickupLng : 74.8560;
-    const dLat = typeof dropLat === 'number' ? dropLat : 13.0827;
-    const dLng = typeof dropLng === 'number' ? dropLng : 80.2707;
+    // 4. Coordinates & Distance (auto-geocode any unpinned pickup/drop/stops)
+    let pLat = typeof pickupLat === 'number' && pickupLat !== 0 ? pickupLat : NaN;
+    let pLng = typeof pickupLng === 'number' && pickupLng !== 0 ? pickupLng : NaN;
+    if (!Number.isFinite(pLat) || !Number.isFinite(pLng)) {
+      const geo = await geocodeAddressServer(String(pickupAddress));
+      pLat = geo?.lat ?? 12.9141;
+      pLng = geo?.lng ?? 74.8560;
+    }
+
+    let dLat = typeof dropLat === 'number' && dropLat !== 0 ? dropLat : NaN;
+    let dLng = typeof dropLng === 'number' && dropLng !== 0 ? dropLng : NaN;
+    if (!Number.isFinite(dLat) || !Number.isFinite(dLng)) {
+      const geo = await geocodeAddressServer(String(dropAddress));
+      dLat = geo?.lat ?? 13.0827;
+      dLng = geo?.lng ?? 80.2707;
+    }
+
+    const rawStopsInput =
+      Array.isArray(passedViaStops) && passedViaStops.length > 0
+        ? passedViaStops
+        : passedStops;
+    const resolvedStops = await resolveStopsCoordinates(rawStopsInput);
 
     let distanceKm = Number(passedDistanceKm) || 0;
     if (distanceKm <= 0) {
       try {
-        const route = await calculateRouteDistance(pLat, pLng, dLat, dLng);
-        distanceKm = route.distanceKm || 50;
+        const stopCoords = resolvedStops.filter(
+          (s): s is { label: string; lat: number; lng: number } =>
+            typeof s.lat === 'number' && typeof s.lng === 'number'
+        );
+        const points = [
+          { lat: pLat, lng: pLng },
+          ...stopCoords.map((s) => ({ lat: s.lat, lng: s.lng })),
+          { lat: dLat, lng: dLng },
+        ];
+        let totalKm = 0;
+        for (let i = 0; i < points.length - 1; i++) {
+          const seg = await calculateRouteDistance(
+            points[i].lat,
+            points[i].lng,
+            points[i + 1].lat,
+            points[i + 1].lng
+          );
+          totalKm += seg.distanceKm;
+        }
+        distanceKm = totalKm > 0 ? Math.round(totalKm * 10) / 10 : 50;
       } catch {
         distanceKm = 50;
       }
@@ -487,6 +527,8 @@ export async function POST(req: NextRequest) {
             isBabyOnBoard: Boolean(isBabyOnBoard),
             isPregnancyFriendly: Boolean(isPregnancyFriendly),
             isHandicapped: Boolean(isHandicapped),
+            viaStops: resolvedStops,
+            stops: resolvedStops,
             needAirportDrop: Boolean(needAirportDrop),
             needAirportPickup: Boolean(needAirportPickup),
             needReturnJourney: Boolean(needReturnJourney),

@@ -95,7 +95,6 @@ export const CustomerBottomDock = memo(function CustomerBottomDock({
           onPress={handleHome}
           activeOpacity={0.7}
         >
-          {activeTab === 'HOME' && <View style={styles.activeTopIndicator} />}
           <Ionicons
             name={activeTab === 'HOME' ? 'home' : 'home-outline'}
             size={24}
@@ -109,6 +108,7 @@ export const CustomerBottomDock = memo(function CustomerBottomDock({
           >
             {t('nav.home')}
           </Text>
+          <View style={[styles.iconIndicator, activeTab === 'HOME' && styles.iconIndicatorActive]} />
         </TouchableOpacity>
 
         {/* My Bookings Tab */}
@@ -117,7 +117,6 @@ export const CustomerBottomDock = memo(function CustomerBottomDock({
           onPress={handleBookings}
           activeOpacity={0.7}
         >
-          {activeTab === 'BOOKINGS' && <View style={styles.activeTopIndicator} />}
           <Ionicons
             name={activeTab === 'BOOKINGS' ? 'calendar' : 'calendar-outline'}
             size={24}
@@ -131,6 +130,7 @@ export const CustomerBottomDock = memo(function CustomerBottomDock({
           >
             {t('nav.bookings')}
           </Text>
+          <View style={[styles.iconIndicator, activeTab === 'BOOKINGS' && styles.iconIndicatorActive]} />
         </TouchableOpacity>
 
         {/* Support Tab */}
@@ -139,7 +139,6 @@ export const CustomerBottomDock = memo(function CustomerBottomDock({
           onPress={handleSupport}
           activeOpacity={0.7}
         >
-          {activeTab === 'SUPPORT' && <View style={styles.activeTopIndicator} />}
           <Ionicons
             name={activeTab === 'SUPPORT' ? 'headset' : 'headset-outline'}
             size={24}
@@ -153,6 +152,7 @@ export const CustomerBottomDock = memo(function CustomerBottomDock({
           >
             {t('nav.support')}
           </Text>
+          <View style={[styles.iconIndicator, activeTab === 'SUPPORT' && styles.iconIndicatorActive]} />
         </TouchableOpacity>
 
         {/* Profile Tab */}
@@ -161,7 +161,6 @@ export const CustomerBottomDock = memo(function CustomerBottomDock({
           onPress={handleProfile}
           activeOpacity={0.7}
         >
-          {activeTab === 'PROFILE' && <View style={styles.activeTopIndicator} />}
           <Ionicons
             name={activeTab === 'PROFILE' ? 'person' : 'person-outline'}
             size={24}
@@ -175,6 +174,7 @@ export const CustomerBottomDock = memo(function CustomerBottomDock({
           >
             {t('nav.profile')}
           </Text>
+          <View style={[styles.iconIndicator, activeTab === 'PROFILE' && styles.iconIndicatorActive]} />
         </TouchableOpacity>
       </View>
     </View>
@@ -229,13 +229,15 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     position: 'relative',
   },
-  activeTopIndicator: {
-    position: 'absolute',
-    top: -5,
-    width: 26,
-    height: 2.5,
-    backgroundColor: COLOR_ACTIVE,
+  iconIndicator: {
+    width: 48,
+    height: 3,
     borderRadius: 2,
+    marginTop: 4,
+    backgroundColor: 'transparent',
+  },
+  iconIndicatorActive: {
+    backgroundColor: COLOR_ACTIVE,
   },
   dockTabLabel: {
     fontSize: 12,

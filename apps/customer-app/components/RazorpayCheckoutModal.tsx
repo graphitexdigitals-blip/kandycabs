@@ -23,6 +23,7 @@ export interface RazorpayOrderPayload {
   phone: string;
   email: string;
   callbackUrl?: string;
+  paymentType?: 'ADVANCE' | 'BALANCE' | 'FULL';
 }
 
 interface RazorpayCheckoutModalProps {

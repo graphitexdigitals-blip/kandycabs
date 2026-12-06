@@ -417,7 +417,7 @@ export function BroadcastDispatchModal({
         {error && (
           <div className="my-3 rounded-xl bg-rose-50 border-2 border-rose-300 p-3 text-xs text-rose-800 font-bold flex items-center justify-between gap-2 shadow-xs">
             <div className="flex items-center gap-2">
-              <span className="text-base">⚠️</span>
+              <span className="text-amber-600 font-bold text-xs">!</span>
               <span>{error}</span>
             </div>
             <button

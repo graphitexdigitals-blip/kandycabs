@@ -8,6 +8,7 @@ import { BroadcastDispatchModal } from '@/components/BroadcastDispatchModal';
 import { OtpOverrideModal } from '@/components/OtpOverrideModal';
 import { BookingDetailDrawer } from '@/components/BookingDetailDrawer';
 import { CreateBookingModal } from '@/components/CreateBookingModal';
+import { EditBookingModal } from '@/components/EditBookingModal';
 import { AdminNavbar } from '@/components/AdminNavbar';
 import { parseIntermediateStops, getBookingMetadata, getTripVerificationPhotos, getTripTimingMilestones, isBookingMissed } from '@/lib/bookingHelpers';
 import { resolveImageUrl } from '@/lib/resolveImageUrl';
@@ -66,6 +67,7 @@ export default function AdminBookingsPage() {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [isCreateBookingOpen, setIsCreateBookingOpen] = useState(false);
+  const [editingBooking, setEditingBooking] = useState<any | null>(null);
 
   // Date Filter State
   const [startDate, setStartDate] = useState('');
@@ -1225,12 +1227,20 @@ export default function AdminBookingsPage() {
               };
 
               const renderFareContent = (isMobileLayout: boolean = false) => {
-                const customerFare = Number(b.estimatedFare || 0);
+                const completedPayload =
+                  (b.tripEvents?.find((e: any) => e.type === 'TRIP_COMPLETED')?.payloadJson as any) || {};
+                const tollAmt = Number(b.tollAmount || completedPayload.tollAmount || 0);
+                const parkingAmt = Number(b.parkingAmount || completedPayload.parkingAmount || 0);
+                const chargingAmt = Number(completedPayload.chargingAmount || 0);
+                const foodAmt = Number(completedPayload.foodCharges || 0);
+                const generalAmt = Number(completedPayload.generalCharges || 0);
+                const extraAddons = tollAmt + parkingAmt + chargingAmt + foodAmt + generalAmt;
+                const customerFare = Number(b.estimatedFare || 0) + extraAddons;
                 const savedVendorCost = Number(b.driverPayeeAmount || 0);
                 const distanceKm = Number(b.distanceKm || 0);
                 const autoVendorCost = distanceKm > 0 ? Math.round(distanceKm * 10 + Number(b.driverAllowance ?? 300)) : null;
                 const vendorCost = savedVendorCost > 0 ? savedVendorCost : autoVendorCost;
-                const netMargin = vendorCost !== null ? customerFare - vendorCost : null;
+                const netMargin = vendorCost !== null ? Number(b.estimatedFare || 0) - vendorCost : null;
 
                 return (
                   <div className={`flex flex-col ${isMobileLayout ? 'items-end text-right' : 'xl:items-end xl:text-right'}`}>
@@ -1240,6 +1250,11 @@ export default function AdminBookingsPage() {
                     <span className="text-[10px] font-bold text-slate-400 block -mt-0.5">
                       Customer Pays
                     </span>
+                    {extraAddons > 0 && (
+                      <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 mt-0.5 inline-block">
+                        incl. +₹{extraAddons.toLocaleString('en-IN')} Driver Extras
+                      </span>
+                    )}
 
                     {/* Driver Cost & Net Profit Margin Badge */}
                     {vendorCost !== null ? (
@@ -1290,6 +1305,17 @@ export default function AdminBookingsPage() {
                           <span>Photos</span>
                         </button>
                       )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditingBooking(b);
+                        }}
+                        className="text-amber-700 hover:text-amber-900 inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer"
+                        title="Edit trip route, stops, schedule or fare"
+                      >
+                        <span>Edit</span>
+                      </button>
                       <button
                         type="button"
                         onClick={(e) => {
@@ -2047,6 +2073,14 @@ export default function AdminBookingsPage() {
             setDispatchModalOpen(false);
             setDispatchBooking(null);
           }}
+          onSuccess={fetchBookings}
+        />
+      )}
+
+      {editingBooking && (
+        <EditBookingModal
+          booking={editingBooking}
+          onClose={() => setEditingBooking(null)}
           onSuccess={fetchBookings}
         />
       )}

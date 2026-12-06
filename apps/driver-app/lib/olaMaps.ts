@@ -271,19 +271,95 @@ export async function reverseGeocodeOla(
  */
 export async function getOlaDirections(
   origin: { lat: number; lng: number },
-  destination: { lat: number; lng: number }
+  destination: { lat: number; lng: number },
+  waypoints?: Array<{ lat: number; lng: number }>
 ): Promise<{ distanceKm: number; durationMinutes: number; polyline?: string } | null> {
+  const fetchRoute = async (wps?: Array<{ lat: number; lng: number }>) => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+
+    try {
+      let url = `https://api.olamaps.io/routing/v1/directions?origin=${origin.lat},${origin.lng}&destination=${destination.lat},${destination.lng}&steps=false&alternatives=false&overview=full&api_key=${OLA_MAPS_API_KEY}`;
+      if (wps && wps.length > 0) {
+        const wpParam = wps.map((w) => `${w.lat},${w.lng}`).join('|');
+        url += `&waypoints=${encodeURIComponent(wpParam)}`;
+      }
+
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Accept': 'application/json',
+          'X-Request-Id': `kandy-route-${Date.now()}`,
+        },
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+
+      if (!res.ok) return null;
+
+      const data = await res.json();
+      if (data.status !== 'SUCCESS' || !data.routes || !data.routes.length) {
+        return null;
+      }
+
+      const route = data.routes[0];
+      const legs: any[] = Array.isArray(route.legs) ? route.legs : [];
+      const distanceMeters =
+        legs.length > 0
+          ? legs.reduce((sum, l) => sum + (Number(l?.distance) || 0), 0)
+          : route.distance ?? 0;
+      const durationSeconds =
+        legs.length > 0
+          ? legs.reduce((sum, l) => sum + (Number(l?.duration) || 0), 0)
+          : route.duration ?? 0;
+
+      return {
+        distanceKm: Math.round((distanceMeters / 1000) * 10) / 10,
+        durationMinutes: Math.round(durationSeconds / 60),
+        polyline: route.overview_polyline,
+      };
+    } catch (err) {
+      clearTimeout(timeout);
+      throw err;
+    }
+  };
+
+  try {
+    const primary = await fetchRoute(waypoints);
+    if (primary) return primary;
+    if (waypoints && waypoints.length > 0) {
+      return await fetchRoute(undefined);
+    }
+    return null;
+  } catch (err) {
+    console.warn('[OlaMaps] Directions error:', err);
+    return null;
+  }
+}
+
+/**
+ * Snaps a sequence of GPS coordinates onto the nearest drivable roads via Ola Maps SnapToRoad API
+ */
+export async function snapToRoadOla(
+  points: Array<{ lat: number; lng: number }>,
+  enhancePath = false
+): Promise<Array<{ lat: number; lng: number }> | null> {
+  if (!points || points.length === 0) return null;
+
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5000);
+    const timeout = setTimeout(() => controller.abort(), 4000);
 
-    const url = `https://api.olamaps.io/routing/v1/directions?origin=${origin.lat},${origin.lng}&destination=${destination.lat},${destination.lng}&api_key=${OLA_MAPS_API_KEY}`;
+    const pointsParam = points.map((p) => `${p.lat},${p.lng}`).join('|');
+    const url = `https://api.olamaps.io/routing/v1/snapToRoad?points=${encodeURIComponent(
+      pointsParam
+    )}&enhancePath=${enhancePath}&api_key=${OLA_MAPS_API_KEY}`;
 
     const res = await fetch(url, {
-      method: 'POST',
+      method: 'GET',
       headers: {
         'Accept': 'application/json',
-        'X-Request-Id': `kandy-route-${Date.now()}`,
+        'X-Request-Id': `kandy-snap-${Date.now()}`,
       },
       signal: controller.signal,
     });
@@ -292,22 +368,25 @@ export async function getOlaDirections(
     if (!res.ok) return null;
 
     const data = await res.json();
-    if (data.status !== 'SUCCESS' || !data.routes || !data.routes.length) {
-      return null;
+    const rawSnapped = data.snapped_points || data.snappedPoints;
+    if (!Array.isArray(rawSnapped) || rawSnapped.length === 0) return null;
+
+    const snapped: Array<{ lat: number; lng: number }> = rawSnapped
+      .map((item: any) => {
+        const lat = item?.location?.lat ?? item?.lat;
+        const lng = item?.location?.lng ?? item?.lng;
+        if (typeof lat === 'number' && typeof lng === 'number') {
+          return { lat, lng };
+        }
+        return null;
+      })
+      .filter((p: { lat: number; lng: number } | null): p is { lat: number; lng: number } => p !== null);
+
+    return snapped.length > 0 ? snapped : null;
+  } catch (err: any) {
+    if (err?.name !== 'AbortError') {
+      console.warn('[OlaMaps] SnapToRoad error:', err);
     }
-
-    const route = data.routes[0];
-    const leg = route.legs?.[0];
-    const distanceMeters = leg?.distance ?? route.distance ?? 0;
-    const durationSeconds = leg?.duration ?? route.duration ?? 0;
-
-    return {
-      distanceKm: Math.round((distanceMeters / 1000) * 10) / 10,
-      durationMinutes: Math.round(durationSeconds / 60),
-      polyline: route.overview_polyline,
-    };
-  } catch (err) {
-    console.warn('[OlaMaps] Directions error:', err);
     return null;
   }
 }

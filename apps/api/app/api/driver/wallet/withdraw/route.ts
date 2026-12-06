@@ -345,6 +345,52 @@ export async function POST(req: NextRequest) {
       return setCorsHeaders(res);
     }
 
+    // Server-side balance check: ensure requested withdrawal does not exceed (completed trip earnings - cash collected)
+    const completedTripsForBalance = await prisma.booking.findMany({
+      where: {
+        assignedDriverId: session.driverId,
+        deletedAt: null,
+        status: 'TRIP_COMPLETED',
+      },
+      select: {
+        driverAllowance: true,
+        driverPayeeAmount: true,
+        payments: {
+          where: { type: 'BALANCE', paymentMethod: 'CASH', status: 'PAID' },
+          select: { amount: true },
+        },
+        tripEvents: {
+          where: { type: 'TRIP_COMPLETED' },
+          select: { payloadJson: true },
+          take: 1,
+        },
+      },
+    });
+    let serverTotalEarnings = 0;
+    let serverTotalCashCollected = 0;
+    for (const tb of completedTripsForBalance) {
+      serverTotalEarnings += Number(tb.driverAllowance || 0) + Number(tb.driverPayeeAmount || 0);
+      if (tb.payments && tb.payments.length > 0) {
+        serverTotalCashCollected += tb.payments.reduce((s, p) => s + Number(p.amount || 0), 0);
+      } else if (tb.tripEvents?.[0]?.payloadJson) {
+        const ev: any = tb.tripEvents[0].payloadJson;
+        if (ev?.paymentMethod === 'CASH') {
+          serverTotalCashCollected += Number(ev.totalBalanceCollected || 0);
+        }
+      }
+    }
+    const maxAllowedByCash = Math.max(0, serverTotalEarnings - serverTotalCashCollected);
+    if (amount > maxAllowedByCash) {
+      const res = NextResponse.json(
+        {
+          success: false,
+          message: `Withdrawal amount ₹${amount} exceeds available wallet balance (₹${maxAllowedByCash.toFixed(2)}) after deducting ₹${serverTotalCashCollected.toFixed(2)} cash collected from passengers.`,
+        },
+        { status: 400 }
+      );
+      return setCorsHeaders(res);
+    }
+
     const driverName = driver.bankAccountHolderName || driver.user.fullName || 'Driver Partner';
     const driverPhone = (driver.payoutPhone || driver.user.phone || '').replace(/\D/g, '').slice(-10) || '9587425635';
     const driverEmail = driver.payoutEmail || 'driver@kandycabs.com';

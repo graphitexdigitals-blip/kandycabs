@@ -370,24 +370,47 @@ export async function generateKandyInvoicePdfBytes(invoice: KandyInvoiceData): P
     drawRow('Chauffeur Day Allowance', formatRupees(fin.chauffeurAllowance));
   }
 
-  // Toll Charges
-  if (Number(fin.tollAmount || 0) > 0) {
-    drawRow('Highway Toll Charges (FASTag)', formatRupees(fin.tollAmount));
-  }
+  if (Array.isArray(fin.additionalChargeItems) && fin.additionalChargeItems.length > 0) {
+    for (const item of fin.additionalChargeItems) {
+      if (Number(item.amount || 0) > 0) {
+        drawRow(item.label, formatRupees(item.amount));
+      }
+    }
+  } else {
+    // Toll Charges
+    if (Number(fin.tollAmount || 0) > 0) {
+      drawRow('Highway Toll Charges (FASTag)', formatRupees(fin.tollAmount));
+    }
 
-  // Parking Charges
-  if (Number(fin.parkingAmount || 0) > 0) {
-    drawRow('Airport & Parking Charges', formatRupees(fin.parkingAmount));
-  }
+    // Parking Charges
+    if (Number(fin.parkingAmount || 0) > 0) {
+      drawRow('Airport & Parking Charges', formatRupees(fin.parkingAmount));
+    }
 
-  // Pet Fee
-  if (Number(fin.petFee || 0) > 0) {
-    drawRow('Pet Friendly Sanitization Fee', formatRupees(fin.petFee));
-  }
+    // EV Charging Charges
+    if (Number(fin.chargingAmount || 0) > 0) {
+      drawRow('EV Charging Charges (Driver Added)', formatRupees(fin.chargingAmount));
+    }
 
-  // Extra Km Amount
-  if (Number(fin.extraKmAmount || 0) > 0) {
-    drawRow('Additional Distance Charges', formatRupees(fin.extraKmAmount));
+    // Food / Refreshment Charges
+    if (Number(fin.foodCharges || 0) > 0) {
+      drawRow('Food / Refreshment Charges (Driver Added)', formatRupees(fin.foodCharges));
+    }
+
+    // General Additional Charges
+    if (Number(fin.generalCharges || 0) > 0) {
+      drawRow('Additional Charges (Driver Added)', formatRupees(fin.generalCharges));
+    }
+
+    // Pet Fee
+    if (Number(fin.petFee || 0) > 0) {
+      drawRow('Pet Friendly Sanitization Fee', formatRupees(fin.petFee));
+    }
+
+    // Extra Km Amount
+    if (Number(fin.extraKmAmount || 0) > 0) {
+      drawRow('Additional Distance Charges', formatRupees(fin.extraKmAmount));
+    }
   }
 
   // Warm Peach Taxable Value Highlight Row

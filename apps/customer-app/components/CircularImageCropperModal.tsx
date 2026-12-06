@@ -16,12 +16,17 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-let ImageManipulator: any = null;
-try {
-  ImageManipulator = require('expo-image-manipulator');
-} catch {
-  // Not bundled in native APK
-}
+const getImageManipulator = (): any => {
+  try {
+    const { requireOptionalNativeModule } = require('expo-modules-core');
+    if (typeof requireOptionalNativeModule === 'function' && !requireOptionalNativeModule('ExpoImageManipulator')) {
+      return null;
+    }
+    return require('expo-image-manipulator');
+  } catch {
+    return null;
+  }
+};
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -196,6 +201,12 @@ export function CircularImageCropperModal({
 
       // Ensure square aspect ratio
       const finalSize = Math.max(10, Math.min(cropSize, origW - originX, origH - originY));
+
+      const ImageManipulator = getImageManipulator();
+      if (!ImageManipulator) {
+        onSave(imageUri);
+        return;
+      }
 
       const manipResult = await ImageManipulator.manipulateAsync(
         imageUri,

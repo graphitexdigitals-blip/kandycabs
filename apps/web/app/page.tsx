@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { TripType, VehicleCategory } from '@kandy-cabs/shared';
 import { useAuth } from '@/lib/AuthContext';
 import { ALL_LOCATIONS, PlaceLocation, isLocalDistanceRoute, isSameLocation } from '@/lib/locations';
+import { searchOlaPlaces } from '@/lib/olaMaps';
 import { CustomerHeader } from '@/components/CustomerHeader';
 import { WebAuthModal } from '@/components/WebAuthModal';
 import { LocationPickerModal } from '@/components/LocationPickerModal';
@@ -321,10 +322,59 @@ export default function CustomerHomePage() {
       if (!insideDrop) {
         setShowDropSuggestions(false);
       }
+
+      if (!(target instanceof Element && target.closest('[data-stop-wrapper]'))) {
+        setActiveStopId(null);
+      }
     }
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  const [olaPickupResults, setOlaPickupResults] = useState<PlaceLocation[]>([]);
+  const [olaDropResults, setOlaDropResults] = useState<PlaceLocation[]>([]);
+  const [activeStopId, setActiveStopId] = useState<string | null>(null);
+  const [stopQuery, setStopQuery] = useState('');
+  const [olaStopResults, setOlaStopResults] = useState<PlaceLocation[]>([]);
+
+  useEffect(() => {
+    const q = pickupQuery.trim();
+    if (q.length < 2) {
+      setOlaPickupResults([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      const results = await searchOlaPlaces(q, { lat: 12.9141, lng: 74.8560 });
+      setOlaPickupResults(results);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [pickupQuery]);
+
+  useEffect(() => {
+    const q = dropQuery.trim();
+    if (q.length < 2) {
+      setOlaDropResults([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      const results = await searchOlaPlaces(q, { lat: 12.9141, lng: 74.8560 });
+      setOlaDropResults(results);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [dropQuery]);
+
+  useEffect(() => {
+    const q = stopQuery.trim();
+    if (q.length < 2) {
+      setOlaStopResults([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      const results = await searchOlaPlaces(q, { lat: 12.9141, lng: 74.8560 });
+      setOlaStopResults(results);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [stopQuery]);
 
   const handleSelectPickup = (place: PlaceLocation) => {
     setPickupAddress(place.label);
@@ -419,12 +469,24 @@ export default function CustomerHomePage() {
   const handleAddStop = () => {
     const newId = `stop_${Date.now()}`;
     setStops((prev) => [...prev, { id: newId, address: '', lat: 0, lng: 0 }]);
-    setLocationModalTarget(newId);
-    setLocationModalOpen(true);
+    setActiveStopId(newId);
+    setStopQuery('');
+  };
+
+  const handleSelectStopLocation = (stopId: string, place: PlaceLocation) => {
+    setStops((prev) =>
+      prev.map((s) => (s.id === stopId ? { ...s, address: place.label, lat: place.lat, lng: place.lng } : s))
+    );
+    setActiveStopId(null);
+    setStopQuery('');
   };
 
   const handleRemoveStop = (id: string) => {
     setStops((prev) => prev.filter((s) => s.id !== id));
+    if (activeStopId === id) {
+      setActiveStopId(null);
+      setStopQuery('');
+    }
   };
 
   const handleBookYourRide = (selectedCat?: VehicleCategory) => {
@@ -626,23 +688,74 @@ export default function CustomerHomePage() {
     }
   };
 
-  const filteredPickupLocations = ALL_LOCATIONS.filter((l) => {
+  const filteredPickupLocations = useMemo(() => {
     const q = (pickupQuery || pickupAddress || '').toLowerCase().trim();
-    if (!q) return true;
-    return (
-      l.label.toLowerCase().includes(q) ||
-      (l.sublabel && l.sublabel.toLowerCase().includes(q))
-    );
-  }).slice(0, 8);
+    const localMatches = ALL_LOCATIONS.filter((l) => {
+      if (!q) return true;
+      return (
+        l.label.toLowerCase().includes(q) ||
+        (l.sublabel && l.sublabel.toLowerCase().includes(q))
+      );
+    });
+    if (q.length < 2 || olaPickupResults.length === 0) {
+      return localMatches.slice(0, 8);
+    }
+    const seen = new Set(localMatches.map((l) => l.label.toLowerCase()));
+    const merged = [...localMatches];
+    for (const item of olaPickupResults) {
+      if (!seen.has(item.label.toLowerCase())) {
+        seen.add(item.label.toLowerCase());
+        merged.push(item);
+      }
+    }
+    return merged.slice(0, 8);
+  }, [pickupQuery, pickupAddress, olaPickupResults]);
 
-  const filteredDropLocations = ALL_LOCATIONS.filter((l) => {
+  const filteredDropLocations = useMemo(() => {
     const q = (dropQuery || dropAddress || '').toLowerCase().trim();
-    if (!q) return true;
-    return (
-      l.label.toLowerCase().includes(q) ||
-      (l.sublabel && l.sublabel.toLowerCase().includes(q))
-    );
-  }).slice(0, 8);
+    const localMatches = ALL_LOCATIONS.filter((l) => {
+      if (!q) return true;
+      return (
+        l.label.toLowerCase().includes(q) ||
+        (l.sublabel && l.sublabel.toLowerCase().includes(q))
+      );
+    });
+    if (q.length < 2 || olaDropResults.length === 0) {
+      return localMatches.slice(0, 8);
+    }
+    const seen = new Set(localMatches.map((l) => l.label.toLowerCase()));
+    const merged = [...localMatches];
+    for (const item of olaDropResults) {
+      if (!seen.has(item.label.toLowerCase())) {
+        seen.add(item.label.toLowerCase());
+        merged.push(item);
+      }
+    }
+    return merged.slice(0, 8);
+  }, [dropQuery, dropAddress, olaDropResults]);
+
+  const filteredStopLocations = useMemo(() => {
+    const q = stopQuery.toLowerCase().trim();
+    const localMatches = ALL_LOCATIONS.filter((l) => {
+      if (!q) return true;
+      return (
+        l.label.toLowerCase().includes(q) ||
+        (l.sublabel && l.sublabel.toLowerCase().includes(q))
+      );
+    });
+    if (q.length < 2 || olaStopResults.length === 0) {
+      return localMatches.slice(0, 8);
+    }
+    const seen = new Set(localMatches.map((l) => l.label.toLowerCase()));
+    const merged = [...localMatches];
+    for (const item of olaStopResults) {
+      if (!seen.has(item.label.toLowerCase())) {
+        seen.add(item.label.toLowerCase());
+        merged.push(item);
+      }
+    }
+    return merged.slice(0, 8);
+  }, [stopQuery, olaStopResults]);
 
   return (
     <div className="min-h-screen bg-[#f8fafc] text-slate-800 pb-12 sm:pb-16">
@@ -770,20 +883,6 @@ export default function CustomerHomePage() {
                     className="w-full bg-transparent text-[15px] font-semibold text-slate-900 focus:outline-none truncate placeholder:text-slate-400"
                   />
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLocationModalTarget('PICKUP');
-                    setLocationModalOpen(true);
-                  }}
-                  className="p-1 text-[#f0750f] hover:bg-orange-50 rounded-lg transition-colors flex-shrink-0"
-                  title="Select on Map"
-                  aria-label="Select on Map"
-                >
-                  <svg className="w-4 h-4 text-[#f0750f]" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M21.43 2.57a1 1 0 00-1-.24l-18 6a1 1 0 00-.06 1.87l7.55 3.32 3.32 7.55a1 1 0 001.87-.06l6-18a1 1 0 00-.68-1.44z" />
-                  </svg>
-                </button>
               </div>
 
               {showPickupSuggestions && filteredPickupLocations.length > 0 && (
@@ -853,20 +952,6 @@ export default function CustomerHomePage() {
                         className="w-full bg-transparent text-[15px] font-semibold text-slate-900 focus:outline-none truncate placeholder:text-slate-400"
                       />
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setLocationModalTarget('DROP');
-                        setLocationModalOpen(true);
-                      }}
-                      className="p-1 text-[#f0750f] hover:bg-orange-50 rounded-lg transition-colors flex-shrink-0"
-                      title="Select on Map"
-                      aria-label="Select on Map"
-                    >
-                      <svg className="w-4 h-4 text-[#f0750f]" viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M21.43 2.57a1 1 0 00-1-.24l-18 6a1 1 0 00-.06 1.87l7.55 3.32 3.32 7.55a1 1 0 001.87-.06l6-18a1 1 0 00-.68-1.44z" />
-                      </svg>
-                    </button>
                   </div>
 
                   {showDropSuggestions && filteredDropLocations.length > 0 && (
@@ -933,31 +1018,56 @@ export default function CustomerHomePage() {
 
           {/* Stops List (Hidden for Local Rental) */}
           {activeTab !== 'LOCAL' && stops.map((stop, index) => (
-            <div
-              key={stop.id}
-              className="flex items-center gap-2 p-2 mb-1.5 rounded-xl bg-orange-50/70 border border-orange-100 text-xs"
-            >
-              <span className="font-bold text-[#f0750f]">{index + 1}. Stop:</span>
-              <span className="flex-1 truncate font-medium text-slate-800">
-                {stop.address || 'Click to select location'}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setLocationModalTarget(stop.id);
-                  setLocationModalOpen(true);
-                }}
-                className="text-[#f0750f] font-semibold hover:underline"
-              >
-                Change
-              </button>
-              <button
-                type="button"
-                onClick={() => handleRemoveStop(stop.id)}
-                className="text-red-500 hover:text-red-700 font-bold ml-1"
-              >
-                ✕
-              </button>
+            <div key={stop.id} data-stop-wrapper className="relative mb-1.5">
+              <div className="flex items-center gap-2 p-2 rounded-xl bg-orange-50/70 border border-orange-100 text-xs focus-within:bg-white focus-within:border-orange-300 transition-colors">
+                <span className="font-bold text-[#f0750f] flex-shrink-0">{index + 1}. Stop:</span>
+                <input
+                  type="text"
+                  value={stop.address}
+                  autoFocus={activeStopId === stop.id}
+                  onFocus={() => {
+                    setActiveStopId(stop.id);
+                    setStopQuery(stop.address);
+                  }}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setStops((prev) => prev.map((s) => (s.id === stop.id ? { ...s, address: val } : s)));
+                    setStopQuery(val);
+                    setActiveStopId(stop.id);
+                  }}
+                  placeholder="Enter stop location"
+                  className="flex-1 min-w-0 bg-transparent font-medium text-slate-800 focus:outline-none placeholder:text-slate-400"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleRemoveStop(stop.id)}
+                  className="text-red-500 hover:text-red-700 font-bold ml-1 flex-shrink-0"
+                  title="Remove stop"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {activeStopId === stop.id && filteredStopLocations.length > 0 && (
+                <div className="absolute top-full left-0 right-0 mt-1 bg-white rounded-2xl shadow-2xl border border-slate-100 z-50 overflow-hidden divide-y divide-slate-50 max-h-56 overflow-y-auto">
+                  {filteredStopLocations.map((loc) => (
+                    <button
+                      key={loc.label}
+                      type="button"
+                      onClick={() => handleSelectStopLocation(stop.id, loc)}
+                      className="w-full text-left px-4 py-2.5 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
+                    >
+                      <svg className="w-4 h-4 text-[#f0750f] flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clipRule="evenodd" />
+                      </svg>
+                      <div className="truncate">
+                        <p className="text-xs font-semibold text-slate-900 truncate">{loc.label}</p>
+                        {loc.sublabel && <p className="text-[11px] text-slate-400 truncate">{loc.sublabel}</p>}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           ))}
 
@@ -1584,18 +1694,6 @@ export default function CustomerHomePage() {
                       className="w-full bg-transparent text-sm font-semibold text-slate-900 focus:outline-none truncate placeholder:text-slate-400 leading-tight"
                     />
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLocationModalTarget('PICKUP');
-                      setLocationModalOpen(true);
-                    }}
-                    className="p-1 text-[#f0750f] hover:bg-orange-50 rounded-lg flex-shrink-0"
-                  >
-                    <svg className="w-4 h-4 text-[#f0750f]" viewBox="0 0 24 24" fill="currentColor">
-                      <path d="M21.43 2.57a1 1 0 00-1-.24l-18 6a1 1 0 00-.06 1.87l7.55 3.32 3.32 7.55a1 1 0 001.87-.06l6-18a1 1 0 00-.68-1.44z" />
-                    </svg>
-                  </button>
                 </div>
 
                 {showPickupSuggestions && filteredPickupLocations.length > 0 && (
@@ -1665,18 +1763,6 @@ export default function CustomerHomePage() {
                           className="w-full bg-transparent text-sm font-semibold text-slate-900 focus:outline-none truncate placeholder:text-slate-400 leading-tight"
                         />
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setLocationModalTarget('DROP');
-                          setLocationModalOpen(true);
-                        }}
-                        className="p-1 text-[#f0750f] hover:bg-orange-50 rounded-lg flex-shrink-0"
-                      >
-                        <svg className="w-4 h-4 text-[#f0750f]" viewBox="0 0 24 24" fill="currentColor">
-                          <path d="M21.43 2.57a1 1 0 00-1-.24l-18 6a1 1 0 00-.06 1.87l7.55 3.32 3.32 7.55a1 1 0 001.87-.06l6-18a1 1 0 00-.68-1.44z" />
-                        </svg>
-                      </button>
                     </div>
 
                     {showDropSuggestions && filteredDropLocations.length > 0 && (
@@ -1760,10 +1846,49 @@ export default function CustomerHomePage() {
 
             {/* Stops list if any (Hidden for Local Rental) */}
             {activeTab !== 'LOCAL' && stops.map((stop, index) => (
-              <div key={stop.id} className="flex items-center gap-1.5 p-1.5 rounded-lg bg-orange-50 border border-orange-100 text-xs">
-                <span className="font-bold text-[#f0750f] text-[11px]">{index + 1}. Stop:</span>
-                <span className="flex-1 truncate text-slate-800 text-xs">{stop.address || 'Select Stop'}</span>
-                <button type="button" onClick={() => handleRemoveStop(stop.id)} className="text-red-500 font-bold ml-1 text-xs">✕</button>
+              <div key={stop.id} data-stop-wrapper className="relative">
+                <div className="flex items-center gap-1.5 p-1.5 rounded-lg bg-orange-50 border border-orange-100 text-xs focus-within:bg-white focus-within:border-orange-300 transition-colors">
+                  <span className="font-bold text-[#f0750f] text-[11px] flex-shrink-0">{index + 1}. Stop:</span>
+                  <input
+                    type="text"
+                    value={stop.address}
+                    autoFocus={activeStopId === stop.id}
+                    onFocus={() => {
+                      setActiveStopId(stop.id);
+                      setStopQuery(stop.address);
+                    }}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setStops((prev) => prev.map((s) => (s.id === stop.id ? { ...s, address: val } : s)));
+                      setStopQuery(val);
+                      setActiveStopId(stop.id);
+                    }}
+                    placeholder="Enter stop location"
+                    className="flex-1 min-w-0 bg-transparent text-slate-800 text-xs focus:outline-none placeholder:text-slate-400"
+                  />
+                  <button type="button" onClick={() => handleRemoveStop(stop.id)} className="text-red-500 font-bold ml-1 text-xs flex-shrink-0">✕</button>
+                </div>
+
+                {activeStopId === stop.id && filteredStopLocations.length > 0 && (
+                  <div className="absolute top-full left-0 right-0 mt-1 bg-white rounded-xl shadow-2xl border border-slate-100 z-50 overflow-hidden divide-y divide-slate-50 max-h-56 overflow-y-auto">
+                    {filteredStopLocations.map((loc) => (
+                      <button
+                        key={loc.label}
+                        type="button"
+                        onClick={() => handleSelectStopLocation(stop.id, loc)}
+                        className="w-full text-left px-3 py-2.5 hover:bg-slate-50 flex items-center gap-2 transition-colors"
+                      >
+                        <svg className="w-4 h-4 text-[#f0750f] flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                          <path fillRule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clipRule="evenodd" />
+                        </svg>
+                        <div className="truncate">
+                          <p className="text-xs font-semibold text-slate-900 truncate">{loc.label}</p>
+                          {loc.sublabel && <p className="text-[10px] text-slate-400 truncate">{loc.sublabel}</p>}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
 
