@@ -767,21 +767,7 @@ export default function SelectCabScreen() {
   }, [selectedVehicleId, fleetList]);
 
   const sortedFleetList = useMemo(() => {
-    let list = fleetList;
-    const isOneWay =
-      !tripType ||
-      tripType.toUpperCase() === 'ONEWAY' ||
-      tripType.toUpperCase() === 'ONE_WAY' ||
-      tripType.toUpperCase() === 'ONE-WAY';
-
-    if (isOneWay) {
-      list = list.filter(
-        (item) =>
-          item.id !== 'TEMPO_TRAVELER' &&
-          item.id !== 'TRAVELLER' &&
-          item.id !== 'URBANIA'
-      );
-    }
+    const list = fleetList;
 
     if (sortOrder === 'default') return list;
     return [...list].sort((a, b) => {
@@ -1381,7 +1367,7 @@ export default function SelectCabScreen() {
                 </View>
 
                 {/* Fuel Option Selection: Radio-style row with dynamic individual fuel choices */}
-                {item.fuelTypes && item.fuelTypes.length > 0 && (
+                {!isTempoOrUrbania && item.fuelTypes && item.fuelTypes.length > 0 && (
                   <View style={[styles.refFuelRow, isSmallDevice && styles.refFuelRowSmall]}>
                     {item.fuelTypes.map((fuel) => {
                       const currentChosen = (selectedFuels[item.id] || item.fuelTypes[0]).toUpperCase();
@@ -1422,6 +1408,7 @@ export default function SelectCabScreen() {
                 )}
 
                 {/* TOP ADD-ONS ROW: Add Requirements (left) & Roof Carrier (right) */}
+                {!isTempoOrUrbania && (
                 <View style={styles.refAddReqRowSection}>
                   {/* Add Requirements Button */}
                   <TouchableOpacity
@@ -1496,6 +1483,7 @@ export default function SelectCabScreen() {
                     </TouchableOpacity>
                   ) : null}
                 </View>
+                )}
 
                 {/* BOTTOM DETAILS ROW: View Details ⌵ / Hide Details ⌃ */}
                 <View style={styles.refCardBottomRow}>
@@ -1583,7 +1571,7 @@ export default function SelectCabScreen() {
                     {/* Fuel Types & Roof Carrier Row */}
                     <View style={{ marginBottom: 8, gap: 5 }}>
                       {/* Fuel Options */}
-                      {item.fuelTypes && item.fuelTypes.length > 0 ? (
+                      {!isTempoOrUrbania && item.fuelTypes && item.fuelTypes.length > 0 ? (
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                           <Text style={{ fontSize: 11, fontWeight: '700', color: '#64748b' }}>
                             {t('selectCab.fuelsLabel', { defaultValue: 'Fuels:' })}
