@@ -12,9 +12,15 @@ export function AppRatingsBanner({ className = '', ctaMode = 'playstore' }: AppR
   const content = (
     <div className="relative w-full overflow-hidden rounded-xl sm:rounded-2xl transition-all duration-300 hover:shadow-lg hover:brightness-[1.02] active:scale-[0.995]">
       <img
+        src="/images/kandy-cabs-app-banner-mobile.png"
+        alt="KANDY CABS - Safe, Reliable, Hassle Free | Download on Play Store"
+        className="w-full h-auto object-contain block sm:hidden rounded-xl select-none"
+        loading="eager"
+      />
+      <img
         src="/images/kandy-cabs-app-banner.png"
         alt="KANDY CABS - Safe, Reliable, Hassle Free | Verified Drivers, Fixed Fare, Instant Booking"
-        className="w-full h-auto object-contain block rounded-xl sm:rounded-2xl select-none"
+        className="w-full h-auto object-contain hidden sm:block rounded-xl sm:rounded-2xl select-none"
         loading="eager"
       />
     </div>
