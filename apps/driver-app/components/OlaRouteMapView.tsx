@@ -405,25 +405,18 @@ export function OlaRouteMapView({
   } | null>(null);
 
   // Fetch real road routing, distance, and duration from Ola Maps Directions API
-  // Only re-fetch when destination/stops change or driver moves > ~150m to prevent constant map reloads
-  useEffect(() => {
-    const wpKey = allStopWaypoints.map((w) => `${w.lat.toFixed(4)},${w.lng.toFixed(4)}`).join('|');
-    const prev = lastRouteOriginRef.current;
-    if (
-      prev &&
-      prev.destLat === destLat &&
-      prev.destLng === destLng &&
-      prev.wpKey === wpKey &&
-      Math.abs(prev.lat - dLat) < 0.0015 &&
-      Math.abs(prev.lng - dLng) < 0.0015
-    ) {
-      return;
-    }
+  // Quantize driver position (~200m grid) so small GPS updates never cancel an in-flight route fetch
+  const wpKey = useMemo(
+    () => allStopWaypoints.map((w) => `${w.lat.toFixed(4)},${w.lng.toFixed(4)}`).join('|'),
+    [allStopWaypoints]
+  );
+  const routeGridLat = Math.round(dLat * 500);
+  const routeGridLng = Math.round(dLng * 500);
 
+  useEffect(() => {
     let isCancelled = false;
     async function loadDirections() {
       try {
-        lastRouteOriginRef.current = { lat: dLat, lng: dLng, destLat, destLng, wpKey };
         const origin = { lat: dLat, lng: dLng };
         const destination = { lat: destLat, lng: destLng };
         const result = await getOlaDirections(origin, destination, allStopWaypoints);
@@ -439,7 +432,7 @@ export function OlaRouteMapView({
     return () => {
       isCancelled = true;
     };
-  }, [dLat, dLng, destLat, destLng, allStopWaypoints]);
+  }, [routeGridLat, routeGridLng, destLat, destLng, wpKey]);
 
   const handleRecenterPress = async () => {
     setRecenterSeq((n) => n + 1);
