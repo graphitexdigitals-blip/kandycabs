@@ -272,6 +272,7 @@ export default function BookingFunnelPage() {
   const [locationModalOpen, setLocationModalOpen] = useState(false);
   const [locationModalTarget, setLocationModalTarget] = useState<'PICKUP' | 'DROP'>('PICKUP');
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [pendingProceedToConfirm, setPendingProceedToConfirm] = useState(false);
   const [tempoNoticeModalOpen, setTempoNoticeModalOpen] = useState(false);
   const [selectedLargeFleet, setSelectedLargeFleet] = useState<FleetOption | null>(null);
   const [termsModalOpen, setTermsModalOpen] = useState(false);
@@ -483,24 +484,31 @@ export default function BookingFunnelPage() {
     }
   };
 
+  const proceedToConfirmWithFleet = (fleet: FleetOption) => {
+    setSelectedFleet(fleet);
+    if (!isAuthenticated) {
+      setPendingProceedToConfirm(true);
+      setAuthModalOpen(true);
+      return;
+    }
+    setStep(3); // Navigate to Step 3: Passenger Contact
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleSelectCab = (fleet: FleetOption) => {
     if (fleet.isContactOnly || fleet.id === 'TEMPO_TRAVELER' || fleet.id === 'URBANIA') {
       setSelectedLargeFleet(fleet);
       setTempoNoticeModalOpen(true);
       return;
     }
-    setSelectedFleet(fleet);
-    setStep(3); // Navigate to Step 3: Passenger Contact
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    proceedToConfirmWithFleet(fleet);
   };
 
   const handleConfirmLargeFleet = () => {
-    if (selectedLargeFleet) {
-      setSelectedFleet(selectedLargeFleet);
-    }
     setTempoNoticeModalOpen(false);
-    setStep(3);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (selectedLargeFleet) {
+      proceedToConfirmWithFleet(selectedLargeFleet);
+    }
   };
 
   const handleContinueToReview = () => {
@@ -2574,7 +2582,17 @@ export default function BookingFunnelPage() {
       {/* Web Auth Modal */}
       <WebAuthModal
         isOpen={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
+        onClose={() => {
+          setAuthModalOpen(false);
+          setPendingProceedToConfirm(false);
+        }}
+        onSuccess={() => {
+          if (pendingProceedToConfirm) {
+            setPendingProceedToConfirm(false);
+            setStep(3);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+        }}
       />
 
       {/* Terms and Conditions Modal */}
