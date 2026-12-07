@@ -254,7 +254,19 @@ export async function uploadBase64AssetIfS3({
 
   if (
     trimmed.startsWith('http://') ||
-    trimmed.startsWith('https://') ||
+    trimmed.startsWith('https://')
+  ) {
+    try {
+      const parsed = new URL(trimmed);
+      const cleanPath = decodeURIComponent(parsed.pathname.replace(/^\/+/, ''));
+      if (parsed.hostname.includes('.amazonaws.com') && isS3ObjectKey(cleanPath)) {
+        return cleanPath;
+      }
+    } catch {}
+    return trimmed;
+  }
+
+  if (
     trimmed.startsWith('/uploads/') ||
     isS3ObjectKey(trimmed)
   ) {
@@ -282,4 +294,26 @@ export async function uploadBase64AssetIfS3({
 
   const objectKey = buildS3ObjectKey({ folder, ownerId, customName, mimeType });
   return uploadBufferToS3({ objectKey, buffer, contentType: mimeType });
+}
+
+/**
+ * Resolves a stored S3 object key (e.g. permanent/driver-profiles/...) to a fresh
+ * presigned HTTPS GET URL for clients/mobile apps. Passes through HTTP URLs,
+ * data URIs, and empty values untouched.
+ */
+export async function resolveStoredAssetUrl(
+  value?: string | null,
+  expiresInSeconds = 3600
+): Promise<string | null | undefined> {
+  if (!value || typeof value !== 'string') return value;
+  const trimmed = value.trim();
+  if (!trimmed || !isS3ObjectKey(trimmed) || !isS3Configured()) {
+    return value;
+  }
+  try {
+    return await createPresignedGetUrl({ objectKey: trimmed, expiresInSeconds });
+  } catch (err) {
+    console.warn('Failed to presign S3 asset URL:', err);
+    return value;
+  }
 }

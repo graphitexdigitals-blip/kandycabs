@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
 import { getDriverSession } from '@/lib/driver-auth';
-import { uploadBase64AssetIfS3 } from '@/lib/supabase-storage';
+import { resolveStoredAssetUrl, uploadBase64AssetIfS3 } from '@/lib/supabase-storage';
 import { DriverVerificationStatus } from '@kandy-cabs/shared';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 
@@ -112,19 +112,19 @@ export async function GET(req: NextRequest) {
         documents: {
           fullName: driver.user?.fullName || '',
           licenseNumber: driver.licenseNumber,
-          profilePhotoUrl: driver.profilePhotoUrl,
-          licenseDocUrl: driver.licenseDocUrl,
-          rcDocUrl: driver.rcDocUrl,
-          insuranceDocUrl: driver.insuranceDocUrl,
-          aadhaarDocUrl: extraDocs.aadhaarDocUrl || null,
-          panDocUrl: extraDocs.panDocUrl || null,
-          fitnessDocUrl: extraDocs.fitnessDocUrl || null,
-          taxDocUrl: extraDocs.taxDocUrl || null,
-          permitDocUrl: extraDocs.permitDocUrl || null,
-          pucDocUrl: extraDocs.pucDocUrl || null,
+          profilePhotoUrl: await resolveStoredAssetUrl(driver.profilePhotoUrl),
+          licenseDocUrl: await resolveStoredAssetUrl(driver.licenseDocUrl),
+          rcDocUrl: await resolveStoredAssetUrl(driver.rcDocUrl),
+          insuranceDocUrl: await resolveStoredAssetUrl(driver.insuranceDocUrl),
+          aadhaarDocUrl: await resolveStoredAssetUrl(extraDocs.aadhaarDocUrl || null),
+          panDocUrl: await resolveStoredAssetUrl(extraDocs.panDocUrl || null),
+          fitnessDocUrl: await resolveStoredAssetUrl(extraDocs.fitnessDocUrl || null),
+          taxDocUrl: await resolveStoredAssetUrl(extraDocs.taxDocUrl || null),
+          permitDocUrl: await resolveStoredAssetUrl(extraDocs.permitDocUrl || null),
+          pucDocUrl: await resolveStoredAssetUrl(extraDocs.pucDocUrl || null),
           extraDocs,
           docDates: (docDates && Object.keys(docDates).length > 0) ? docDates : (extraDocs.docDates || {}),
-          vehiclePhotos: driver.vehiclePhotos || [],
+          vehiclePhotos: await Promise.all((driver.vehiclePhotos || []).map((p) => resolveStoredAssetUrl(p).then((u) => u || ''))),
           verificationStatus: driver.verificationStatus,
           rejectionReason,
           languages: languages.length > 0 ? languages : ['Kannada', 'English'],

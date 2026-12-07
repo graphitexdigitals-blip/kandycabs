@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
 import { getDriverSession } from '@/lib/web/driver-auth';
+import { resolveStoredAssetUrl, uploadBase64AssetIfS3 } from '@/lib/supabase-storage';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 
 export const dynamic = 'force-dynamic';
@@ -50,7 +51,7 @@ export async function GET(req: NextRequest) {
         fullName: driver.user?.fullName || '',
         phone: driver.user?.phone || '',
         licenseNumber: driver.licenseNumber,
-        profilePhotoUrl: driver.profilePhotoUrl,
+        profilePhotoUrl: await resolveStoredAssetUrl(driver.profilePhotoUrl),
         verificationStatus: driver.verificationStatus,
         emergencyContact: profileExtra.emergencyContact || profileExtra.altPhone || '',
         altPhone: profileExtra.altPhone || profileExtra.emergencyContact || '',
@@ -119,7 +120,12 @@ async function handleUpdateProfile(req: NextRequest) {
     const driverUpdateData: any = {};
 
     if (profilePhotoUrl !== undefined && profilePhotoUrl !== null) {
-      driverUpdateData.profilePhotoUrl = profilePhotoUrl;
+      driverUpdateData.profilePhotoUrl = await uploadBase64AssetIfS3({
+        folder: 'permanent/driver-profiles',
+        ownerId: session.driverId,
+        value: profilePhotoUrl,
+        customName: 'profile_photo',
+      });
     }
 
     if (licenseNumber !== undefined && licenseNumber !== null && String(licenseNumber).trim()) {
@@ -173,7 +179,7 @@ async function handleUpdateProfile(req: NextRequest) {
         fullName: updatedDriver.user?.fullName || '',
         phone: updatedDriver.user?.phone || '',
         licenseNumber: updatedDriver.licenseNumber,
-        profilePhotoUrl: updatedDriver.profilePhotoUrl,
+        profilePhotoUrl: await resolveStoredAssetUrl(updatedDriver.profilePhotoUrl),
         verificationStatus: updatedDriver.verificationStatus,
         ...mergedProfileExtra,
       },
