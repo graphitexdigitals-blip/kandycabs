@@ -452,15 +452,8 @@ export default function BookingFunnelPage() {
 
   const selectedPricing = calculateFare(selectedFleet);
 
-  // Filter fleets according to Customer App rules:
-  // Tempo Traveller and Force Urbania are NOT available on One-Way drops (Round Trip only)
-  const displayedFleets = FLEET_LIST.filter((f) => {
-    const isOneWay = tripType === TripType.ONEWAY;
-    if (isOneWay && (f.id === 'TEMPO_TRAVELER' || f.id === 'URBANIA')) {
-      return false;
-    }
-    return true;
-  });
+  // Show all fleets including Tempo Traveller and Force Urbania across all trip types
+  const displayedFleets = FLEET_LIST;
 
   // Formatter for Date display (e.g., "22 Nov 2026 (Sun)")
   const formatFriendlyDate = (dateStr: string) => {
