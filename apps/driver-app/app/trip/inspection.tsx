@@ -534,6 +534,14 @@ export default function DriverVehicleInspectionScreen() {
         })
       );
 
+      if (resolvedPhotos[0]) {
+        setVerifiedSelfie(bId, resolvedPhotos[0]);
+      }
+      setTripStartDraft(bId, {
+        driverSelfieUri: resolvedPhotos[0],
+        inspectionPhotos: resolvedPhotos,
+      });
+
       await driverApiClient.fetch('/api/driver/trip/inspection', {
         method: 'POST',
         body: JSON.stringify({

@@ -152,6 +152,12 @@ export default function DriverOdometerScreen() {
     driverApiClient.fetch('/api/driver/status').then((res) => {
       if (res && res.success && res.activeBooking) {
         setBooking(res.activeBooking);
+        const serverSelfie = Array.isArray(res.activeBooking.vehicleInspectionPhotos)
+          ? res.activeBooking.vehicleInspectionPhotos[0]
+          : null;
+        if (serverSelfie) {
+          setDriverSelfieUri((prev) => prev || serverSelfie);
+        }
       }
     }).catch(() => {});
   }, [bookingId]);
@@ -380,7 +386,10 @@ export default function DriverOdometerScreen() {
   };
 
   const handleProceedToOtp = () => {
-    if (!driverSelfieUri) {
+    const effectiveSelfieUri =
+      driverSelfieUri ||
+      (Array.isArray(booking?.vehicleInspectionPhotos) ? booking.vehicleInspectionPhotos[0] : null);
+    if (!effectiveSelfieUri) {
       setError(t('start_odometer.selfie_required_error', 'Driver cabin selfie is required.'));
       Alert.alert(
         t('start_odometer.selfie_required_title', 'Driver Selfie Required'),
@@ -426,7 +435,7 @@ export default function DriverOdometerScreen() {
     const targetBookingId = bookingId || booking?.id;
     if (targetBookingId) {
       setTripStartDraft(targetBookingId, {
-        driverSelfieUri,
+        driverSelfieUri: effectiveSelfieUri,
         odometerImageUri,
         startingOdometer: startingOdometer.trim(),
         photoLocation,
@@ -440,7 +449,7 @@ export default function DriverOdometerScreen() {
           bookingId: targetBookingId,
           startingOdometer: startingOdometer.trim(),
           startingOdometerImagePath: odometerImageUri,
-          driverSelfie: driverSelfieUri,
+          driverSelfie: effectiveSelfieUri,
           photoLocation,
         }),
       }).catch((err) => console.warn('Sync starting odometer to DB error:', err));
