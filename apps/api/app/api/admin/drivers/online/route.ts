@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
 import { DriverVerificationStatus, BookingStatus } from '@kandy-cabs/shared';
 import { getAdminSession } from '@/lib/auth';
+import { resolveStoredAssetUrl } from '@/lib/supabase-storage';
 
 export const dynamic = 'force-dynamic';
 
@@ -63,7 +64,7 @@ export async function GET(req: NextRequest) {
       ],
     });
 
-    const sanitizedDrivers = drivers.map((d) => {
+    const sanitizedDrivers = await Promise.all(drivers.map(async (d) => {
       let lat = d.currentLat;
       let lng = d.currentLng;
       if (typeof lat === 'number' && typeof lng === 'number') {
@@ -84,13 +85,24 @@ export async function GET(req: NextRequest) {
         }
       }
 
+      const [profilePhotoUrl, licenseDocUrl, rcDocUrl, insuranceDocUrl] = await Promise.all([
+        resolveStoredAssetUrl(d.profilePhotoUrl),
+        resolveStoredAssetUrl(d.licenseDocUrl),
+        resolveStoredAssetUrl(d.rcDocUrl),
+        resolveStoredAssetUrl(d.insuranceDocUrl),
+      ]);
+
       return {
         ...d,
+        profilePhotoUrl,
+        licenseDocUrl,
+        rcDocUrl,
+        insuranceDocUrl,
         currentLat: lat,
         currentLng: lng,
         languages,
       };
-    });
+    }));
 
     return NextResponse.json(
       {
