@@ -67,13 +67,26 @@ function extractBookingExtras(booking: any) {
 
   const passengers = Number(booking?.passengers ?? p?.passengers ?? p?.passengerCount ?? 0);
   const luggage = String(booking?.luggage ?? p?.luggage ?? '').trim();
-  const luggageDetails = String(booking?.luggageDetails ?? p?.luggageDetails ?? '').trim();
+  const rawLuggageDetails = booking?.luggageDetails ?? p?.luggageDetails;
+  let luggageDetails = '';
+  if (typeof rawLuggageDetails === 'string') {
+    luggageDetails = rawLuggageDetails.trim();
+  } else if (rawLuggageDetails && typeof rawLuggageDetails === 'object' && !Array.isArray(rawLuggageDetails)) {
+    luggageDetails = Object.entries(rawLuggageDetails)
+      .filter(([, v]) => (typeof v === 'number' ? v > 0 : typeof v === 'string' && v.trim() !== '' && v !== '0'))
+      .map(([k, v]) => `${v} ${k}`)
+      .join(', ');
+  }
+  if (luggageDetails === '[object Object]') luggageDetails = '';
   const rawNotes = String(booking?.notes || p?.notes || booking?.specialRequirements || p?.specialRequirements || '').trim();
   const combinedText = `${rawNotes} ${luggageDetails}`;
 
   const tags: string[] = [];
   if (passengers > 0) tags.push(`${passengers} Travellers`);
-  if (luggage) tags.push(luggageDetails && luggageDetails !== luggage ? `${luggage} (${luggageDetails})` : luggage);
+  if (luggage) {
+    const shouldAppendDetails = luggageDetails && luggageDetails !== luggage && !luggage.includes('(');
+    tags.push(shouldAppendDetails ? `${luggage} (${luggageDetails})` : luggage);
+  }
   if (booking?.hasCarrier || booking?.requestCarrier || p?.hasCarrier || p?.requestCarrier || /roof\s*carrier|luggage\s*carrier/i.test(combinedText)) {
     tags.push('Roof Carrier');
   }
