@@ -34,29 +34,37 @@ import { useFonts } from 'expo-font';
 import '../lib/location-tracker';
 import '../lib/i18n';
 import { ErrorBoundary } from '../components/ErrorBoundary';
+import { resolveRobotoStyle } from '../constants/typography';
 
 // Enforce global Roboto font family so custom phone themes/fonts do not override app typography
-try {
-  if ((Text as any).defaultProps == null) (Text as any).defaultProps = {};
-  (Text as any).defaultProps.style = [{ fontFamily: 'Roboto' }, (Text as any).defaultProps.style];
-
-  if ((TextInput as any).defaultProps == null) (TextInput as any).defaultProps = {};
-  (TextInput as any).defaultProps.style = [{ fontFamily: 'Roboto' }, (TextInput as any).defaultProps.style];
-
-  const OrigText = Text as any;
-  if (OrigText && OrigText.render && !OrigText.render.__robotoPatched) {
-    const origTextRender = OrigText.render;
-    OrigText.render = function (...args: any[]) {
-      const element = origTextRender.apply(this, args);
+function patchRobotoRender(Component: any) {
+  if (Component && Component.render && !Component.render.__robotoPatched) {
+    const origRender = Component.render;
+    Component.render = function (...args: any[]) {
+      const element = origRender.apply(this, args);
       if (element && element.props) {
-        return React.cloneElement(element, {
-          style: [{ fontFamily: 'Roboto' }, element.props.style],
-        });
+        const resolved = resolveRobotoStyle(element.props.style);
+        if (resolved) {
+          return React.cloneElement(element, {
+            style: [element.props.style, resolved],
+          });
+        }
       }
       return element;
     };
-    OrigText.render.__robotoPatched = true;
+    Component.render.__robotoPatched = true;
   }
+}
+
+try {
+  if ((Text as any).defaultProps == null) (Text as any).defaultProps = {};
+  (Text as any).defaultProps.style = [{ fontFamily: 'Roboto-Regular' }, (Text as any).defaultProps.style];
+
+  if ((TextInput as any).defaultProps == null) (TextInput as any).defaultProps = {};
+  (TextInput as any).defaultProps.style = [{ fontFamily: 'Roboto-Regular' }, (TextInput as any).defaultProps.style];
+
+  patchRobotoRender(Text);
+  patchRobotoRender(TextInput);
 } catch (_) {}
 
 // Keep splash screen visible until fonts are loaded
