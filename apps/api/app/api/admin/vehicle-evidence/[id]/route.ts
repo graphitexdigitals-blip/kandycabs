@@ -7,6 +7,7 @@ import {
   FuelType,
 } from '@kandy-cabs/shared';
 import { getAdminSession } from '@/lib/auth';
+import { resolveStoredAssetUrl } from '@/lib/supabase-storage';
 
 export const dynamic = 'force-dynamic';
 
@@ -258,6 +259,20 @@ export async function PATCH(
       },
     });
 
+    const [
+      signedProfilePhotoUrl,
+      signedLicenseDocUrl,
+      signedRcDocUrl,
+      signedInsuranceDocUrl,
+      signedVehiclePhotos,
+    ] = await Promise.all([
+      resolveStoredAssetUrl(updated!.profilePhotoUrl),
+      resolveStoredAssetUrl(updated!.licenseDocUrl),
+      resolveStoredAssetUrl(updated!.rcDocUrl),
+      resolveStoredAssetUrl(updated!.insuranceDocUrl),
+      Promise.all((updated!.vehiclePhotos || []).map((p) => resolveStoredAssetUrl(p).then((u) => u || ''))),
+    ]);
+
     return NextResponse.json({
       success: true,
       message: 'Driver and vehicle details updated successfully',
@@ -267,11 +282,11 @@ export async function PATCH(
         fullName: updated!.user.fullName,
         phone: updated!.user.phone,
         licenseNumber: updated!.licenseNumber,
-        profilePhotoUrl: updated!.profilePhotoUrl,
-        licenseDocUrl: updated!.licenseDocUrl,
-        rcDocUrl: updated!.rcDocUrl,
-        insuranceDocUrl: updated!.insuranceDocUrl,
-        vehiclePhotos: updated!.vehiclePhotos || [],
+        profilePhotoUrl: signedProfilePhotoUrl,
+        licenseDocUrl: signedLicenseDocUrl,
+        rcDocUrl: signedRcDocUrl,
+        insuranceDocUrl: signedInsuranceDocUrl,
+        vehiclePhotos: signedVehiclePhotos,
         verificationStatus: updated!.verificationStatus,
         adminNotes: updated!.adminNotes,
         onlineStatus: updated!.onlineStatus,

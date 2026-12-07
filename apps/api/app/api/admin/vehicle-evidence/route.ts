@@ -8,6 +8,7 @@ import {
   FuelType,
 } from '@kandy-cabs/shared';
 import { getExpiringDocuments } from '@/lib/documentExpiry';
+import { resolveStoredAssetUrl } from '@/lib/supabase-storage';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,7 +49,7 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    const formattedDrivers = drivers.map((d) => {
+    const formattedDrivers = await Promise.all(drivers.map(async (d) => {
       let docDates: Record<string, any> = {};
       let extraDocs: Record<string, any> = {};
 
@@ -114,6 +115,32 @@ export async function GET(req: NextRequest) {
 
       const expiringDocuments = getExpiringDocuments(docDates, 5);
 
+      const [
+        signedProfilePhotoUrl,
+        signedLicenseDocUrl,
+        signedRcDocUrl,
+        signedInsuranceDocUrl,
+        signedAadhaarDocUrl,
+        signedPanDocUrl,
+        signedFitnessDocUrl,
+        signedTaxDocUrl,
+        signedPermitDocUrl,
+        signedPucDocUrl,
+        signedVehiclePhotos,
+      ] = await Promise.all([
+        resolveStoredAssetUrl(d.profilePhotoUrl),
+        resolveStoredAssetUrl(d.licenseDocUrl),
+        resolveStoredAssetUrl(d.rcDocUrl),
+        resolveStoredAssetUrl(d.insuranceDocUrl),
+        resolveStoredAssetUrl(extraDocs.aadhaarDocUrl || null),
+        resolveStoredAssetUrl(extraDocs.panDocUrl || null),
+        resolveStoredAssetUrl(extraDocs.fitnessDocUrl || null),
+        resolveStoredAssetUrl(extraDocs.taxDocUrl || null),
+        resolveStoredAssetUrl(extraDocs.permitDocUrl || null),
+        resolveStoredAssetUrl(extraDocs.pucDocUrl || null),
+        Promise.all((d.vehiclePhotos || []).map((p) => resolveStoredAssetUrl(p).then((u) => u || ''))),
+      ]);
+
       return {
         driverId: d.id,
         userId: d.userId,
@@ -127,17 +154,17 @@ export async function GET(req: NextRequest) {
         address: profileExtra.address || null,
         experienceYears: profileExtra.experienceYears || null,
         licenseNumber: d.licenseNumber,
-        profilePhotoUrl: d.profilePhotoUrl,
-        licenseDocUrl: d.licenseDocUrl,
-        rcDocUrl: d.rcDocUrl,
-        insuranceDocUrl: d.insuranceDocUrl,
-        aadhaarDocUrl: extraDocs.aadhaarDocUrl || null,
-        panDocUrl: extraDocs.panDocUrl || null,
-        fitnessDocUrl: extraDocs.fitnessDocUrl || null,
-        taxDocUrl: extraDocs.taxDocUrl || null,
-        permitDocUrl: extraDocs.permitDocUrl || null,
-        pucDocUrl: extraDocs.pucDocUrl || null,
-        vehiclePhotos: d.vehiclePhotos || [],
+        profilePhotoUrl: signedProfilePhotoUrl,
+        licenseDocUrl: signedLicenseDocUrl,
+        rcDocUrl: signedRcDocUrl,
+        insuranceDocUrl: signedInsuranceDocUrl,
+        aadhaarDocUrl: signedAadhaarDocUrl,
+        panDocUrl: signedPanDocUrl,
+        fitnessDocUrl: signedFitnessDocUrl,
+        taxDocUrl: signedTaxDocUrl,
+        permitDocUrl: signedPermitDocUrl,
+        pucDocUrl: signedPucDocUrl,
+        vehiclePhotos: signedVehiclePhotos,
         verificationStatus: d.verificationStatus,
         adminNotes: d.adminNotes,
         onlineStatus: d.onlineStatus,
@@ -161,12 +188,12 @@ export async function GET(req: NextRequest) {
           carModel: carModel || '',
           fuelType: v.fuelType || 'DIESEL',
           carriageCapacity: carriageCapacity || 'No',
-          rcDocUrl: d.rcDocUrl || null,
-          insuranceDocUrl: d.insuranceDocUrl || null,
-          fitnessDocUrl: extraDocs.fitnessDocUrl || null,
-          taxDocUrl: extraDocs.taxDocUrl || null,
-          permitDocUrl: extraDocs.permitDocUrl || null,
-          pucDocUrl: extraDocs.pucDocUrl || null,
+          rcDocUrl: signedRcDocUrl || null,
+          insuranceDocUrl: signedInsuranceDocUrl || null,
+          fitnessDocUrl: signedFitnessDocUrl || null,
+          taxDocUrl: signedTaxDocUrl || null,
+          permitDocUrl: signedPermitDocUrl || null,
+          pucDocUrl: signedPucDocUrl || null,
           docDates: (docDates && Object.keys(docDates).length > 0) ? docDates : (extraDocs.docDates || {}),
         })) : []),
         docDates,
@@ -174,7 +201,7 @@ export async function GET(req: NextRequest) {
         hasExpiringDocs: expiringDocuments.length > 0,
         createdAt: d.user.createdAt.toISOString(),
       };
-    });
+    }));
 
     const counts = {
       all: formattedDrivers.length,
