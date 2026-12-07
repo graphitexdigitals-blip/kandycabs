@@ -1704,7 +1704,9 @@ export default function BookingFunnelPage() {
                 {/* Pickup & Drop Points */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 p-2 rounded-xl bg-slate-50 border border-slate-100">
                   <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 flex items-center justify-center flex-shrink-0 ring-4 ring-emerald-100" />
+                    <svg className="w-4 h-4 text-emerald-600 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" />
+                    </svg>
                     <div className="min-w-0">
                       <p className="font-bold text-slate-900 truncate text-xs sm:text-sm">{pickupAddress}</p>
                       <p className="text-[9.5px] text-slate-400 font-medium leading-tight">Pickup Location</p>
@@ -1714,7 +1716,9 @@ export default function BookingFunnelPage() {
                   <span className="text-slate-300 hidden sm:inline">→</span>
 
                   <div className="flex items-center gap-2 min-w-0 flex-1 sm:justify-end">
-                    <span className="w-2.5 h-2.5 rounded-full bg-red-500 flex items-center justify-center flex-shrink-0 ring-4 ring-red-100" />
+                    <svg className="w-4 h-4 text-red-500 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" />
+                    </svg>
                     <div className="min-w-0 sm:text-right">
                       <p className="font-bold text-slate-900 truncate text-xs sm:text-sm">{dropAddress}</p>
                       <p className="text-[9.5px] text-slate-400 font-medium leading-tight">Drop Location</p>
@@ -2108,15 +2112,7 @@ export default function BookingFunnelPage() {
                 {/* Driver Payment Section (Matching Image 2) */}
                 <div className="p-3 rounded-2xl bg-amber-50/60 border border-amber-200">
                   <div className="flex items-center justify-between text-xs font-bold text-amber-950">
-                    <div className="flex items-center gap-1.5">
-                      <svg className="w-4 h-4 text-amber-700 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <rect x="2" y="8" width="20" height="10" rx="2" />
-                        <path d="M6 8l2-4h8l2 4" />
-                        <circle cx="7" cy="14" r="1.5" />
-                        <circle cx="17" cy="14" r="1.5" />
-                      </svg>
-                      <span>Driver Payment Section</span>
-                    </div>
+                    <span>Driver Payment Section</span>
                     <span>₹{selectedPricing.balanceToDriver.toLocaleString('en-IN')}</span>
                   </div>
                   <p className="text-[11px] text-amber-900/80 mt-1">
