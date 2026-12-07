@@ -5,6 +5,7 @@ import { BookingStatus } from '@kandy-cabs/shared';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 import { getExpiringDocuments } from '@/lib/documentExpiry';
 import { parseSafeScheduledDate, isBookingPhoneReleased } from '@/lib/phoneRelease';
+import { resolveStoredAssetUrl } from '@/lib/supabase-storage';
 
 export const dynamic = 'force-dynamic';
 
@@ -298,6 +299,13 @@ export async function GET(req: NextRequest) {
       };
     };
 
+    const [signedProfilePhotoUrl, signedLicenseDocUrl, signedRcDocUrl, signedInsuranceDocUrl] = await Promise.all([
+      resolveStoredAssetUrl(driverRecord.profilePhotoUrl),
+      resolveStoredAssetUrl(driverRecord.licenseDocUrl),
+      resolveStoredAssetUrl(driverRecord.rcDocUrl),
+      resolveStoredAssetUrl(driverRecord.insuranceDocUrl),
+    ]);
+
     const response = NextResponse.json(
       {
         success: true,
@@ -306,10 +314,10 @@ export async function GET(req: NextRequest) {
           fullName: userRecord.fullName,
           phone: userRecord.phone,
           licenseNumber: driverRecord.licenseNumber,
-          profilePhotoUrl: driverRecord.profilePhotoUrl,
-          licenseDocUrl: driverRecord.licenseDocUrl,
-          rcDocUrl: driverRecord.rcDocUrl,
-          insuranceDocUrl: driverRecord.insuranceDocUrl,
+          profilePhotoUrl: signedProfilePhotoUrl,
+          licenseDocUrl: signedLicenseDocUrl,
+          rcDocUrl: signedRcDocUrl,
+          insuranceDocUrl: signedInsuranceDocUrl,
           verificationStatus: driverRecord.verificationStatus || 'PENDING',
           rejectionReason,
           adminNotes: driverRecord.adminNotes || null,
