@@ -2447,20 +2447,6 @@ export default function BookingFunnelPage() {
                 </div>
               </div>
 
-              {/* Driver Partner Assignment Notification Card */}
-              <div className="p-3.5 rounded-2xl bg-blue-50/70 border border-blue-100 text-left flex items-start gap-3">
-                <svg className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
-                  <line x1="12" y1="18" x2="12.01" y2="18" />
-                </svg>
-                <div className="text-xs">
-                  <p className="font-bold text-slate-900">Track Your Ride in the Kandy Cabs App</p>
-                  <p className="text-slate-500 mt-0.5">
-                    Your booking is confirmed and admin has been notified. Kindly download the Kandy Cabs app to view driver details, vehicle plate number, and track your ride live.
-                  </p>
-                </div>
-              </div>
-
               {/* Download App to Track Ride Button */}
               <a
                 href="/kandy-cabs-customer.apk"
