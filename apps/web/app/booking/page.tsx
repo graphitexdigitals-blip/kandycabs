@@ -2450,33 +2450,30 @@ export default function BookingFunnelPage() {
               {/* Driver Partner Assignment Notification Card */}
               <div className="p-3.5 rounded-2xl bg-blue-50/70 border border-blue-100 text-left flex items-start gap-3">
                 <svg className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1 .4-1 1v7c0 .6.4 1 1 1h2" />
-                  <circle cx="7" cy="17" r="2" />
-                  <path d="M9 17h6" />
-                  <circle cx="17" cy="17" r="2" />
+                  <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
+                  <line x1="12" y1="18" x2="12.01" y2="18" />
                 </svg>
                 <div className="text-xs">
-                  <p className="font-bold text-slate-900">Driver Partner Assignment</p>
+                  <p className="font-bold text-slate-900">Track Your Ride in the Kandy Cabs App</p>
                   <p className="text-slate-500 mt-0.5">
-                    Our dispatch system has notified admin. Driver details &amp; vehicle plate number will appear in your rides dashboard.
+                    Your booking is confirmed and admin has been notified. Kindly download the Kandy Cabs app to view driver details, vehicle plate number, and track your ride live.
                   </p>
                 </div>
               </div>
 
-              {/* Track Ride in My Bookings Button */}
-              <Link
-                href="/customer/dashboard"
+              {/* Download App to Track Ride Button */}
+              <a
+                href="/kandy-cabs-customer.apk"
+                download="kandy-cabs-customer.apk"
                 className="w-full py-4 px-6 rounded-2xl font-bold text-white bg-[#f0750f] hover:bg-[#ea580c] active:scale-[0.99] transition-all shadow-md flex items-center justify-center gap-2 text-sm tracking-wide"
               >
                 <svg className="w-4 h-4 text-white flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1 .4-1 1v7c0 .6.4 1 1 1h2" />
-                  <circle cx="7" cy="17" r="2" />
-                  <path d="M9 17h6" />
-                  <circle cx="17" cy="17" r="2" />
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
                 </svg>
-                <span>Track Ride in My Bookings</span>
-                <span>→</span>
-              </Link>
+                <span>Download App &amp; Track Your Ride</span>
+              </a>
 
               {/* Back to Home Link */}
               <div>
