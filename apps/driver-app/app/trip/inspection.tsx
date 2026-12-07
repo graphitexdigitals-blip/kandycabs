@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   StyleSheet,
   Text,
@@ -115,6 +115,43 @@ export default function DriverVehicleInspectionScreen() {
 
   const [photos, setPhotos] = useState<(string | null)[]>([null, null, null, null]);
   const [currentAngleIndex, setCurrentAngleIndex] = useState(0);
+  const uploadedKeysRef = useRef<Record<number, string>>({});
+  const uploadPromisesRef = useRef<Record<number, Promise<string | null>>>({});
+
+  const uploadInspectionPhotoToS3 = useCallback(async (index: number, uri: string, bId?: string): Promise<string | null> => {
+    try {
+      if (!uri || uri.startsWith('demo_') || uri.startsWith('temporary/') || uri.startsWith('permanent/') || uri.startsWith('http')) {
+        return null;
+      }
+      const blob = await (await fetch(uri)).blob();
+      if (!blob || blob.size <= 0) return null;
+      const contentType = blob.type && blob.type.startsWith('image/') ? blob.type : 'image/jpeg';
+      const presignRes: any = await driverApiClient.fetch('/api/uploads/presign', {
+        method: 'POST',
+        body: JSON.stringify({
+          folder: 'temporary/trip-photos',
+          contentType,
+          fileSizeBytes: blob.size,
+          bookingId: bId,
+          customName: `inspection_${index}`,
+        }),
+      });
+      if (!presignRes?.success || !presignRes?.uploadUrl || !presignRes?.objectKey) {
+        return null;
+      }
+      const putRes = await fetch(presignRes.uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': contentType },
+        body: blob,
+      });
+      if (!putRes.ok) return null;
+      uploadedKeysRef.current[index] = presignRes.objectKey;
+      return presignRes.objectKey;
+    } catch (e) {
+      console.warn(`Background S3 upload failed for inspection photo ${index}:`, e);
+      return null;
+    }
+  }, []);
 
   // Live GPS
   useEffect(() => {
@@ -317,6 +354,10 @@ export default function DriverVehicleInspectionScreen() {
       setTripStartDraft(bId, { driverSelfieUri: dataUri });
     }
 
+    // Start uploading this photo straight to S3 in the background so final Submit is instant
+    delete uploadedKeysRef.current[index];
+    uploadPromisesRef.current[index] = uploadInspectionPhotoToS3(index, dataUri, bId);
+
     // Advance to next angle if not at last
     if (index < inspectionAngleConfigs.length - 1) {
       setCurrentAngleIndex(index + 1);
@@ -481,12 +522,24 @@ export default function DriverVehicleInspectionScreen() {
         setVerifiedSelfie(bId, photos[0]);
       }
 
+      const resolvedPhotos = await Promise.all(
+        photos.map(async (p, idx) => {
+          if (uploadedKeysRef.current[idx]) return uploadedKeysRef.current[idx];
+          const pending = uploadPromisesRef.current[idx];
+          if (pending) {
+            const key = await pending.catch(() => null);
+            if (key) return key;
+          }
+          return p;
+        })
+      );
+
       await driverApiClient.fetch('/api/driver/trip/inspection', {
         method: 'POST',
         body: JSON.stringify({
           bookingId: bId,
-          vehicleInspectionPhotos: photos, // 4 verification photos: [0: Selfie, 1: Front, 2: Front Door, 3: Back Door]
-          driverSelfie: photos[0],
+          vehicleInspectionPhotos: resolvedPhotos, // 4 verification photos: [0: Selfie, 1: Front, 2: Front Door, 3: Back Door]
+          driverSelfie: resolvedPhotos[0],
         }),
       }).catch((e) => console.warn('Vehicle inspection sync:', e));
 
