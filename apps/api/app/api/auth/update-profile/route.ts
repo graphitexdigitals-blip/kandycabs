@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
 import { verifyAuthToken } from '@kandy-cabs/shared';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
+import { uploadBase64AssetIfS3 } from '@/lib/supabase-storage';
 
 export const dynamic = 'force-dynamic';
 
@@ -66,7 +67,15 @@ export async function POST(req: NextRequest) {
       let shouldUpdateSaved = false;
 
       if (profilePhoto !== undefined) {
-        updatedSaved.profilePhoto = profilePhoto || null;
+        const storedPhoto = profilePhoto
+          ? await uploadBase64AssetIfS3({
+              folder: 'permanent/customer-profiles',
+              ownerId: payload.userId,
+              value: profilePhoto,
+              customName: 'avatar',
+            })
+          : null;
+        updatedSaved.profilePhoto = storedPhoto || null;
         shouldUpdateSaved = true;
       }
       if (preferredLanguage && (preferredLanguage === 'en' || preferredLanguage === 'kn' || preferredLanguage === 'hi')) {

@@ -1,4 +1,4 @@
-import { customerApiClient } from './api';
+import { customerApiClient, customerTokenStorage } from './api';
 import { getSupabaseClient } from '@kandy-cabs/shared';
 
 export type CustomerEventType =
@@ -226,6 +226,10 @@ class CustomerRealtimeTracker {
       xhr.open('GET', url, true);
       xhr.setRequestHeader('Accept', 'text/event-stream');
       xhr.setRequestHeader('Cache-Control', 'no-cache');
+      const token = customerTokenStorage.getToken();
+      if (token) {
+        xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      }
 
       xhr.onreadystatechange = () => {
         if (!this.currentBookingId) return;

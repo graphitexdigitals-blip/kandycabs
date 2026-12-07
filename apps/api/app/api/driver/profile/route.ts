@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
 import { getDriverSession } from '@/lib/driver-auth';
+import { uploadBase64AssetIfS3 } from '@/lib/supabase-storage';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 
 export const dynamic = 'force-dynamic';
@@ -121,7 +122,12 @@ async function handleUpdateProfile(req: NextRequest) {
     const driverUpdateData: any = {};
 
     if (profilePhotoUrl !== undefined && profilePhotoUrl !== null) {
-      driverUpdateData.profilePhotoUrl = profilePhotoUrl;
+      driverUpdateData.profilePhotoUrl = await uploadBase64AssetIfS3({
+        folder: 'permanent/driver-profiles',
+        ownerId: session.driverId,
+        value: profilePhotoUrl,
+        customName: 'profile',
+      });
     }
 
     if (licenseNumber !== undefined && licenseNumber !== null && String(licenseNumber).trim()) {

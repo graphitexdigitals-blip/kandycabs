@@ -21,11 +21,23 @@ const prismaClientSingleton = () => {
 
 const globalForPrisma = globalThis as unknown as {
   prisma: ReturnType<typeof prismaClientSingleton> | undefined;
+  prismaShutdownRegistered?: boolean;
 };
 
 export const prisma = globalForPrisma.prisma ?? prismaClientSingleton();
 
 globalForPrisma.prisma = prisma;
+
+if (typeof process !== 'undefined' && typeof process.on === 'function' && !globalForPrisma.prismaShutdownRegistered) {
+  globalForPrisma.prismaShutdownRegistered = true;
+  const gracefulDisconnect = async () => {
+    try {
+      await prisma.$disconnect();
+    } catch {}
+  };
+  process.once('SIGTERM', gracefulDisconnect);
+  process.once('SIGINT', gracefulDisconnect);
+}
 
 export default prisma;
 

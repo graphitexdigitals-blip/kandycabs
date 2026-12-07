@@ -331,7 +331,11 @@ export default function AdminPaymentsPage() {
     const rawPhone = t.customerPhone ? t.customerPhone.replace(/[^0-9]/g, '') : '';
     const phone = rawPhone.length === 10 ? `91${rawPhone}` : rawPhone;
 
-    const webBaseUrl = typeof window !== 'undefined' ? window.location.origin.replace(':3001', ':3000') : 'http://localhost:3000';
+    const webBaseUrl =
+      process.env.NEXT_PUBLIC_WEB_URL ||
+      (typeof window !== 'undefined'
+        ? window.location.origin.replace(':3002', ':3000').replace(':3001', ':3000')
+        : 'http://localhost:3000');
     const payUrl = `${webBaseUrl}/pay/${t.humanReadableRef}`;
 
     const message = `*KANDY CABS — TRIP INVOICE & BALANCE DUE*
@@ -364,7 +368,11 @@ Support: +91 9786452563`;
     const rawPhone = t.customerPhone ? t.customerPhone.replace(/[^0-9]/g, '') : '';
     const phone = rawPhone.length === 10 ? `91${rawPhone}` : rawPhone;
 
-    const webBaseUrl = typeof window !== 'undefined' ? window.location.origin.replace(':3001', ':3000') : 'http://localhost:3000';
+    const webBaseUrl =
+      process.env.NEXT_PUBLIC_WEB_URL ||
+      (typeof window !== 'undefined'
+        ? window.location.origin.replace(':3002', ':3000').replace(':3001', ':3000')
+        : 'http://localhost:3000');
     const receiptUrl = `${webBaseUrl}/pay/${t.humanReadableRef}`;
 
     const message = `*KANDY CABS — PAYMENT RECEIVED & CONFIRMED*

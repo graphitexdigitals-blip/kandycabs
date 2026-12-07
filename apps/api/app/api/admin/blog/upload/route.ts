@@ -1,6 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
+import {
+  ALLOWED_IMAGE_MIME_TYPES,
+  buildS3ObjectKey,
+  createPresignedGetUrl,
+  isS3Configured,
+  uploadBufferToS3,
+} from '@/lib/s3';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,11 +34,39 @@ export async function POST(req: NextRequest) {
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
 
-    // Clean extension
+    // Clean extension & MIME validation
     const originalExt = file.name ? file.name.split('.').pop()?.toLowerCase() : 'jpg';
     const ext = ['png', 'jpg', 'jpeg', 'webp', 'avif'].includes(originalExt || '')
       ? originalExt
       : 'jpg';
+    const mimeType =
+      file.type && ALLOWED_IMAGE_MIME_TYPES.has(file.type.toLowerCase())
+        ? file.type.toLowerCase()
+        : ext === 'png'
+        ? 'image/png'
+        : ext === 'webp'
+        ? 'image/webp'
+        : ext === 'avif'
+        ? 'image/avif'
+        : 'image/jpeg';
+
+    if (isS3Configured()) {
+      const objectKey = buildS3ObjectKey({
+        folder: 'permanent/blog',
+        ownerId: 'posts',
+        customName: 'blog',
+        mimeType,
+      });
+      await uploadBufferToS3({ objectKey, buffer, contentType: mimeType });
+      const signedUrl = await createPresignedGetUrl({ objectKey, expiresInSeconds: 3600 });
+      return NextResponse.json({
+        success: true,
+        url: signedUrl,
+        objectKey,
+        filename: objectKey.split('/').pop(),
+        size: file.size,
+      });
+    }
 
     const filename = `blog-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
 

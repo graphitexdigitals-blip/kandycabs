@@ -48,8 +48,8 @@ export async function resolveCustomerSession(
       }
     } catch {}
 
-    // 2. Try dev/mobile 'token-<phone>' format
-    if (token.startsWith('token-')) {
+    // 2. Dev-only: Try dev/mobile 'token-<phone>' format
+    if (process.env.NODE_ENV !== 'production' && token.startsWith('token-')) {
       const phoneDigits = token.replace('token-', '').replace(/\D/g, '').slice(-10);
       if (phoneDigits.length === 10) {
         let user = await prisma.user.findFirst({
@@ -99,7 +99,8 @@ export async function resolveCustomerSession(
       }
     }
 
-    // 3. Fallback: unverified JWT decode (gracefully handles expired token or cross-env JWT_SECRET mismatch)
+    // 3. Dev-only fallback: unverified JWT decode (never allowed in production)
+    if (process.env.NODE_ENV !== 'production') {
     try {
       const parts = token.split('.');
       if (parts.length === 3) {
@@ -142,10 +143,11 @@ export async function resolveCustomerSession(
         }
       }
     } catch {}
+    }
   }
 
-  // 4. Fallback to phone number if passed (e.g. from booking passengerPhone or query param)
-  if (fallbackPhone) {
+  // 4. Dev-only fallback to phone number if passed (never allowed in production)
+  if (process.env.NODE_ENV !== 'production' && fallbackPhone) {
     const digits = String(fallbackPhone).replace(/\D/g, '').slice(-10);
     if (digits.length === 10) {
       let user = await prisma.user.findFirst({

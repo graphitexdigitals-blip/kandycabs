@@ -4,17 +4,33 @@ import { getExpiringDocuments } from '@/lib/documentExpiry';
 
 export const dynamic = 'force-dynamic';
 
+let isCronRunning = false;
+
 /**
  * Automated Cron Job / Scheduled Check for Expiring Driver Documents.
  * Identifies all drivers with documents expiring within 5 days or already expired,
  * and records reminder events in the audit log so admin and drivers are kept in sync.
  */
 export async function GET(req: NextRequest) {
+  if (isCronRunning) {
+    return NextResponse.json(
+      { success: false, message: 'Expiring documents check is already running' },
+      { status: 409 }
+    );
+  }
+
+  isCronRunning = true;
   try {
     const authHeader = req.headers.get('authorization');
     const cronSecret = process.env.CRON_SECRET;
-    if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
-      // Allow internal admin callers or bearer token
+    if (
+      (process.env.NODE_ENV === 'production' && !cronSecret) ||
+      (cronSecret && authHeader !== `Bearer ${cronSecret}`)
+    ) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized cron caller' },
+        { status: 401 }
+      );
     }
 
     const drivers = await prisma.driver.findMany({
@@ -98,6 +114,8 @@ export async function GET(req: NextRequest) {
       { error: error.message || 'Failed to check expiring documents' },
       { status: 500 }
     );
+  } finally {
+    isCronRunning = false;
   }
 }
 

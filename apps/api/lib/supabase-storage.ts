@@ -1,6 +1,16 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import fs from 'fs';
 import path from 'path';
+import {
+  S3UploadFolder,
+  ALLOWED_DOC_MIME_TYPES,
+  MAX_UPLOAD_SIZE_BYTES,
+  buildS3ObjectKey,
+  createPresignedGetUrl,
+  isS3Configured,
+  isS3ObjectKey,
+  uploadBufferToS3,
+} from './s3';
 
 export const TRIP_PHOTOS_BUCKET = 'kandy-trip-photos';
 
@@ -48,8 +58,13 @@ export async function uploadTripPhoto({
     return '';
   }
 
-  // If it's already an HTTP / HTTPS URL or storage path, return as is
-  if (imageBase64OrUri.startsWith('http://') || imageBase64OrUri.startsWith('https://') || imageBase64OrUri.startsWith('/uploads/')) {
+  // If it's already an HTTP / HTTPS URL, S3 object key, or storage path, return as is
+  if (
+    imageBase64OrUri.startsWith('http://') ||
+    imageBase64OrUri.startsWith('https://') ||
+    imageBase64OrUri.startsWith('/uploads/') ||
+    isS3ObjectKey(imageBase64OrUri)
+  ) {
     return imageBase64OrUri;
   }
 
@@ -59,8 +74,12 @@ export async function uploadTripPhoto({
 
   const match = imageBase64OrUri.match(/^data:([a-zA-Z0-9]+\/[a-zA-Z0-9-.+]+);base64,(.+)$/);
   if (match) {
-    mimeType = match[1];
+    mimeType = match[1].toLowerCase();
     base64Data = match[2];
+  }
+
+  if (!ALLOWED_DOC_MIME_TYPES.has(mimeType)) {
+    throw new Error(`Unsupported upload MIME type: ${mimeType}`);
   }
 
   const extension = mimeType.includes('png') ? 'png' : mimeType.includes('webp') ? 'webp' : 'jpg';
@@ -70,6 +89,22 @@ export async function uploadTripPhoto({
   const storagePath = `bookings/${cleanBookingId}/${cleanCategory}/${fileName}`;
 
   const buffer = Buffer.from(base64Data, 'base64');
+  if (buffer.byteLength > MAX_UPLOAD_SIZE_BYTES) {
+    throw new Error(`Image exceeds maximum allowed size of ${MAX_UPLOAD_SIZE_BYTES} bytes`);
+  }
+
+  // 0. Primary Production Storage: Amazon S3 (temporary/ prefix with 7-day lifecycle rule)
+  if (isS3Configured()) {
+    const s3Folder: S3UploadFolder =
+      cleanCategory === 'inspection' ? 'temporary/trip-images' : 'temporary/odometer-photos';
+    const objectKey = buildS3ObjectKey({
+      folder: s3Folder,
+      ownerId: cleanBookingId,
+      customName: customName || cleanCategory,
+      mimeType,
+    });
+    return uploadBufferToS3({ objectKey, buffer, contentType: mimeType });
+  }
 
   const supabase = getSupabaseAdmin();
 
@@ -154,6 +189,21 @@ export async function uploadBulkInvoicesZip({
   zipBuffer: Buffer | Uint8Array;
   fileName: string;
 }): Promise<string | null> {
+  if (isS3Configured()) {
+    try {
+      const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, '');
+      const objectKey = `invoices/exports/${Date.now()}_${safeName}`;
+      await uploadBufferToS3({
+        objectKey,
+        buffer: Buffer.from(zipBuffer),
+        contentType: 'application/zip',
+      });
+      return createPresignedGetUrl({ objectKey, expiresInSeconds: 3600 });
+    } catch (s3Err: any) {
+      console.warn('[S3 Invoices Export Notice]:', s3Err.message);
+    }
+  }
+
   const supabase = getSupabaseAdmin();
   if (!supabase) return null;
 
@@ -178,4 +228,58 @@ export async function uploadBulkInvoicesZip({
   }
 
   return null;
+}
+
+/**
+ * Converts a Base64 data URI into a private S3 object when S3 is configured,
+ * returning the S3 object key (e.g. permanent/driver-profiles/...).
+ * Passes through existing HTTP URLs, S3 keys, or non-S3 dev payloads safely.
+ */
+export async function uploadBase64AssetIfS3({
+  folder,
+  ownerId,
+  value,
+  customName,
+}: {
+  folder: S3UploadFolder;
+  ownerId: string;
+  value?: string | null;
+  customName?: string;
+}): Promise<string | null | undefined> {
+  if (value === undefined || value === null || typeof value !== 'string') {
+    return value;
+  }
+  const trimmed = value.trim();
+  if (!trimmed) return value;
+
+  if (
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('/uploads/') ||
+    isS3ObjectKey(trimmed)
+  ) {
+    return trimmed;
+  }
+
+  if (!isS3Configured()) {
+    return trimmed;
+  }
+
+  const match = trimmed.match(/^data:([a-zA-Z0-9]+\/[a-zA-Z0-9-.+]+);base64,(.+)$/);
+  if (!match) {
+    return trimmed;
+  }
+
+  const mimeType = match[1].toLowerCase();
+  if (!ALLOWED_DOC_MIME_TYPES.has(mimeType)) {
+    throw new Error(`Unsupported file MIME type: ${mimeType}`);
+  }
+
+  const buffer = Buffer.from(match[2], 'base64');
+  if (buffer.byteLength <= 0 || buffer.byteLength > MAX_UPLOAD_SIZE_BYTES) {
+    throw new Error(`Uploaded file exceeds ${MAX_UPLOAD_SIZE_BYTES} byte limit`);
+  }
+
+  const objectKey = buildS3ObjectKey({ folder, ownerId, customName, mimeType });
+  return uploadBufferToS3({ objectKey, buffer, contentType: mimeType });
 }

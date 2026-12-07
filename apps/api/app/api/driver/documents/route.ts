@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
 import { getDriverSession } from '@/lib/driver-auth';
+import { uploadBase64AssetIfS3 } from '@/lib/supabase-storage';
 import { DriverVerificationStatus } from '@kandy-cabs/shared';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 
@@ -209,19 +210,48 @@ export async function POST(req: NextRequest) {
       dataToUpdate.licenseNumber = cleanLicense || 'PENDING';
     }
     if (profilePhotoUrl !== undefined) {
-      dataToUpdate.profilePhotoUrl = profilePhotoUrl;
+      dataToUpdate.profilePhotoUrl = await uploadBase64AssetIfS3({
+        folder: 'permanent/driver-profiles',
+        ownerId: session.driverId,
+        value: profilePhotoUrl,
+        customName: 'profile',
+      });
     }
     if (licenseDocUrl !== undefined) {
-      dataToUpdate.licenseDocUrl = licenseDocUrl;
+      dataToUpdate.licenseDocUrl = await uploadBase64AssetIfS3({
+        folder: 'temporary/verification',
+        ownerId: session.driverId,
+        value: licenseDocUrl,
+        customName: 'license',
+      });
     }
     if (rcDocUrl !== undefined) {
-      dataToUpdate.rcDocUrl = rcDocUrl;
+      dataToUpdate.rcDocUrl = await uploadBase64AssetIfS3({
+        folder: 'temporary/verification',
+        ownerId: session.driverId,
+        value: rcDocUrl,
+        customName: 'rc',
+      });
     }
     if (insuranceDocUrl !== undefined) {
-      dataToUpdate.insuranceDocUrl = insuranceDocUrl;
+      dataToUpdate.insuranceDocUrl = await uploadBase64AssetIfS3({
+        folder: 'temporary/verification',
+        ownerId: session.driverId,
+        value: insuranceDocUrl,
+        customName: 'insurance',
+      });
     }
     if (Array.isArray(vehiclePhotos)) {
-      dataToUpdate.vehiclePhotos = vehiclePhotos;
+      dataToUpdate.vehiclePhotos = await Promise.all(
+        vehiclePhotos.map((p: string, idx: number) =>
+          uploadBase64AssetIfS3({
+            folder: 'permanent/vehicle-images',
+            ownerId: session.driverId,
+            value: p,
+            customName: `vehicle_${idx + 1}`,
+          }).then((r) => r || '')
+        )
+      ).then((arr) => arr.filter(Boolean));
     }
 
     let notesToUpdate = session.driver.adminNotes || '';

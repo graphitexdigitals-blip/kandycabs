@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { verifyAuthToken, UserRole } from '@kandy-cabs/shared';
+import { resolveAllowedOrigin } from '@/lib/cors';
 
 // Paths that skip the ADMIN guard. Customer & driver routes do their own Bearer/cookie auth.
 // This is the old admin-app list, plus the routes that used to live only in apps/web
@@ -18,6 +19,8 @@ const PUBLIC_PATHS = [
   '/api/settings/cancellation-rates',
   '/api/fleets',
   '/api/health',
+  '/api/cron/',
+  '/api/uploads/',
   // formerly apps/web only
   '/api/web/',
   '/api/pay/',
@@ -38,8 +41,15 @@ export async function middleware(req: NextRequest) {
   // CORS preflight for all API routes
   if (req.method === 'OPTIONS') {
     const res = new NextResponse(null, { status: 200 });
-    res.headers.set('Access-Control-Allow-Origin', req.headers.get('origin') || '*');
-    for (const [k, v] of Object.entries(CORS_HEADERS)) res.headers.set(k, v);
+    const allowedOrigin = resolveAllowedOrigin(req.headers.get('origin'));
+    if (allowedOrigin) {
+      res.headers.set('Access-Control-Allow-Origin', allowedOrigin);
+      res.headers.set('Vary', 'Origin');
+      for (const [k, v] of Object.entries(CORS_HEADERS)) res.headers.set(k, v);
+    } else {
+      res.headers.set('Access-Control-Allow-Methods', CORS_HEADERS['Access-Control-Allow-Methods']);
+      res.headers.set('Access-Control-Allow-Headers', CORS_HEADERS['Access-Control-Allow-Headers']);
+    }
     res.headers.set('Access-Control-Max-Age', '86400');
     return res;
   }

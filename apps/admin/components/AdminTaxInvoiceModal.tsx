@@ -127,9 +127,12 @@ export function AdminTaxInvoiceModal({
     ? `${window.location.origin}/api/customer/bookings/${bookingId}/invoice?format=html`
     : `/api/customer/bookings/${bookingId}/invoice?format=html`;
 
-  const webReceiptUrl = typeof window !== 'undefined'
-    ? `${window.location.origin.replace(':3001', ':3000')}/pay/${booking?.humanReadableRef || invoice?.invoiceNumber || bookingId}`
-    : `http://localhost:3000/pay/${booking?.humanReadableRef || bookingId}`;
+  const webBaseUrl =
+    process.env.NEXT_PUBLIC_WEB_URL ||
+    (typeof window !== 'undefined'
+      ? window.location.origin.replace(':3002', ':3000').replace(':3001', ':3000')
+      : 'http://localhost:3000');
+  const webReceiptUrl = `${webBaseUrl}/pay/${booking?.humanReadableRef || invoice?.invoiceNumber || bookingId}`;
 
   // View / Print PDF via dedicated window or print iframe
   const handlePrintPdf = () => {

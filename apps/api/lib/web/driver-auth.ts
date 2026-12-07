@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
 import { verifyAuthToken, UserRole } from '@kandy-cabs/shared';
+import { isSessionSuperceded } from '../auth';
 
 export interface DriverSession {
   userId: string;
@@ -9,8 +10,19 @@ export interface DriverSession {
   user: any;
 }
 
-// In-memory short-lived session cache (15s TTL) to prevent hammering Supabase on rapid pings/polls
+// In-memory short-lived session cache (15s TTL, bounded size) to prevent hammering Supabase on rapid pings/polls
+const MAX_SESSION_CACHE_SIZE = 1000;
 const sessionCache = new Map<string, { session: DriverSession | null; expiresAt: number }>();
+
+function setSessionCache(key: string, value: { session: DriverSession | null; expiresAt: number }) {
+  if (sessionCache.size >= MAX_SESSION_CACHE_SIZE) {
+    const oldestKey = sessionCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      sessionCache.delete(oldestKey);
+    }
+  }
+  sessionCache.set(key, value);
+}
 
 export async function getDriverSession(req: NextRequest): Promise<DriverSession | null> {
   // Mobile app Authorization header MUST take precedence over browser cookies
@@ -33,8 +45,8 @@ export async function getDriverSession(req: NextRequest): Promise<DriverSession 
     return cached.session;
   }
 
-  // 1. Support local dev mobile session tokens: driver_session_<phone>_<timestamp>
-  if (token.startsWith('driver_session_')) {
+  // 1. Support local dev mobile session tokens only in non-production: driver_session_<phone>_<timestamp>
+  if (process.env.NODE_ENV !== 'production' && token.startsWith('driver_session_')) {
     const parts = token.split('_');
     const phone = parts[2];
     if (phone) {
@@ -107,7 +119,7 @@ export async function getDriverSession(req: NextRequest): Promise<DriverSession 
           driver: user.driver,
           user,
         };
-        sessionCache.set(token, { session, expiresAt: now + 15000 });
+        setSessionCache(token, { session, expiresAt: now + 15000 });
         return session;
       }
     }
@@ -126,6 +138,11 @@ export async function getDriverSession(req: NextRequest): Promise<DriverSession 
         },
       },
     });
+
+    if (user && isSessionSuperceded(payload, user)) {
+      setSessionCache(token, { session: null, expiresAt: now + 5000 });
+      return null;
+    }
 
     if (user && !user.driver) {
       const newDriver = await prisma.driver.create({
@@ -154,7 +171,7 @@ export async function getDriverSession(req: NextRequest): Promise<DriverSession 
         driver: user.driver,
         user,
       };
-      sessionCache.set(token, { session, expiresAt: now + 15000 });
+      setSessionCache(token, { session, expiresAt: now + 15000 });
       return session;
     }
   }
@@ -178,11 +195,11 @@ export async function getDriverSession(req: NextRequest): Promise<DriverSession 
         driver: fallbackUser.driver,
         user: fallbackUser,
       };
-      sessionCache.set(token, { session, expiresAt: now + 15000 });
+      setSessionCache(token, { session, expiresAt: now + 15000 });
       return session;
     }
   }
 
-  sessionCache.set(token, { session: null, expiresAt: now + 10000 });
+  setSessionCache(token, { session: null, expiresAt: now + 10000 });
   return null;
 }

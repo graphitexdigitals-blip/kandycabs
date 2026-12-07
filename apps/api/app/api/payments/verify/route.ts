@@ -97,11 +97,11 @@ export async function POST(req: NextRequest) {
         }
       } catch (_) {}
     }
-    notifyRN({
+    notifyRN(${JSON.stringify({
       type: 'PAYMENT_FAILED',
-      code: '${errorCode || 'CANCELLED'}',
-      description: '${safeDesc}'
-    });
+      code: String(errorCode || 'CANCELLED'),
+      description: String(safeDesc || ''),
+    }).replace(/<\//g, '<\\/')});
     function retryPayment() {
       notifyRN({ type: 'CLOSE_CHECKOUT' });
     }
@@ -118,19 +118,35 @@ export async function POST(req: NextRequest) {
       return setCorsHeaders(res);
     }
 
-    const keySecret = process.env.RAZORPAY_KEY_SECRET || 'R4sQSwIabpMLcZhmJy7cMRPf';
+    const keySecret =
+      process.env.RAZORPAY_KEY_SECRET ||
+      (process.env.NODE_ENV !== 'production' ? 'R4sQSwIabpMLcZhmJy7cMRPf' : '');
 
-    // Verify signature if provided with order ID
-    let isSignatureValid = true;
-    if (razorpay_signature && razorpay_order_id && keySecret && !keySecret.includes('placeholder')) {
+    if (!keySecret || keySecret.includes('placeholder')) {
+      console.error('[Razorpay Verify] Missing RAZORPAY_KEY_SECRET configuration');
+      const res = NextResponse.json(
+        { success: false, message: 'Payment gateway secret is not configured' },
+        { status: 500 }
+      );
+      return setCorsHeaders(res);
+    }
+
+    // Fail-closed signature verification: require both razorpay_order_id and razorpay_signature
+    let isSignatureValid = false;
+    if (razorpay_signature && razorpay_order_id) {
       try {
         const generatedSignature = crypto
           .createHmac('sha256', keySecret)
           .update(`${razorpay_order_id}|${razorpay_payment_id}`)
           .digest('hex');
-        isSignatureValid = generatedSignature === razorpay_signature;
+        const sigBuf = Buffer.from(razorpay_signature, 'utf8');
+        const genBuf = Buffer.from(generatedSignature, 'utf8');
+        if (sigBuf.length === genBuf.length) {
+          isSignatureValid = crypto.timingSafeEqual(sigBuf, genBuf);
+        }
       } catch (sigErr) {
         console.warn('[Razorpay Verify] Signature check error:', sigErr);
+        isSignatureValid = false;
       }
     }
 
@@ -291,16 +307,16 @@ export async function POST(req: NextRequest) {
   <script>
     try {
       if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
-        window.ReactNativeWebView.postMessage(JSON.stringify({
+        window.ReactNativeWebView.postMessage(JSON.stringify(${JSON.stringify({
           type: 'PAYMENT_SUCCESS',
-          bookingId: '${targetBooking.id}',
-          paymentId: '${razorpay_payment_id}',
-          orderId: '${razorpay_order_id}'
-        }));
+          bookingId: String(targetBooking.id),
+          paymentId: String(razorpay_payment_id || ''),
+          orderId: String(razorpay_order_id || ''),
+        }).replace(/<\//g, '<\\/')}));
       }
     } catch (_) {}
     setTimeout(function() {
-      window.location.href = 'kandycabscustomer://booking-confirmed?bookingId=${targetBooking.id}&paymentId=${razorpay_payment_id}';
+      window.location.href = ${JSON.stringify(`kandycabscustomer://booking-confirmed?bookingId=${encodeURIComponent(String(targetBooking.id))}&paymentId=${encodeURIComponent(String(razorpay_payment_id || ''))}`).replace(/<\//g, '<\\/')};
     }, 500);
   </script>
 </body>

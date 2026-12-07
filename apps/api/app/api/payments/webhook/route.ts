@@ -19,7 +19,12 @@ export async function POST(req: NextRequest) {
     const webhookSecret =
       process.env.RAZORPAY_WEBHOOK_SECRET ||
       process.env.RAZORPAY_KEY_SECRET ||
-      'mock_razorpay_secret_key_123';
+      (process.env.NODE_ENV !== 'production' ? 'mock_razorpay_secret_key_123' : '');
+
+    if (!webhookSecret) {
+      console.error('❌ RAZORPAY_WEBHOOK_SECRET is not configured');
+      return NextResponse.json({ error: 'Webhook secret not configured' }, { status: 500 });
+    }
 
     // Signature verification
     if (!signature) {
