@@ -3,6 +3,7 @@ import {
   StyleSheet,
   View,
   Text,
+  Image,
   TouchableOpacity,
   ScrollView,
   SafeAreaView,
@@ -296,9 +297,11 @@ export default function MyBookingsScreen() {
         });
         setProximityAlerts(alertsUpdate);
 
-        // Check if there is an active ride to track live via SSE
+        // Check if there is an active or pending ride to track live via SSE
         const activeRide = res.bookings.find(
           (b: any) =>
+            b.status === BookingStatus.PENDING_ADMIN ||
+            b.status === BookingStatus.DISPATCHED ||
             b.status === BookingStatus.DRIVER_ACCEPTED ||
             b.status === BookingStatus.DRIVER_EN_ROUTE ||
             b.status === BookingStatus.TRIP_STARTED
@@ -492,12 +495,12 @@ export default function MyBookingsScreen() {
       );
     });
 
-    // Gentle 60s background sync
+    // 6s background sync so driver acceptance & reassignments appear promptly
     const interval = setInterval(() => {
       if (customerTokenStorage.getToken()) {
         loadData(true);
       }
-    }, 60000);
+    }, 6000);
 
     return () => {
       unsubAuth();
@@ -1413,6 +1416,12 @@ export default function MyBookingsScreen() {
                             </View>
                             <View style={styles.tableValueCell}>
                               <View style={styles.tableDriverRow}>
+                                {driver.profilePhotoUrl && !String(driver.profilePhotoUrl).includes('base64,iVBORw0KGgoAAAANSUhEUgAAAIQAAACECA') ? (
+                                  <Image
+                                    source={{ uri: driver.profilePhotoUrl }}
+                                    style={{ width: 26, height: 26, borderRadius: 13, marginRight: 6, backgroundColor: '#e2e8f0' }}
+                                  />
+                                ) : null}
                                 <Text style={styles.tableDriverName} numberOfLines={1}>
                                   {driver.user?.fullName || t('myBookings.assignedDriver', { defaultValue: 'Assigned Driver' })}
                                 </Text>

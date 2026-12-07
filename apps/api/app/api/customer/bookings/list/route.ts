@@ -3,6 +3,7 @@ import { prisma } from '@kandy-cabs/db';
 import { verifyAuthToken, BookingStatus, UserRole } from '@kandy-cabs/shared';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 import { isSessionSuperceded, resolveCustomerSession } from '@/lib/auth';
+import { resolveStoredAssetUrl } from '@/lib/supabase-storage';
 
 export const dynamic = 'force-dynamic';
 
@@ -149,7 +150,7 @@ export async function GET(req: NextRequest) {
       }),
     ]);
 
-    const enrichedBookings = bookings.map((b) => {
+    const enrichedBookings = await Promise.all(bookings.map(async (b) => {
       const ratingEvent = b.tripEvents?.find(
         (e: any) => e.type === 'TRIP_REVIEWED' || e.type === 'DRIVER_RATED'
       );
@@ -248,15 +249,23 @@ export async function GET(req: NextRequest) {
         };
       }
 
+      const signedAssignedDriver = b.assignedDriver
+        ? {
+            ...b.assignedDriver,
+            profilePhotoUrl: await resolveStoredAssetUrl(b.assignedDriver.profilePhotoUrl),
+          }
+        : b.assignedDriver;
+
       return {
         ...b,
+        assignedDriver: signedAssignedDriver,
         customerRating,
         cancellationDetails,
         refundDetails,
         refundStatus,
         driverRating: b.assignedDriver ? 4.9 : null,
       };
-    });
+    }));
 
     const totalPages = Math.ceil(totalCount / limit) || 1;
 
