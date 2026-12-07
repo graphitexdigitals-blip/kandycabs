@@ -296,10 +296,12 @@ export async function uploadBase64AssetIfS3({
   return uploadBufferToS3({ objectKey, buffer, contentType: mimeType });
 }
 
+const presignedUrlCache = new Map<string, { url: string; cacheUntilMs: number }>();
+
 /**
  * Resolves a stored S3 object key (e.g. permanent/driver-profiles/...) to a fresh
- * presigned HTTPS GET URL for clients/mobile apps. Passes through HTTP URLs,
- * data URIs, and empty values untouched.
+ * presigned HTTPS GET URL for clients/mobile apps. Caches the signed URL in memory
+ * so repeated polling returns the exact same URL and mobile Image caches stay intact.
  */
 export async function resolveStoredAssetUrl(
   value?: string | null,
@@ -310,8 +312,22 @@ export async function resolveStoredAssetUrl(
   if (!trimmed || !isS3ObjectKey(trimmed) || !isS3Configured()) {
     return value;
   }
+
+  const cacheKey = `${trimmed}:${expiresInSeconds}`;
+  const now = Date.now();
+  const cached = presignedUrlCache.get(cacheKey);
+  if (cached && cached.cacheUntilMs > now) {
+    return cached.url;
+  }
+
   try {
-    return await createPresignedGetUrl({ objectKey: trimmed, expiresInSeconds });
+    const signedUrl = await createPresignedGetUrl({ objectKey: trimmed, expiresInSeconds });
+    if (presignedUrlCache.size > 500) {
+      presignedUrlCache.clear();
+    }
+    const ttlMs = Math.max(60_000, (expiresInSeconds - 300) * 1000);
+    presignedUrlCache.set(cacheKey, { url: signedUrl, cacheUntilMs: now + ttlMs });
+    return signedUrl;
   } catch (err) {
     console.warn('Failed to presign S3 asset URL:', err);
     return value;
