@@ -64,13 +64,19 @@ class MobileTokenStorage implements TokenStorage {
 export const driverTokenStorage = new MobileTokenStorage();
 
 const SECURE_API_URL_KEY = 'kandy_driver_api_url_v2';
-export const PROD_API_URL = 'https://kandycabs-production.up.railway.app';
+export const PROD_API_URL = 'https://api.kandycabs.com';
 export const DEFAULT_DEV_PORT = '3001';
 export const DEFAULT_LAN_HOST = '192.168.1.3';
 export const DEFAULT_EMULATOR_HOST = '10.0.2.2';
 export const DEFAULT_LOCAL_URL = 'http://127.0.0.1:3001';
 
 export function resolveDefaultApiUrl(): string {
+  // 1. Respect explicit EXPO_PUBLIC_API_URL (e.g. https://api.kandycabs.com) in both Expo Go & APK builds
+  const envUrl = process.env.EXPO_PUBLIC_API_URL;
+  if (envUrl && envUrl.startsWith('https://')) {
+    return envUrl.replace(/\/+$/, '');
+  }
+
   const isPhysicalPhone =
     Constants.isDevice ||
     (Platform.OS === 'android' &&
@@ -78,17 +84,12 @@ export function resolveDefaultApiUrl(): string {
       !Platform.constants?.Model?.toLowerCase().includes('sdk') &&
       !Platform.constants?.Model?.toLowerCase().includes('emulator'));
 
-  // On Android Emulator, always connect directly to host PC's local API via 10.0.2.2:3001
+  // On Android Emulator with no HTTPS env URL, connect to host PC's local API via 10.0.2.2:3001
   if (Platform.OS === 'android' && !isPhysicalPhone) {
     return `http://${DEFAULT_EMULATOR_HOST}:3001`;
   }
 
-  // In standalone Release builds on physical phones (!__DEV__), prefer production HTTPS URL
-  const envUrl = process.env.EXPO_PUBLIC_API_URL;
   if (!__DEV__) {
-    if (envUrl && envUrl.startsWith('https://')) {
-      return envUrl.replace(/\/+$/, '');
-    }
     return PROD_API_URL;
   }
 
@@ -118,8 +119,8 @@ let activeBaseUrl: string = resolveDefaultApiUrl();
 // Hydrate saved custom API URL asynchronously
 SecureStore.getItemAsync(SECURE_API_URL_KEY)
   .then((stored) => {
-    // Purge outdated dead Cloudflare tunnels from SecureStore
-    if (stored && (stored.includes('trycloudflare.com') || stored.includes('192.168.1.'))) {
+    // Purge outdated dead tunnels / Railway URLs from SecureStore
+    if (stored && (stored.includes('trycloudflare.com') || stored.includes('railway.app') || stored.includes('192.168.1.'))) {
       SecureStore.deleteItemAsync(SECURE_API_URL_KEY).catch(() => {});
       stored = null;
     }

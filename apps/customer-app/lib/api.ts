@@ -211,11 +211,11 @@ export function resolveDefaultApiUrl(): string {
 
   if (Platform.OS === 'android') {
     if (isPhysicalPhone) {
-      return 'https://kandycabs-production.up.railway.app';
+      return 'https://api.kandycabs.com';
     }
     return 'http://10.0.2.2:3001';
   }
-  return 'https://kandycabs-production.up.railway.app';
+  return 'https://api.kandycabs.com';
 }
 
 let activeCustomerApiUrl: string = resolveDefaultApiUrl();
