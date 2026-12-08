@@ -292,101 +292,12 @@ export default function DriverOdometerScreen() {
     }
   };
 
-  const handleOpenSelfieGallery = async () => {
-    try {
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync().catch(() => ({ status: 'denied' }));
-      if (status !== 'granted') {
-        Alert.alert(
-          t('start_odometer.permission_required', 'Permission Required'),
-          'Gallery access is required to upload selfie photo.'
-        );
-        return;
-      }
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: false,
-        quality: 0.3,
-        base64: true,
-      });
-      if (result && !result.canceled && result.assets && result.assets.length > 0) {
-        const asset = result.assets[0];
-        const dataUri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
-        applySelfiePhoto(dataUri);
-      }
-    } catch (err: any) {
-      Alert.alert(
-        t('start_odometer.camera_error', 'Upload Error'),
-        err?.message || 'Could not open photo library.'
-      );
-    }
-  };
-
-  const handleOpenGallery = async () => {
-    try {
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync().catch(() => ({ status: 'denied' }));
-      if (status !== 'granted') {
-        Alert.alert(
-          t('start_odometer.permission_required', 'Permission Required'),
-          'Gallery access is required to upload odometer photo.'
-        );
-        return;
-      }
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: false,
-        quality: 0.3,
-        base64: true,
-      });
-      if (!result.canceled && result.assets && result.assets.length > 0) {
-        const asset = result.assets[0];
-        const dataUri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
-        setOdometerImageUri(dataUri);
-        setError('');
-
-        const latest = locationTracker.getCurrentCoordinates();
-        let locStamp: { lat: number; lng: number; time: string } | null = null;
-        if (latest.lat != null && latest.lng != null) {
-          locStamp = {
-            lat: latest.lat,
-            lng: latest.lng,
-            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-          };
-          setPhotoLocation(locStamp);
-        }
-        if (bookingId) {
-          setTripStartDraft(bookingId, {
-            odometerImageUri: dataUri,
-            photoLocation: locStamp,
-          });
-        }
-      }
-    } catch (err: any) {
-      Alert.alert('Upload Error', err?.message || 'Could not open photo library.');
-    }
-  };
-
   const handleSelfieAction = () => {
-    Alert.alert(
-      t('start_odometer.driver_cabin_selfie_title', 'Driver Cabin Selfie'),
-      'Choose how you want to add your selfie',
-      [
-        { text: '📷 Open Camera', onPress: handleOpenSelfieCamera },
-        { text: '🖼️ Choose from Gallery', onPress: handleOpenSelfieGallery },
-        { text: 'Cancel', style: 'cancel' },
-      ]
-    );
+    handleOpenSelfieCamera();
   };
 
   const handlePhotoAction = () => {
-    Alert.alert(
-      t('start_odometer.upload_odometer_title', 'Starting Odometer Photo'),
-      'Choose how you want to add odometer photo',
-      [
-        { text: '📷 Open Camera', onPress: handleOpenCamera },
-        { text: '🖼️ Choose from Gallery', onPress: handleOpenGallery },
-        { text: 'Cancel', style: 'cancel' },
-      ]
-    );
+    handleOpenCamera();
   };
 
   const handleOpenCamera = async () => {
@@ -848,7 +759,7 @@ export default function DriverOdometerScreen() {
             onPress={() => {
               if (currentStep === 'selfie') {
                 if (!driverSelfieUri) {
-                  handleSelfieAction();
+                  handleOpenSelfieCamera();
                 } else {
                   setCurrentStep('odometer');
                 }

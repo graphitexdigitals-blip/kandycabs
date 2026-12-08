@@ -364,45 +364,9 @@ export default function DriverVehicleInspectionScreen() {
     }
   };
 
-  const handleGalleryPick = async (index: number) => {
-    try {
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync().catch(() => ({ status: 'denied' }));
-      if (status !== 'granted') {
-        Alert.alert(
-          'Permission Required',
-          'Gallery/photo library access is required to upload verification photos. Please enable photo access in device settings.'
-        );
-        return;
-      }
-
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        quality: 0.25,
-        base64: true,
-        allowsEditing: false,
-      });
-
-      if (result && !result.canceled && result.assets && result.assets.length > 0) {
-        const asset = result.assets[0];
-        const dataUri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : (asset.uri || '');
-        applyCapturedPhoto(index, dataUri, asset.uri);
-      }
-    } catch (err: any) {
-      console.warn('launchImageLibraryAsync failed:', err);
-      Alert.alert('Upload Error', 'Could not open photo library. Please try again.');
-    }
-  };
-
   const handleChoosePhotoSource = (index: number) => {
-    Alert.alert(
-      inspectionAngleConfigs[index]?.title || 'Upload Photo',
-      'Choose how you want to add this photo',
-      [
-        { text: '📷 Open Camera', onPress: () => handleCameraCapture(index) },
-        { text: '🖼️ Choose from Gallery', onPress: () => handleGalleryPick(index) },
-        { text: 'Cancel', style: 'cancel' },
-      ]
-    );
+    // Open camera directly without gallery/source picker dialog
+    handleCameraCapture(index);
   };
 
   const handleCameraCapture = async (index: number) => {
