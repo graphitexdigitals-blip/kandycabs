@@ -323,7 +323,7 @@ export default function DriverVehicleInspectionScreen() {
     fetchBooking();
   }, [fetchBooking]);
 
-  const applyCapturedPhoto = (index: number, dataUri: string) => {
+  const applyCapturedPhoto = (index: number, dataUri: string, uploadUri?: string) => {
     const bId = bookingId || booking?.id;
     setPhotos((prev) => {
       const next = [...prev];
@@ -354,9 +354,9 @@ export default function DriverVehicleInspectionScreen() {
       setTripStartDraft(bId, { driverSelfieUri: dataUri });
     }
 
-    // Start uploading this photo straight to S3 in the background so final Submit is instant
+    // Start uploading this photo straight to S3 in the background (prefer file:// URI for reliable Android blob upload)
     delete uploadedKeysRef.current[index];
-    uploadPromisesRef.current[index] = uploadInspectionPhotoToS3(index, dataUri, bId);
+    uploadPromisesRef.current[index] = uploadInspectionPhotoToS3(index, uploadUri || dataUri, bId);
 
     // Advance to next angle if not at last
     if (index < inspectionAngleConfigs.length - 1) {
@@ -364,9 +364,45 @@ export default function DriverVehicleInspectionScreen() {
     }
   };
 
+  const handleGalleryPick = async (index: number) => {
+    try {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync().catch(() => ({ status: 'denied' }));
+      if (status !== 'granted') {
+        Alert.alert(
+          'Permission Required',
+          'Gallery/photo library access is required to upload verification photos. Please enable photo access in device settings.'
+        );
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        quality: 0.25,
+        base64: true,
+        allowsEditing: false,
+      });
+
+      if (result && !result.canceled && result.assets && result.assets.length > 0) {
+        const asset = result.assets[0];
+        const dataUri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : (asset.uri || '');
+        applyCapturedPhoto(index, dataUri, asset.uri);
+      }
+    } catch (err: any) {
+      console.warn('launchImageLibraryAsync failed:', err);
+      Alert.alert('Upload Error', 'Could not open photo library. Please try again.');
+    }
+  };
+
   const handleChoosePhotoSource = (index: number) => {
-    // Open camera directly without gallery/source picker dialog
-    handleCameraCapture(index);
+    Alert.alert(
+      inspectionAngleConfigs[index]?.title || 'Upload Photo',
+      'Choose how you want to add this photo',
+      [
+        { text: '📷 Open Camera', onPress: () => handleCameraCapture(index) },
+        { text: '🖼️ Choose from Gallery', onPress: () => handleGalleryPick(index) },
+        { text: 'Cancel', style: 'cancel' },
+      ]
+    );
   };
 
   const handleCameraCapture = async (index: number) => {
@@ -439,7 +475,7 @@ export default function DriverVehicleInspectionScreen() {
       if (result && !result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
         const dataUri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : (asset.uri || '');
-        applyCapturedPhoto(index, dataUri);
+        applyCapturedPhoto(index, dataUri, asset.uri);
       }
     } catch (err: any) {
       Alert.alert(
