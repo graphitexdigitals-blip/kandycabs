@@ -133,7 +133,7 @@ export default function DriverVehicleInspectionScreen() {
           contentType,
           fileSizeBytes: blob.size,
           bookingId: bId,
-          customName: `inspection_${index}`,
+          customName: index === 0 ? 'driver_selfie' : `inspection_${index}`,
         }),
       });
       if (!presignRes?.success || !presignRes?.uploadUrl || !presignRes?.objectKey) {

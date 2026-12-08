@@ -334,16 +334,18 @@ export function getTripVerificationPhotos(booking: any): {
   // Check if rawList has an explicit selfie URL or if rawList[0] is selfie
   let remainingPhotos = [...rawList];
 
-  // If selfie is not set yet, check if any item has 'selfie' or 'driver'
+  // If selfie is not set yet, check if any item has 'selfie', 'driver', or 'inspection_0'
   if (!selfieUrl) {
-    const selfieIdx = remainingPhotos.findIndex(
-      (p) => p.toLowerCase().includes('selfie') || p.toLowerCase().includes('driver')
-    );
+    const selfieIdx = remainingPhotos.findIndex((p) => {
+      const lower = p.toLowerCase();
+      return lower.includes('selfie') || lower.includes('driver') || lower.includes('inspection_0');
+    });
     if (selfieIdx !== -1) {
       selfieUrl = remainingPhotos[selfieIdx];
       remainingPhotos.splice(selfieIdx, 1);
-    } else if (remainingPhotos.length === 5) {
-      // In the new 5-photo flow: [0: Selfie, 1: Front, 2: Rear, 3: Front Door, 4: Back Door]
+    } else if (remainingPhotos.length === 4 || remainingPhotos.length === 5) {
+      // 4-photo flow: [0: Selfie, 1: Front, 2: Front Door, 3: Back Door]
+      // 5-photo flow: [0: Selfie, 1: Front, 2: Rear, 3: Front Door, 4: Back Door]
       selfieUrl = remainingPhotos[0];
       remainingPhotos = remainingPhotos.slice(1);
     }
