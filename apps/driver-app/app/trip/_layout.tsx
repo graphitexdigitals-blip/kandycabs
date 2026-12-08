@@ -9,7 +9,8 @@ export default function TripLayout() {
       <Stack
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: '#0f172a' },
+          animation: 'none',
+          contentStyle: { backgroundColor: '#ffffff' },
         }}
       >
         <Stack.Screen name="inspection" />

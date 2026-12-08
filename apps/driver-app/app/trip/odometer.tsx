@@ -48,6 +48,7 @@ export default function DriverOdometerScreen() {
 
   const [booking, setBooking] = useState<any>(null);
   const [loading, setLoading] = useState(false);
+  const [initialChecking, setInitialChecking] = useState(Boolean(bookingId && !paramError));
   const [currentStep, setCurrentStep] = useState<'selfie' | 'odometer'>('odometer');
   const [driverSelfieUri, setDriverSelfieUri] = useState<string | null>(null);
   const [selfieLocation, setSelfieLocation] = useState<{ lat: number; lng: number; time: string } | null>(null);
@@ -74,8 +75,11 @@ export default function DriverOdometerScreen() {
 
   // If odometer was already completed or trip is started/completed, redirect immediately to the right screen
   useEffect(() => {
-    if (!bookingId) return;
-    if (paramError) return; // Do not auto-redirect if driver was specifically redirected here to resolve an odometer error!
+    if (!bookingId || paramError) {
+      setInitialChecking(false);
+      return;
+    }
+    let cancelled = false;
     const checkAlreadyDone = async () => {
       // 1. Check in-memory / local storage
       const isDoneLocally = isTripOdometerCompletedSync(bookingId) || (await isTripOdometerCompleted(bookingId));
@@ -83,6 +87,7 @@ export default function DriverOdometerScreen() {
       // 2. Check live status from database so mobile restart / app reopen doesn't re-show submitted odometer
       try {
         const res = await driverApiClient.fetch('/api/driver/status');
+        if (cancelled) return;
         if (res.success && res.activeBooking) {
           const b = res.activeBooking;
           if (b.status === 'COMPLETED' || b.status === 'TRIP_COMPLETED' || b.status === 'TRIP_ENDED') {
@@ -98,6 +103,7 @@ export default function DriverOdometerScreen() {
           }
           if (b.startingOdometer != null || isDoneLocally) {
             await setTripOdometerCompleted(bookingId, true);
+            if (cancelled) return;
             router.replace({
               pathname: '/trip/start',
               params: { bookingId, step: '2', arrived: 'true' },
@@ -107,16 +113,23 @@ export default function DriverOdometerScreen() {
         }
       } catch (e) {
         // Fallback to local state if offline
-        if (isDoneLocally) {
+        if (!cancelled && isDoneLocally) {
           router.replace({
             pathname: '/trip/start',
             params: { bookingId, step: '2', arrived: 'true' },
           });
+          return;
         }
+      }
+      if (!cancelled) {
+        setInitialChecking(false);
       }
     };
     checkAlreadyDone();
-  }, [bookingId, router]);
+    return () => {
+      cancelled = true;
+    };
+  }, [bookingId, paramError]);
 
   // Restore draft selfie and odometer on mount
   useEffect(() => {
@@ -467,6 +480,15 @@ export default function DriverOdometerScreen() {
     currentStep === 'selfie'
       ? Boolean(driverSelfieUri)
       : Boolean(odometerImageUri && startingOdometer.trim());
+
+  if (initialChecking) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+        <StatusBar barStyle="dark-content" backgroundColor="#ffffff" translucent={false} />
+        <ActivityIndicator size="large" color="#f97316" />
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>

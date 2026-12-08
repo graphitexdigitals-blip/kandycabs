@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   StyleSheet,
   Text,
@@ -43,6 +43,7 @@ export default function DriverEnRouteScreen() {
   const [driverCoords, setDriverCoords] = useState<{ lat: number; lng: number } | null>(null);
 
   const [isSlidingReached, setIsSlidingReached] = useState(false);
+  const lastBookingSigRef = useRef<string>('');
 
   // Block going back; direct to driver home dashboard
   useEffect(() => {
@@ -104,7 +105,11 @@ export default function DriverEnRouteScreen() {
             return;
           }
 
-          setBooking(found);
+          const sig = `${found.id}|${found.status}|${Boolean(found.customerPhoneReleased)}|${found.customer?.user?.phone || ''}|${found.customer?.liveLat ?? ''}|${found.customer?.liveLng ?? ''}`;
+          if (sig !== lastBookingSigRef.current) {
+            lastBookingSigRef.current = sig;
+            setBooking(found);
+          }
           setLoading(false);
           return;
         }

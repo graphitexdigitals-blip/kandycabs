@@ -160,6 +160,9 @@ export default function DriverTripStartScreen() {
     });
   }, [bookingId]);
 
+  const lastStatusSigRef = useRef<string>('');
+  const hasHydratedInspectionRef = useRef<boolean>(false);
+
   const checkStatus = useCallback(async () => {
     try {
       const res = await driverApiClient.fetch('/api/driver/status', { timeoutMs: 20000 } as any);
@@ -185,33 +188,39 @@ export default function DriverTripStartScreen() {
           return;
         }
 
-        setBooking(b);
-        setTripStartDraft(b.id || bookingId, { booking: b });
-        if (b.isOtpVerified) {
-          setIsOtpVerified(true);
-          if (b.verifiedPickupOtp) {
-            setPickupOtp(b.verifiedPickupOtp);
-            if (bookingId) {
-              setVerifiedPickupOtp(bookingId, b.verifiedPickupOtp);
+        const sig = `${b.id}|${b.status}|${Boolean(b.isOtpVerified)}|${b.verifiedPickupOtp || ''}|${b.startingOdometer ?? ''}|${b.startingOdometerImagePath || ''}|${Boolean(b.isAdminAuthorized)}`;
+        if (sig !== lastStatusSigRef.current) {
+          lastStatusSigRef.current = sig;
+          setBooking(b);
+          setTripStartDraft(b.id || bookingId, { booking: b });
+          if (b.isOtpVerified) {
+            setIsOtpVerified(true);
+            if (b.verifiedPickupOtp) {
+              setPickupOtp(b.verifiedPickupOtp);
+              if (bookingId) {
+                setVerifiedPickupOtp(bookingId, b.verifiedPickupOtp);
+              }
             }
           }
-        }
-        if (b.startingOdometer != null) {
-          setStartingOdometer(String(b.startingOdometer));
-        }
-        if (b.startingOdometerImagePath) {
-          setOdometerImageUri(b.startingOdometerImagePath);
-          setOdometerPhotoAttached(true);
+          if (b.startingOdometer != null) {
+            setStartingOdometer(String(b.startingOdometer));
+          }
+          if (b.startingOdometerImagePath) {
+            setOdometerImageUri(b.startingOdometerImagePath);
+            setOdometerPhotoAttached(true);
+          }
         }
         if (
-          (Array.isArray(res.activeBooking.vehicleInspectionPhotos) && res.activeBooking.vehicleInspectionPhotos.length > 0) ||
-          res.activeBooking.isVehicleInspectionCompleted ||
-          (bookingId && isTripVerificationCompletedSync(bookingId)) ||
-          isPreVerified
+          !hasHydratedInspectionRef.current &&
+          ((Array.isArray(res.activeBooking?.vehicleInspectionPhotos) && res.activeBooking.vehicleInspectionPhotos.length > 0) ||
+            res.activeBooking?.isVehicleInspectionCompleted ||
+            (bookingId && isTripVerificationCompletedSync(bookingId)) ||
+            isPreVerified)
         ) {
+          hasHydratedInspectionRef.current = true;
           setCurrentVerificationStep(2);
           setActiveAttachmentIdx(6);
-          if (Array.isArray(res.activeBooking.vehicleInspectionPhotos) && res.activeBooking.vehicleInspectionPhotos.length > 0) {
+          if (Array.isArray(res.activeBooking?.vehicleInspectionPhotos) && res.activeBooking.vehicleInspectionPhotos.length > 0) {
             setInspectionPhotos([
               res.activeBooking.vehicleInspectionPhotos[0] || 'demo_front',
               res.activeBooking.vehicleInspectionPhotos[1] || 'demo_rear',
@@ -222,7 +231,7 @@ export default function DriverTripStartScreen() {
             setInspectionPhotos(['demo_front', 'demo_rear', 'demo_inside_front', 'demo_inside_back']);
           }
           if (!driverSelfieUri) {
-            setDriverSelfieUri(res.activeBooking.driverSelfie || 'demo_selfie');
+            setDriverSelfieUri(res.activeBooking?.driverSelfie || 'demo_selfie');
           }
         }
       }
