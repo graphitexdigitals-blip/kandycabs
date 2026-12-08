@@ -364,7 +364,7 @@ export function isTripPhoneReleased(trip: any, activeBooking?: any): boolean {
   const d = new Date(trip.scheduledAt);
   if (isNaN(d.getTime())) return false;
   const diffHours = (d.getTime() - Date.now()) / (1000 * 60 * 60);
-  return diffHours <= 5 && diffHours >= -4;
+  return diffHours <= 5;
 }
 
 export interface FleetInfo {

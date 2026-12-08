@@ -750,7 +750,7 @@ export function UpcomingTripCard({
     const d = parseSafeDate(trip.scheduledAt);
     if (!d || isNaN(d.getTime())) return false;
     const diffHours = (d.getTime() - Date.now()) / (1000 * 60 * 60);
-    return diffHours <= 5 && diffHours >= -4;
+    return diffHours <= 5;
   })();
 
   const isMatchingActive = Boolean(

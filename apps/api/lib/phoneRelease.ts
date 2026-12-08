@@ -29,5 +29,5 @@ export function isBookingPhoneReleased(booking: any): boolean {
   if (!schedDate || isNaN(schedDate.getTime())) return false;
   const now = new Date();
   const diffHours = (schedDate.getTime() - now.getTime()) / (1000 * 60 * 60);
-  return diffHours <= 5 && diffHours >= -4;
+  return diffHours <= 5;
 }
