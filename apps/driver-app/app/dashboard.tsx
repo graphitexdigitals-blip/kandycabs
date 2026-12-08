@@ -619,35 +619,16 @@ export default function DriverDashboardScreen() {
     return diffHours <= 24;
   }, []);
 
-  // Combined list of all assigned upcoming bookings for this driver (excluding past unstarted missed trips)
+  // Combined list of all assigned/accepted bookings for this driver (including past-pickup trips)
   const allUpcomingTrips = useMemo(() => {
     const list: any[] = [];
-    const isPastUnstartedTrip = (b: any) => {
-      if (!b) return false;
-      const isStarted = [
-        'TRIP_STARTED',
-        'ON_TRIP',
-        'IN_PROGRESS',
-        'STARTED',
-        'DRIVER_EN_ROUTE',
-        'EN_ROUTE',
-        'ARRIVED',
-        'DRIVER_ARRIVED',
-        'OTP_VERIFIED',
-      ].includes(b.status);
-      if (isStarted || b.startedAt || b.isTripStarted) return false;
-      if (!b.scheduledAt) return false;
-      const t = new Date(b.scheduledAt).getTime();
-      return !isNaN(t) && t < Date.now();
-    };
 
     if (
       activeBooking &&
       activeBooking.status !== BookingStatus.TRIP_COMPLETED &&
       activeBooking.status !== 'COMPLETED' &&
       activeBooking.status !== BookingStatus.CANCELLED &&
-      activeBooking.status !== 'CANCELLED' &&
-      !isPastUnstartedTrip(activeBooking)
+      activeBooking.status !== 'CANCELLED'
     ) {
       list.push(activeBooking);
     }
@@ -658,8 +639,7 @@ export default function DriverDashboardScreen() {
         ub.status !== BookingStatus.TRIP_COMPLETED &&
         ub.status !== 'COMPLETED' &&
         ub.status !== BookingStatus.CANCELLED &&
-        ub.status !== 'CANCELLED' &&
-        !isPastUnstartedTrip(ub)
+        ub.status !== 'CANCELLED'
       ) {
         list.push(ub);
       }

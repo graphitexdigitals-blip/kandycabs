@@ -63,16 +63,8 @@ export async function GET(req: NextRequest) {
     const driverRecord = freshDriver || session.driver;
     const userRecord = freshDriver?.user || session.user;
 
-    // Filter out unstarted bookings whose scheduled pickup date/time is in the past (Missed Trips - not active upcoming)
-    const activeAssignedBookings = assignedBookings.filter((b) => {
-      if (b.status === BookingStatus.TRIP_STARTED || b.status === BookingStatus.DRIVER_EN_ROUTE) {
-        return true;
-      }
-      if (!b.scheduledAt) return true;
-      const schedTime = new Date(b.scheduledAt).getTime();
-      if (isNaN(schedTime)) return true;
-      return schedTime >= Date.now();
-    });
+    // Keep all assigned bookings (including trips whose scheduled pickup time has already passed)
+    const activeAssignedBookings = assignedBookings;
 
     const parsedAssignedBookings = activeAssignedBookings.map((b) => {
       const bAny = b as any;
