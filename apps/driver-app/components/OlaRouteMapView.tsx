@@ -12,6 +12,7 @@ import {
   SafeAreaView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import * as Location from 'expo-location';
 import {
   getOlaDirections,
@@ -56,6 +57,7 @@ export function OlaRouteMapView({
   bottomControlsOffset = 12,
   onOpenNavigation,
 }: OlaRouteMapViewProps) {
+  const { t } = useTranslation();
   const [routeInfo, setRouteInfo] = useState<{
     distanceKm: number;
     durationMinutes: number;
@@ -710,7 +712,7 @@ export function OlaRouteMapView({
               style={{ transform: [{ rotate: '-45deg' }] }}
             />
           </View>
-          <Text style={styles.floatingNavBtnText}>Directions</Text>
+          <Text style={styles.floatingNavBtnText}>{t('en_route.directions', 'Directions')}</Text>
         </TouchableOpacity>
 
         {/* Bottom-Left Controls: Re-center GPS + Full Map */}
@@ -871,7 +873,7 @@ export function OlaRouteMapView({
                   style={{ transform: [{ rotate: '-45deg' }] }}
                 />
               </View>
-              <Text style={styles.floatingNavBtnText}>Directions</Text>
+              <Text style={styles.floatingNavBtnText}>{t('en_route.directions', 'Directions')}</Text>
             </TouchableOpacity>
           </View>
         </SafeAreaView>

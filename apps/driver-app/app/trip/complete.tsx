@@ -868,7 +868,7 @@ export default function DriverTripCompleteScreen() {
           </View>
           <View style={styles.finalKmContentCol}>
             <Text style={[styles.finalKmLabel, isEndOdoLower ? { color: '#ef4444' } : null]}>
-              Final KM Reading
+              {t('complete_trip.final_km_reading', 'Final KM Reading')}
             </Text>
             <TextInput
               style={[styles.finalKmInput, isEndOdoLower ? { color: '#dc2626' } : null]}
@@ -965,8 +965,12 @@ export default function DriverTripCompleteScreen() {
               <Ionicons name="receipt-outline" size={20} color="#0f172a" />
             </View>
             <View style={styles.additionalChargesHeaderTextCol}>
-              <Text style={styles.additionalChargesTitle}>Additional Charges</Text>
-              <Text style={styles.additionalChargesSubtitle}>Add applicable trip expenses</Text>
+              <Text style={styles.additionalChargesTitle}>
+                {t('complete_trip.additional_charges', 'Additional Charges')}
+              </Text>
+              <Text style={styles.additionalChargesSubtitle}>
+                {t('complete_trip.add_applicable_expenses', 'Add applicable trip expenses')}
+              </Text>
             </View>
             <TouchableOpacity
               style={[
@@ -986,7 +990,9 @@ export default function DriverTripCompleteScreen() {
               activeOpacity={0.82}
             >
               <Ionicons name="add" size={17} color="#2563eb" />
-              <Text style={[styles.optionalBadgeText, { fontSize: 14, fontWeight: '800' }]}>Add</Text>
+              <Text style={[styles.optionalBadgeText, { fontSize: 14, fontWeight: '800' }]}>
+                {t('complete_trip.add_btn', 'Add')}
+              </Text>
             </TouchableOpacity>
           </View>
 
@@ -1014,7 +1020,9 @@ export default function DriverTripCompleteScreen() {
 
           {/* Total Additional Charges Dark Capsule Banner */}
           <View style={styles.darkTotalChargesBanner}>
-            <Text style={styles.darkTotalChargesLabel}>Total Additional Charges</Text>
+            <Text style={styles.darkTotalChargesLabel}>
+              {t('complete_trip.total_additional_charges', 'Total Additional Charges')}
+            </Text>
             <Text style={styles.darkTotalChargesValue}>₹{totalExtraCharges.toFixed(2)}</Text>
           </View>
         </View>
@@ -1101,7 +1109,9 @@ export default function DriverTripCompleteScreen() {
             <View style={styles.sheetHeaderRow}>
               <View style={styles.sheetHeaderLeft}>
                 <Ionicons name="receipt-outline" size={20} color="#0f172a" style={{ marginRight: 8 }} />
-                <Text style={styles.sheetHeaderTitle}>Choose Expenses</Text>
+                <Text style={styles.sheetHeaderTitle}>
+                  {t('complete_trip.choose_expenses', 'Choose Expenses')}
+                </Text>
               </View>
               <TouchableOpacity
                 onPress={() => {
@@ -1132,10 +1142,12 @@ export default function DriverTripCompleteScreen() {
                         )}
                       </View>
                       <View style={styles.categoryTextCol}>
-                        <Text style={styles.categoryTitle}>{cat.title}</Text>
+                        <Text style={styles.categoryTitle}>
+                          {t(`complete_trip.expense_${cat.id}`, cat.title)}
+                        </Text>
                         {isSelected && (
                           <Text style={styles.categoryAddedSub}>
-                            Added: ₹{Number(addedItem?.amount).toFixed(2)}
+                            {t('complete_trip.added_prefix', 'Added')}: ₹{Number(addedItem?.amount).toFixed(2)}
                           </Text>
                         )}
                       </View>
@@ -1147,7 +1159,9 @@ export default function DriverTripCompleteScreen() {
                           activeOpacity={0.8}
                         >
                           <Ionicons name="pencil" size={12} color="#16a34a" style={{ marginRight: 3 }} />
-                          <Text style={styles.categoryEditPillText}>Edit</Text>
+                          <Text style={styles.categoryEditPillText}>
+                            {t('complete_trip.edit_btn', 'Edit')}
+                          </Text>
                         </TouchableOpacity>
                       ) : (
                         <TouchableOpacity
@@ -1156,7 +1170,9 @@ export default function DriverTripCompleteScreen() {
                           activeOpacity={0.8}
                         >
                           <Ionicons name="add" size={15} color="#ffffff" style={{ marginRight: 2 }} />
-                          <Text style={styles.categoryAddBtnText}>Add</Text>
+                          <Text style={styles.categoryAddBtnText}>
+                            {t('complete_trip.add_btn', 'Add')}
+                          </Text>
                         </TouchableOpacity>
                       )}
                     </View>
@@ -1184,13 +1200,17 @@ export default function DriverTripCompleteScreen() {
                               setPromptAmount('');
                             }}
                           >
-                            <Text style={styles.promptCancelBtnText}>Cancel</Text>
+                            <Text style={styles.promptCancelBtnText}>
+                              {t('complete_trip.cancel_btn', 'Cancel')}
+                            </Text>
                           </TouchableOpacity>
                           <TouchableOpacity
                             style={styles.promptSaveBtn}
                             onPress={handleSavePromptExpense}
                           >
-                            <Text style={styles.promptSaveBtnText}>Save</Text>
+                            <Text style={styles.promptSaveBtnText}>
+                              {t('complete_trip.save_btn', 'Save')}
+                            </Text>
                           </TouchableOpacity>
                         </View>
                       </View>

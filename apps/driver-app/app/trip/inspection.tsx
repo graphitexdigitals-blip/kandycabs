@@ -1381,9 +1381,9 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   stripHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 2,
     marginBottom: 8,
   },
   stripSectionTitle: {

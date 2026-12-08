@@ -568,7 +568,7 @@ export function NewTripsModal({
                         <View style={styles.dispatchTollNoteBanner}>
                           <Ionicons name="information-circle" size={15} color="#fb923c" style={{ marginRight: 6 }} />
                           <Text style={styles.dispatchTollNoteText}>
-                            Toll, State Permit Tax & Parking extra (If applicable)
+                            {t('dashboard.toll_extra_note', 'Toll, State Permit Tax & Parking extra (If applicable)')}
                           </Text>
                         </View>
                       </>

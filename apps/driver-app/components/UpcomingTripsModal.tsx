@@ -301,9 +301,9 @@ export function UpcomingTripsModal({
     });
 
     const tabs: Array<{ key: string; label: string; count: number }> = [
-      { key: 'all', label: 'All', count: allTrips.length },
-      { key: 'today', label: 'Today', count: todayCount },
-      { key: 'tomorrow', label: 'Tomorrow', count: tomorrowCount },
+      { key: 'all', label: t('trips.all', 'All'), count: allTrips.length },
+      { key: 'today', label: t('dashboard.today', 'Today'), count: todayCount },
+      { key: 'tomorrow', label: t('dashboard.tomorrow', 'Tomorrow'), count: tomorrowCount },
       { key: 'day3', label: day3Ordinal, count: day3Count },
     ];
 
@@ -1071,7 +1071,7 @@ export function UpcomingTripCard({
           <View style={styles.infoCell}>
             <Ionicons name="calendar" size={22} color="#0f2744" style={styles.infoCellIcon} />
             <View style={styles.infoCellContent}>
-              <Text style={styles.infoCellLabel}>Pickup Date</Text>
+              <Text style={styles.infoCellLabel}>{t('dashboard.pickup_date', 'Pickup Date')}</Text>
               <Text style={styles.infoCellValue} numberOfLines={1}>
                 {pickupDateFormatted}
               </Text>
@@ -1084,7 +1084,7 @@ export function UpcomingTripCard({
           <View style={styles.infoCell}>
             <Ionicons name="time" size={22} color="#0f2744" style={styles.infoCellIcon} />
             <View style={styles.infoCellContent}>
-              <Text style={styles.infoCellLabel}>Pickup Time</Text>
+              <Text style={styles.infoCellLabel}>{t('dashboard.pickup_time', 'Pickup Time')}</Text>
               <Text style={styles.infoCellValue} numberOfLines={1}>
                 {pickupTimeFormatted}
               </Text>
@@ -1101,7 +1101,7 @@ export function UpcomingTripCard({
           <View style={styles.infoCell}>
             <Ionicons name="car-sport" size={22} color="#0f2744" style={styles.infoCellIcon} />
             <View style={styles.infoCellContent}>
-              <Text style={styles.infoCellLabel}>Vehicle</Text>
+              <Text style={styles.infoCellLabel}>{t('dashboard.vehicle', 'Vehicle')}</Text>
               <Text style={styles.infoCellValue} numberOfLines={1}>
                 {vehicleDisplay}
               </Text>
@@ -1119,7 +1119,7 @@ export function UpcomingTripCard({
           <View style={styles.infoCell}>
             <Ionicons name="swap-horizontal" size={22} color="#0f2744" style={styles.infoCellIcon} />
             <View style={styles.infoCellContent}>
-              <Text style={styles.infoCellLabel}>Trip Type</Text>
+              <Text style={styles.infoCellLabel}>{t('dashboard.trip_type', 'Trip Type')}</Text>
               <Text style={[styles.infoCellValue, { textTransform: 'uppercase' }]} numberOfLines={1}>
                 {tripTypeDisplay}
               </Text>
@@ -1147,7 +1147,7 @@ export function UpcomingTripCard({
               <View style={styles.infoCell}>
                 <Ionicons name="person" size={20} color="#0f2744" style={styles.infoCellIcon} />
                 <View style={styles.infoCellContent}>
-                  <Text style={styles.infoCellLabel}>Customer</Text>
+                  <Text style={styles.infoCellLabel}>{t('dashboard.customer', 'Customer')}</Text>
                   <Text style={styles.infoCellValue} numberOfLines={2}>
                     {custName}
                   </Text>
@@ -1165,7 +1165,7 @@ export function UpcomingTripCard({
                   style={styles.infoCellIcon}
                 />
                 <View style={styles.infoCellContent}>
-                  <Text style={styles.infoCellLabel}>Customer Phone</Text>
+                  <Text style={styles.infoCellLabel}>{t('dashboard.customer_phone', 'Customer Phone')}</Text>
                   {isPhoneVisible ? (
                     <TouchableOpacity
                       onPress={() => Linking.openURL(`tel:${custPhone}`).catch(() => {})}
@@ -1177,7 +1177,7 @@ export function UpcomingTripCard({
                     </TouchableOpacity>
                   ) : (
                     <Text style={[styles.infoCellSubPhone, { color: '#64748b' }]} numberOfLines={1}>
-                      Hidden until pickup
+                      {t('dashboard.hidden_until_pickup', 'Hidden until pickup')}
                     </Text>
                   )}
                 </View>
@@ -1192,7 +1192,9 @@ export function UpcomingTripCard({
         <View style={styles.dispatchReqsSection}>
           <View style={styles.dispatchReqsHeaderRow}>
             <Ionicons name="options-outline" size={12} color="#64748b" />
-            <Text style={styles.dispatchReqsHeading}>CUSTOMER REQUIREMENTS</Text>
+            <Text style={styles.dispatchReqsHeading}>
+              {t('dashboard.customer_requirements', 'CUSTOMER REQUIREMENTS')}
+            </Text>
           </View>
           <View style={styles.dispatchReqsRow}>
             {reqs.map((r, rIdx) => (
@@ -1312,7 +1314,7 @@ export function UpcomingTripCard({
                 activeOpacity={0.85}
               >
                 <Ionicons name="navigate-circle" size={20} color="#ffffff" style={{ marginRight: 8 }} />
-                <Text style={styles.manageActiveTripBtnText}>MANAGE TRIP</Text>
+                <Text style={styles.manageActiveTripBtnText}>{t('dashboard.manage_trip', 'MANAGE TRIP')}</Text>
                 <Ionicons name="arrow-forward" size={18} color="#ffffff" style={{ marginLeft: 6 }} />
               </TouchableOpacity>
             </View>
