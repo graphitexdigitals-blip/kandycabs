@@ -18,6 +18,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import * as ImagePicker from 'expo-image-picker';
+import * as FileSystem from 'expo-file-system';
 import * as SecureStore from 'expo-secure-store';
 import { locationTracker } from '../../lib/location-tracker';
 import { driverApiClient } from '../../lib/api';
@@ -123,14 +124,53 @@ export default function DriverVehicleInspectionScreen() {
       if (!uri || uri.startsWith('demo_') || uri.startsWith('temporary/') || uri.startsWith('permanent/') || uri.startsWith('http')) {
         return null;
       }
+
+      let fileSizeBytes = 0;
+      const contentType = 'image/jpeg';
+
+      if (uri.startsWith('file://') || uri.startsWith('content://')) {
+        const info: any = await FileSystem.getInfoAsync(uri).catch(() => null);
+        fileSizeBytes = Number(info?.size || 0);
+        if (fileSizeBytes <= 0) {
+          // Fallback to blob size if getInfoAsync doesn't report size (e.g. content:// URI)
+          const blob = await (await fetch(uri)).blob().catch(() => null);
+          fileSizeBytes = Number(blob?.size || 0);
+        }
+        if (fileSizeBytes <= 0) return null;
+
+        const presignRes: any = await driverApiClient.fetch('/api/uploads/presign', {
+          method: 'POST',
+          body: JSON.stringify({
+            folder: 'temporary/trip-photos',
+            contentType,
+            fileSizeBytes,
+            bookingId: bId,
+            customName: index === 0 ? 'driver_selfie' : `inspection_${index}`,
+          }),
+        });
+        if (!presignRes?.success || !presignRes?.uploadUrl || !presignRes?.objectKey) {
+          return null;
+        }
+
+        const uploadRes = await FileSystem.uploadAsync(presignRes.uploadUrl, uri, {
+          httpMethod: 'PUT',
+          uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+          headers: { 'Content-Type': contentType },
+        });
+        if (uploadRes.status < 200 || uploadRes.status >= 300) return null;
+        uploadedKeysRef.current[index] = presignRes.objectKey;
+        return presignRes.objectKey;
+      }
+
+      // Data URI / web fallback
       const blob = await (await fetch(uri)).blob();
       if (!blob || blob.size <= 0) return null;
-      const contentType = blob.type && blob.type.startsWith('image/') ? blob.type : 'image/jpeg';
+      const blobContentType = blob.type && blob.type.startsWith('image/') ? blob.type : contentType;
       const presignRes: any = await driverApiClient.fetch('/api/uploads/presign', {
         method: 'POST',
         body: JSON.stringify({
           folder: 'temporary/trip-photos',
-          contentType,
+          contentType: blobContentType,
           fileSizeBytes: blob.size,
           bookingId: bId,
           customName: index === 0 ? 'driver_selfie' : `inspection_${index}`,
@@ -141,7 +181,7 @@ export default function DriverVehicleInspectionScreen() {
       }
       const putRes = await fetch(presignRes.uploadUrl, {
         method: 'PUT',
-        headers: { 'Content-Type': contentType },
+        headers: { 'Content-Type': blobContentType },
         body: blob,
       });
       if (!putRes.ok) return null;
@@ -557,6 +597,13 @@ export default function DriverVehicleInspectionScreen() {
           if (pending) {
             const key = await pending.catch(() => null);
             if (key) return key;
+          }
+          // Fallback: if S3 presigned upload failed, convert local file:// to base64 so server can upload it
+          if (p && (p.startsWith('file://') || p.startsWith('content://'))) {
+            try {
+              const b64 = await FileSystem.readAsStringAsync(p, { encoding: FileSystem.EncodingType.Base64 });
+              if (b64) return `data:image/jpeg;base64,${b64}`;
+            } catch (_) {}
           }
           return p;
         })

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
 import { getDriverSession } from '@/lib/driver-auth';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
+import { uploadTripPhoto } from '@/lib/supabase-storage';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,10 +47,29 @@ export async function POST(req: NextRequest) {
       return setCorsHeaders(res);
     }
 
+    const storedPhotos = await Promise.all(
+      vehicleInspectionPhotos.map(async (item: any, idx: number) => {
+        if (!item || typeof item !== 'string') return item;
+        if (item.startsWith('data:')) {
+          try {
+            return await uploadTripPhoto({
+              bookingId,
+              category: 'inspection',
+              customName: idx === 0 ? 'driver_selfie' : `inspection_${idx}`,
+              imageBase64OrUri: item,
+            });
+          } catch (_) {
+            return item;
+          }
+        }
+        return item;
+      })
+    );
+
     const updatedBooking = await prisma.booking.update({
       where: { id: bookingId },
       data: {
-        vehicleInspectionPhotos: vehicleInspectionPhotos,
+        vehicleInspectionPhotos: storedPhotos,
       },
     });
 
