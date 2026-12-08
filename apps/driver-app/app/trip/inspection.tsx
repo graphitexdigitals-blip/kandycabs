@@ -407,7 +407,7 @@ export default function DriverVehicleInspectionScreen() {
         result = await ImagePicker.launchCameraAsync({
           mediaTypes: ImagePicker.MediaTypeOptions.Images,
           quality: 0.25,
-          base64: true,
+          base64: false,
           allowsEditing: false,
           cameraType: isFront ? ImagePicker.CameraType.front : ImagePicker.CameraType.back,
         });
@@ -417,7 +417,7 @@ export default function DriverVehicleInspectionScreen() {
           result = await ImagePicker.launchCameraAsync({
             allowsEditing: false,
             quality: 0.25,
-            base64: true,
+            base64: false,
           });
         } catch (camErr2: any) {
           console.warn('launchCameraAsync failed:', camErr2);
@@ -438,8 +438,8 @@ export default function DriverVehicleInspectionScreen() {
 
       if (result && !result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
-        const dataUri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : (asset.uri || '');
-        applyCapturedPhoto(index, dataUri, asset.uri);
+        const localUri = asset.uri || '';
+        applyCapturedPhoto(index, localUri, localUri);
       }
     } catch (err: any) {
       Alert.alert(

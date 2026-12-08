@@ -225,6 +225,69 @@ export interface TripCompletionDraft {
   ocrResultText?: any;
 }
 
+const TRIP_COMPLETION_DRAFT_KEY = 'kandy_trip_completion_draft_';
+const TRIP_START_DRAFT_KEY = 'kandy_trip_start_draft_';
+
+function sanitizeDraftForStorage(obj: Record<string, any>): Record<string, any> {
+  const out: Record<string, any> = {};
+  for (const [k, v] of Object.entries(obj || {})) {
+    if (k === 'booking') continue; // Avoid bloating SecureStore with full booking payload
+    if (typeof v === 'string' && (v.startsWith('data:') || v.length > 1500)) continue;
+    if (Array.isArray(v)) {
+      const cleaned = v.map((item) =>
+        typeof item === 'string' && (item.startsWith('data:') || item.length > 1500) ? null : item
+      );
+      out[k] = cleaned;
+      continue;
+    }
+    out[k] = v;
+  }
+  return out;
+}
+
+async function persistDraftJson(storageKey: string, obj: Record<string, any>) {
+  try {
+    const serialized = JSON.stringify(sanitizeDraftForStorage(obj));
+    if (serialized.length > 1900) return; // Respect Android SecureStore 2KB limit
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        localStorage.setItem(storageKey, serialized);
+      }
+    } else {
+      await SecureStore.setItemAsync(storageKey, serialized);
+    }
+  } catch (_) {}
+}
+
+async function readDraftJson<T>(storageKey: string): Promise<T | null> {
+  try {
+    let raw: string | null = null;
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        raw = localStorage.getItem(storageKey);
+      }
+    } else {
+      raw = await SecureStore.getItemAsync(storageKey);
+    }
+    if (!raw) return null;
+    return JSON.parse(raw) as T;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function deleteDraftJson(storageKey: string) {
+  try {
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        localStorage.removeItem(storageKey);
+      }
+    } else {
+      await SecureStore.deleteItemAsync(storageKey);
+    }
+  } catch (_) {}
+}
+
 const memoryCompletionDrafts: Record<string, TripCompletionDraft> = {};
 
 export function setTripCompletionDraft(bookingId: string, draft: Partial<TripCompletionDraft>) {
@@ -233,6 +296,7 @@ export function setTripCompletionDraft(bookingId: string, draft: Partial<TripCom
     ...(memoryCompletionDrafts[bookingId] || {}),
     ...draft,
   };
+  persistDraftJson(`${TRIP_COMPLETION_DRAFT_KEY}${bookingId}`, memoryCompletionDrafts[bookingId]);
 }
 
 export function getTripCompletionDraft(bookingId: string): TripCompletionDraft | null {
@@ -240,9 +304,21 @@ export function getTripCompletionDraft(bookingId: string): TripCompletionDraft |
   return memoryCompletionDrafts[bookingId] || null;
 }
 
+export async function loadTripCompletionDraft(bookingId: string): Promise<TripCompletionDraft | null> {
+  if (!bookingId) return null;
+  if (memoryCompletionDrafts[bookingId]) return memoryCompletionDrafts[bookingId];
+  const stored = await readDraftJson<TripCompletionDraft>(`${TRIP_COMPLETION_DRAFT_KEY}${bookingId}`);
+  if (stored) {
+    memoryCompletionDrafts[bookingId] = stored;
+    return stored;
+  }
+  return null;
+}
+
 export function clearTripCompletionDraft(bookingId: string) {
   if (!bookingId) return;
   delete memoryCompletionDrafts[bookingId];
+  deleteDraftJson(`${TRIP_COMPLETION_DRAFT_KEY}${bookingId}`);
 }
 
 export interface TripStartDraft {
@@ -265,6 +341,7 @@ export function setTripStartDraft(bookingId: string, draft: Partial<TripStartDra
     ...(memoryStartDrafts[bookingId] || {}),
     ...draft,
   };
+  persistDraftJson(`${TRIP_START_DRAFT_KEY}${bookingId}`, memoryStartDrafts[bookingId]);
 }
 
 export function getTripStartDraft(bookingId: string): TripStartDraft | null {
@@ -272,9 +349,21 @@ export function getTripStartDraft(bookingId: string): TripStartDraft | null {
   return memoryStartDrafts[bookingId] || null;
 }
 
+export async function loadTripStartDraft(bookingId: string): Promise<TripStartDraft | null> {
+  if (!bookingId) return null;
+  if (memoryStartDrafts[bookingId]) return memoryStartDrafts[bookingId];
+  const stored = await readDraftJson<TripStartDraft>(`${TRIP_START_DRAFT_KEY}${bookingId}`);
+  if (stored) {
+    memoryStartDrafts[bookingId] = stored;
+    return stored;
+  }
+  return null;
+}
+
 export function clearTripStartDraft(bookingId: string) {
   if (!bookingId) return;
   delete memoryStartDrafts[bookingId];
+  deleteDraftJson(`${TRIP_START_DRAFT_KEY}${bookingId}`);
 }
 
 const memoryVerifiedBookings: Record<string, boolean> = {};

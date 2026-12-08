@@ -1068,7 +1068,7 @@ export default function DriverTripStartScreen() {
         {/* STEP 2: CUSTOMER OTP ONLY */}
         {currentVerificationStep === 2 && (
           <>
-            {/* Top Slider: Customer Boarded first; Continue to Trip only when OTP is ready and not yet slided */}
+            {/* Top Slider: Customer Boarded */}
             {!isAdminAuthorized && !isCustomerBoarded ? (
               <View style={styles.boardedSection}>
                 <View style={styles.boardedSliderBox}>
@@ -1081,31 +1081,6 @@ export default function DriverTripStartScreen() {
                     }}
                     title={t('otp_screen.slide_customer_boarded', 'CUSTOMER BOARDED')}
                     acceptingTitle={t('otp_screen.customer_boarded_accepting', 'CUSTOMER BOARDED')}
-                  />
-                </View>
-              </View>
-            ) : (isOtpVerified || isAdminAuthorized) && !loading ? (
-              <View style={styles.boardedSection}>
-                <View style={styles.boardedSliderBox}>
-                  <SlideToAccept
-                    onAccept={async () => {
-                      const activeOtp = pickupOtpRef.current || pickupOtp;
-                      const activeVerified = isOtpVerifiedRef.current || isOtpVerified;
-                      const activeAdminAuth = isAdminAuthorizedRef.current || isAdminAuthorized;
-                      if (!activeAdminAuth && !activeVerified && activeOtp.length < 4) {
-                        setError(t('otp_screen.incomplete_otp_msg', 'Please enter the 4-digit pickup OTP from the customer'));
-                        Alert.alert(
-                          t('otp_screen.customer_otp_required_title', 'Customer OTP Required'),
-                          t('otp_screen.customer_otp_required_msg', 'Please enter and verify the 4-digit pickup OTP shared by the customer before continuing to trip.')
-                        );
-                        return;
-                      }
-                      await handleStartTrip();
-                    }}
-                    isAccepting={loading}
-                    disabled={loading}
-                    title={t('otp_screen.continue_to_trip', 'CONTINUE TO TRIP')}
-                    acceptingTitle={t('otp_screen.starting_trip', 'STARTING TRIP...')}
                   />
                 </View>
               </View>
@@ -1174,17 +1149,6 @@ export default function DriverTripStartScreen() {
                         {t('otp_screen.call_btn', 'Call')}
                       </Text>
                     </TouchableOpacity>
-                  </View>
-
-                  <View style={{ height: 1, backgroundColor: '#f1f5f9' }} />
-
-                  <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 6 }}>
-                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#64748b', minWidth: 112 }}>
-                      {t('otp_screen.customer_phone_label', 'Phone Number:')}
-                    </Text>
-                    <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#0f172a', flex: 1 }} numberOfLines={1}>
-                      {phone || '--'}
-                    </Text>
                   </View>
                 </View>
               );
@@ -1351,6 +1315,34 @@ export default function DriverTripStartScreen() {
                     color="#0284c7"
                   />
                 </TouchableOpacity>
+              </View>
+            ) : null}
+
+            {/* Continue to Trip Slider (below Customer Pickup OTP) */}
+            {(isOtpVerified || isAdminAuthorized) && !loading ? (
+              <View style={[styles.boardedSection, { marginTop: 10 }]}>
+                <View style={styles.boardedSliderBox}>
+                  <SlideToAccept
+                    onAccept={async () => {
+                      const activeOtp = pickupOtpRef.current || pickupOtp;
+                      const activeVerified = isOtpVerifiedRef.current || isOtpVerified;
+                      const activeAdminAuth = isAdminAuthorizedRef.current || isAdminAuthorized;
+                      if (!activeAdminAuth && !activeVerified && activeOtp.length < 4) {
+                        setError(t('otp_screen.incomplete_otp_msg', 'Please enter the 4-digit pickup OTP from the customer'));
+                        Alert.alert(
+                          t('otp_screen.customer_otp_required_title', 'Customer OTP Required'),
+                          t('otp_screen.customer_otp_required_msg', 'Please enter and verify the 4-digit pickup OTP shared by the customer before continuing to trip.')
+                        );
+                        return;
+                      }
+                      await handleStartTrip();
+                    }}
+                    isAccepting={loading}
+                    disabled={loading}
+                    title={t('otp_screen.continue_to_trip', 'CONTINUE TO TRIP')}
+                    acceptingTitle={t('otp_screen.starting_trip', 'STARTING TRIP...')}
+                  />
+                </View>
               </View>
             ) : null}
           </>

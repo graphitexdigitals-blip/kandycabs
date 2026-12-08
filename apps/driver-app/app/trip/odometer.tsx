@@ -18,6 +18,7 @@ import {
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
+import * as FileSystem from 'expo-file-system';
 import { Ionicons } from '@expo/vector-icons';
 import { TripFlowHeader } from '../../components/TripFlowHeader';
 import { driverApiClient } from '../../lib/api';
@@ -25,6 +26,7 @@ import { locationTracker } from '../../lib/location-tracker';
 import { useTranslation } from 'react-i18next';
 import {
   getTripStartDraft,
+  loadTripStartDraft,
   setTripStartDraft,
   getVerifiedSelfie,
   setVerifiedSelfie,
@@ -134,21 +136,28 @@ export default function DriverOdometerScreen() {
   // Restore draft selfie and odometer on mount
   useEffect(() => {
     if (!bookingId) return;
-    const draft = getTripStartDraft(bookingId);
-    if (draft) {
+    const applyDraft = (draft: any) => {
+      if (!draft) return;
       if (draft.driverSelfieUri && !draft.driverSelfieUri.includes('images.unsplash.com')) {
-        setDriverSelfieUri(draft.driverSelfieUri);
+        setDriverSelfieUri((prev) => prev || draft.driverSelfieUri);
         setCurrentStep('odometer');
       }
       if (draft.startingOdometer) {
-        setStartingOdometer(draft.startingOdometer);
+        setStartingOdometer((prev) => prev || draft.startingOdometer);
       }
       if (draft.odometerImageUri && !draft.odometerImageUri.includes('images.unsplash.com')) {
-        setOdometerImageUri(draft.odometerImageUri);
+        setOdometerImageUri((prev) => prev || draft.odometerImageUri);
       }
       if (draft.photoLocation) {
-        setPhotoLocation(draft.photoLocation);
+        setPhotoLocation((prev) => prev || draft.photoLocation);
       }
+    };
+
+    const draft = getTripStartDraft(bookingId);
+    if (draft) {
+      applyDraft(draft);
+    } else {
+      loadTripStartDraft(bookingId).then(applyDraft).catch(() => {});
     }
 
     getVerifiedSelfie(bookingId).then((savedSelfie) => {
@@ -235,7 +244,7 @@ export default function DriverOdometerScreen() {
           mediaTypes: ImagePicker.MediaTypeOptions.Images,
           allowsEditing: false,
           quality: 0.35,
-          base64: true,
+          base64: false,
           cameraType: ImagePicker.CameraType.front,
         });
       } catch (camErr1) {
@@ -244,7 +253,7 @@ export default function DriverOdometerScreen() {
           result = await ImagePicker.launchCameraAsync({
             allowsEditing: false,
             quality: 0.35,
-            base64: true,
+            base64: false,
           });
         } catch (camErr2: any) {
           console.warn('Selfie launchCameraAsync failed:', camErr2);
@@ -258,8 +267,7 @@ export default function DriverOdometerScreen() {
 
       if (result && !result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
-        const dataUri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
-        applySelfiePhoto(dataUri);
+        applySelfiePhoto(asset.uri);
       }
     } catch (err: any) {
       Alert.alert(
@@ -336,7 +344,7 @@ export default function DriverOdometerScreen() {
           mediaTypes: ImagePicker.MediaTypeOptions.Images,
           allowsEditing: false,
           quality: 0.3,
-          base64: true,
+          base64: false,
         });
       } catch (camErr: any) {
         console.warn('Odometer launchCameraAsync failed:', camErr);
@@ -349,8 +357,8 @@ export default function DriverOdometerScreen() {
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
-        const dataUri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
-        setOdometerImageUri(dataUri);
+        const localUri = asset.uri;
+        setOdometerImageUri(localUri);
         setError('');
 
         const latest = locationTracker.getCurrentCoordinates();
@@ -365,7 +373,7 @@ export default function DriverOdometerScreen() {
         }
         if (bookingId) {
           setTripStartDraft(bookingId, {
-            odometerImageUri: dataUri,
+            odometerImageUri: localUri,
             photoLocation: locStamp,
           });
         }
@@ -456,16 +464,36 @@ export default function DriverOdometerScreen() {
       setTripOdometerCompleted(targetBookingId, true);
 
       // Persist directly to database so restart/power off will remember it permanently
-      driverApiClient.fetch('/api/driver/trip/odometer', {
-        method: 'POST',
-        body: JSON.stringify({
-          bookingId: targetBookingId,
-          startingOdometer: startingOdometer.trim(),
-          startingOdometerImagePath: odometerImageUri,
-          driverSelfie: effectiveSelfieUri,
-          photoLocation,
-        }),
-      }).catch((err) => console.warn('Sync starting odometer to DB error:', err));
+      const resolveUriToUpload = async (uri?: string | null) => {
+        if (!uri) return uri;
+        if (uri.startsWith('file://') || uri.startsWith('content://')) {
+          try {
+            const b64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
+            if (b64) return `data:image/jpeg;base64,${b64}`;
+          } catch (_) {}
+        }
+        return uri;
+      };
+      void (async () => {
+        try {
+          const [odoPayload, selfiePayload] = await Promise.all([
+            resolveUriToUpload(odometerImageUri),
+            resolveUriToUpload(effectiveSelfieUri),
+          ]);
+          await driverApiClient.fetch('/api/driver/trip/odometer', {
+            method: 'POST',
+            body: JSON.stringify({
+              bookingId: targetBookingId,
+              startingOdometer: startingOdometer.trim(),
+              startingOdometerImagePath: odoPayload,
+              driverSelfie: selfiePayload,
+              photoLocation,
+            }),
+          });
+        } catch (err) {
+          console.warn('Sync starting odometer to DB error:', err);
+        }
+      })();
     }
 
     router.replace({

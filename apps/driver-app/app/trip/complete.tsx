@@ -21,6 +21,7 @@ import {
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
+import * as FileSystem from 'expo-file-system';
 import { locationTracker } from '../../lib/location-tracker';
 import { reverseGeocodeAddress } from '../../lib/reverse-geocoding';
 import { driverApiClient } from '../../lib/api';
@@ -32,6 +33,7 @@ import {
   setTripInProcess,
   setTripCompletionDraft,
   getTripCompletionDraft,
+  loadTripCompletionDraft,
   clearTripCompletionDraft,
   getTripWaitingState,
   getTripWaitingStateAsync,
@@ -236,6 +238,19 @@ export default function DriverTripCompleteScreen() {
       if (draft.photoLocation) {
         setPhotoLocation(draft.photoLocation);
       }
+    } else {
+      loadTripCompletionDraft(id).then((stored) => {
+        if (!stored) return;
+        if (stored.finalOdometer) setFinalOdometer((prev) => prev || stored.finalOdometer!);
+        if (stored.odometerImageUri) {
+          setOdometerImageUri((prev) => prev || stored.odometerImageUri!);
+          setOdometerPhotoAttached(true);
+        }
+        if (Array.isArray(stored.addedExpenses) && stored.addedExpenses.length > 0) {
+          setAddedExpenses((prev) => (prev.length > 0 ? prev : stored.addedExpenses!));
+        }
+        if (stored.photoLocation) setPhotoLocation((prev) => prev || stored.photoLocation || null);
+      }).catch(() => {});
     }
   }, [bookingId, booking?.id]);
 
@@ -345,12 +360,12 @@ export default function DriverTripCompleteScreen() {
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: false,
         quality: 0.3,
-        base64: true,
+        base64: false,
       });
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
-        const dataUri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
-        setOdometerImageUri(dataUri);
+        const localUri = asset.uri;
+        setOdometerImageUri(localUri);
         setOdometerPhotoAttached(true);
         setError('');
         const latest = locationTracker.getCurrentCoordinates();
@@ -366,7 +381,7 @@ export default function DriverTripCompleteScreen() {
         const id = bookingId || booking?.id;
         if (id) {
           setTripCompletionDraft(id, {
-            odometerImageUri: dataUri,
+            odometerImageUri: localUri,
             photoLocation: locStamp,
           });
         }
@@ -394,12 +409,12 @@ export default function DriverTripCompleteScreen() {
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: false,
         quality: 0.3,
-        base64: true,
+        base64: false,
       });
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
-        const dataUri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
-        setOdometerImageUri(dataUri);
+        const localUri = asset.uri;
+        setOdometerImageUri(localUri);
         setOdometerPhotoAttached(true);
         setError('');
         // Lock location at the exact moment of photo capture
@@ -416,7 +431,7 @@ export default function DriverTripCompleteScreen() {
         const id = bookingId || booking?.id;
         if (id) {
           setTripCompletionDraft(id, {
-            odometerImageUri: dataUri,
+            odometerImageUri: localUri,
             photoLocation: locStamp,
           });
         }
@@ -692,13 +707,23 @@ export default function DriverTripCompleteScreen() {
       const totalWaitSeconds = waitingState?.totalAccumulatedSeconds || 0;
       const waitMins = Math.round(totalWaitSeconds / 60);
 
+      let finalOdometerPayload = odometerImageUri;
+      if (finalOdometerPayload && (finalOdometerPayload.startsWith('file://') || finalOdometerPayload.startsWith('content://'))) {
+        try {
+          const b64 = await FileSystem.readAsStringAsync(finalOdometerPayload, {
+            encoding: FileSystem.EncodingType.Base64,
+          });
+          if (b64) finalOdometerPayload = `data:image/jpeg;base64,${b64}`;
+        } catch (_) {}
+      }
+
       const res = await driverApiClient.fetch('/api/driver/trip/complete', {
         method: 'POST',
         timeoutMs: 35000,
         body: JSON.stringify({
           bookingId: bId,
           finalOdometer: endOdo,
-          finalOdometerImagePath: odometerImageUri,
+          finalOdometerImagePath: finalOdometerPayload,
           nhTollAmount: parsedNhTollVal,
           expresswayTollAmount: parsedExpresswayTollVal,
           specialPermitAmount: parsedSpecialPermitVal,
