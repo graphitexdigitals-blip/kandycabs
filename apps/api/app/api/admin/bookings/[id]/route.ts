@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
 import { PaymentStatus, PaymentType, TripType, parseSafeIsoDate } from '@kandy-cabs/shared';
 import { getAdminSession } from '@/lib/auth';
-import { resolveImageUrl } from '@/lib/resolveImageUrl';
+import { resolveImageUrlAsync } from '@/lib/resolveImageUrl';
 import { isBookingPhoneReleased } from '@/lib/phoneRelease';
 import { geocodeAddressServer, resolveStopsCoordinates } from '@/lib/geocode';
 
@@ -88,16 +88,22 @@ export async function GET(
     );
     const isPayLater = payLaterEvent ? payLaterEvent.type === 'CUSTOMER_PAY_LATER' : false;
 
+    const [startOdo, finalOdo, inspPhotos] = await Promise.all([
+      resolveImageUrlAsync(booking.startingOdometerImagePath),
+      resolveImageUrlAsync(booking.finalOdometerImagePath),
+      Array.isArray(booking.vehicleInspectionPhotos)
+        ? Promise.all(booking.vehicleInspectionPhotos.map((p) => resolveImageUrlAsync(p)))
+        : Promise.resolve([] as string[]),
+    ]);
+
     const formattedBooking = {
       ...booking,
       customerPhoneReleased: isBookingPhoneReleased(booking),
       isPayLater,
       customerPaysLater: isPayLater,
-      startingOdometerImagePath: resolveImageUrl(booking.startingOdometerImagePath) || null,
-      finalOdometerImagePath: resolveImageUrl(booking.finalOdometerImagePath) || null,
-      vehicleInspectionPhotos: Array.isArray(booking.vehicleInspectionPhotos)
-        ? booking.vehicleInspectionPhotos.map((p) => resolveImageUrl(p)).filter(Boolean)
-        : [],
+      startingOdometerImagePath: startOdo || null,
+      finalOdometerImagePath: finalOdo || null,
+      vehicleInspectionPhotos: inspPhotos.filter(Boolean),
     };
 
     return NextResponse.json(

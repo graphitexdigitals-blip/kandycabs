@@ -12,7 +12,7 @@ import {
   parseSafeIsoDate,
 } from '@kandy-cabs/shared';
 import { getAdminSession } from '@/lib/auth';
-import { resolveImageUrl } from '@/lib/resolveImageUrl';
+import { resolveImageUrlAsync } from '@/lib/resolveImageUrl';
 import { isBookingPhoneReleased } from '@/lib/phoneRelease';
 import { calculateRouteDistance } from '@/lib/distance';
 import { geocodeAddressServer, resolveStopsCoordinates } from '@/lib/geocode';
@@ -179,16 +179,25 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    // Format lightweight image paths (Supabase Storage URLs / local paths)
-    const bookings = rawBookings.map((b) => ({
-      ...b,
-      customerPhoneReleased: isBookingPhoneReleased(b),
-      startingOdometerImagePath: resolveImageUrl(b.startingOdometerImagePath) || null,
-      finalOdometerImagePath: resolveImageUrl(b.finalOdometerImagePath) || null,
-      vehicleInspectionPhotos: Array.isArray(b.vehicleInspectionPhotos)
-        ? b.vehicleInspectionPhotos.map((p) => resolveImageUrl(p)).filter(Boolean)
-        : [],
-    }));
+    // Format lightweight image paths (AWS S3 presigned URLs / legacy Storage URLs / local paths)
+    const bookings = await Promise.all(
+      rawBookings.map(async (b) => {
+        const [startOdo, finalOdo, inspPhotos] = await Promise.all([
+          resolveImageUrlAsync(b.startingOdometerImagePath),
+          resolveImageUrlAsync(b.finalOdometerImagePath),
+          Array.isArray(b.vehicleInspectionPhotos)
+            ? Promise.all(b.vehicleInspectionPhotos.map((p) => resolveImageUrlAsync(p)))
+            : Promise.resolve([] as string[]),
+        ]);
+        return {
+          ...b,
+          customerPhoneReleased: isBookingPhoneReleased(b),
+          startingOdometerImagePath: startOdo || null,
+          finalOdometerImagePath: finalOdo || null,
+          vehicleInspectionPhotos: inspPhotos.filter(Boolean),
+        };
+      })
+    );
 
     const totalPages = Math.ceil(totalCount / limit) || 1;
 

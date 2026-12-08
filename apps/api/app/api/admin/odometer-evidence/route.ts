@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
-import { resolveImageUrl } from '@/lib/resolveImageUrl';
+import { resolveImageUrlAsync } from '@/lib/resolveImageUrl';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,7 +53,7 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    const items = bookings.map((b) => {
+    const items = await Promise.all(bookings.map(async (b) => {
       // 1. Calculate GPS-derived distance by summing consecutive breadcrumb segments
       let gpsTrackedDistanceKm = 0;
       const trackings = b.tripTrackings || [];
@@ -119,12 +119,12 @@ export async function GET(req: NextRequest) {
         driverCurrentLng: b.assignedDriver?.currentLng ?? null,
         driverLastPingAt: b.assignedDriver?.lastPingAt?.toISOString() ?? null,
         startingOdometer: b.startingOdometer,
-        startingOdometerImagePath: resolveImageUrl(b.startingOdometerImagePath) || null,
+        startingOdometerImagePath: (await resolveImageUrlAsync(b.startingOdometerImagePath)) || null,
         vehicleInspectionPhotos: Array.isArray(b.vehicleInspectionPhotos)
-          ? b.vehicleInspectionPhotos.map((p) => resolveImageUrl(p)).filter(Boolean)
+          ? (await Promise.all(b.vehicleInspectionPhotos.map((p) => resolveImageUrlAsync(p)))).filter(Boolean)
           : [],
         finalOdometer: b.finalOdometer,
-        finalOdometerImagePath: resolveImageUrl(b.finalOdometerImagePath) || null,
+        finalOdometerImagePath: (await resolveImageUrlAsync(b.finalOdometerImagePath)) || null,
         odometerDistanceKm,
         gpsTrackedDistanceKm: gpsTrackedDistanceKm > 0 ? gpsTrackedDistanceKm : null,
         breadcrumbPointsCount: trackings.length,
@@ -133,7 +133,7 @@ export async function GET(req: NextRequest) {
         hasDiscrepancy,
         status: b.status,
       };
-    });
+    }));
 
     return NextResponse.json({
       success: true,
