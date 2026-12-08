@@ -323,6 +323,30 @@ export default function DriverVehicleInspectionScreen() {
     fetchBooking();
   }, [fetchBooking]);
 
+  // Recover captured camera photo if Android/OxygenOS recreated the activity while camera was open
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    let active = true;
+    (async () => {
+      try {
+        const pending = await ImagePicker.getPendingResultAsync();
+        const item: any = Array.isArray(pending) ? pending[0] : pending;
+        if (!active || !item || item.canceled || !item.assets?.length) return;
+        const bId = bookingId || booking?.id || 'default';
+        const savedIdxStr = await SecureStore.getItemAsync(`kandy_pending_cam_idx_${bId}`).catch(() => null);
+        const idx = savedIdxStr != null && !isNaN(Number(savedIdxStr)) ? Number(savedIdxStr) : currentAngleIndex;
+        await SecureStore.deleteItemAsync(`kandy_pending_cam_idx_${bId}`).catch(() => {});
+        const localUri = item.assets[0].uri || '';
+        if (localUri) {
+          applyCapturedPhoto(idx, localUri, localUri);
+        }
+      } catch (_) {}
+    })();
+    return () => {
+      active = false;
+    };
+  }, [bookingId]);
+
   const applyCapturedPhoto = (index: number, dataUri: string, uploadUri?: string) => {
     const bId = bookingId || booking?.id;
     setPhotos((prev) => {
@@ -402,6 +426,9 @@ export default function DriverVehicleInspectionScreen() {
         return;
       }
 
+      const bId = bookingId || booking?.id || 'default';
+      await SecureStore.setItemAsync(`kandy_pending_cam_idx_${bId}`, String(index)).catch(() => {});
+
       let result: ImagePicker.ImagePickerResult | null = null;
       try {
         result = await ImagePicker.launchCameraAsync({
@@ -436,6 +463,7 @@ export default function DriverVehicleInspectionScreen() {
         }
       }
 
+      await SecureStore.deleteItemAsync(`kandy_pending_cam_idx_${bId}`).catch(() => {});
       if (result && !result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
         const localUri = asset.uri || '';

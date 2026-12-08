@@ -19,6 +19,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system';
+import * as SecureStore from 'expo-secure-store';
 import { Ionicons } from '@expo/vector-icons';
 import { TripFlowHeader } from '../../components/TripFlowHeader';
 import { driverApiClient } from '../../lib/api';
@@ -184,6 +185,36 @@ export default function DriverOdometerScreen() {
     }).catch(() => {});
   }, [bookingId]);
 
+  // Recover captured camera photo if Android/OxygenOS recreated the activity while camera was open
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    let active = true;
+    (async () => {
+      try {
+        const pending = await ImagePicker.getPendingResultAsync();
+        const item: any = Array.isArray(pending) ? pending[0] : pending;
+        if (!active || !item || item.canceled || !item.assets?.length) return;
+        const targetKey = `kandy_pending_cam_odo_${bookingId || 'default'}`;
+        const targetType = await SecureStore.getItemAsync(targetKey).catch(() => null);
+        await SecureStore.deleteItemAsync(targetKey).catch(() => {});
+        const localUri = item.assets[0].uri || '';
+        if (!localUri) return;
+        if (targetType === 'selfie') {
+          applySelfiePhoto(localUri);
+        } else {
+          setOdometerImageUri(localUri);
+          setError('');
+          if (bookingId) {
+            setTripStartDraft(bookingId, { odometerImageUri: localUri });
+          }
+        }
+      } catch (_) {}
+    })();
+    return () => {
+      active = false;
+    };
+  }, [bookingId]);
+
   const handleSelectSampleOdometer = (reading: string, base64Uri: string) => {
     setOdometerImageUri(base64Uri);
     setStartingOdometer(reading);
@@ -238,6 +269,7 @@ export default function DriverOdometerScreen() {
         );
         return;
       }
+      await SecureStore.setItemAsync(`kandy_pending_cam_odo_${bookingId || 'default'}`, 'selfie').catch(() => {});
       let result: any = null;
       try {
         result = await ImagePicker.launchCameraAsync({
@@ -265,6 +297,7 @@ export default function DriverOdometerScreen() {
         }
       }
 
+      await SecureStore.deleteItemAsync(`kandy_pending_cam_odo_${bookingId || 'default'}`).catch(() => {});
       if (result && !result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
         applySelfiePhoto(asset.uri);
@@ -338,6 +371,7 @@ export default function DriverOdometerScreen() {
         );
         return;
       }
+      await SecureStore.setItemAsync(`kandy_pending_cam_odo_${bookingId || 'default'}`, 'odometer').catch(() => {});
       let result: any = null;
       try {
         result = await ImagePicker.launchCameraAsync({
@@ -355,6 +389,7 @@ export default function DriverOdometerScreen() {
         return;
       }
 
+      await SecureStore.deleteItemAsync(`kandy_pending_cam_odo_${bookingId || 'default'}`).catch(() => {});
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
         const localUri = asset.uri;

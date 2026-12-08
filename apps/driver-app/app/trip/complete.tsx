@@ -254,6 +254,31 @@ export default function DriverTripCompleteScreen() {
     }
   }, [bookingId, booking?.id]);
 
+  // Recover captured camera photo if Android/OxygenOS recreated the activity while camera was open
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    let active = true;
+    (async () => {
+      try {
+        const pending = await ImagePicker.getPendingResultAsync();
+        const item: any = Array.isArray(pending) ? pending[0] : pending;
+        if (!active || !item || item.canceled || !item.assets?.length) return;
+        const localUri = item.assets[0].uri || '';
+        if (!localUri) return;
+        setOdometerImageUri(localUri);
+        setOdometerPhotoAttached(true);
+        setError('');
+        const id = bookingId || booking?.id;
+        if (id) {
+          setTripCompletionDraft(id, { odometerImageUri: localUri });
+        }
+      } catch (_) {}
+    })();
+    return () => {
+      active = false;
+    };
+  }, [bookingId, booking?.id]);
+
   const updateAddedExpenses = (newList: AddedExpenseItem[]) => {
     setAddedExpenses(newList);
     const nhToll = newList.find((e) => e.type === 'nh_toll')?.amount || 0;
