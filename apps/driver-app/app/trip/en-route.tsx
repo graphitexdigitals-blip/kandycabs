@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   StyleSheet,
   Text,
@@ -44,6 +44,7 @@ export default function DriverEnRouteScreen() {
 
   const [isSlidingReached, setIsSlidingReached] = useState(false);
   const lastBookingSigRef = useRef<string>('');
+  const lastDriverCoordsRef = useRef<{ lat: number; lng: number } | null>(null);
 
   // Block going back; direct to driver home dashboard
   useEffect(() => {
@@ -128,7 +129,11 @@ export default function DriverEnRouteScreen() {
             router.replace({ pathname: '/trip/active', params: { bookingId: found.id } });
             return;
           }
-          setBooking(found);
+          const fallbackSig = `${found.id}|${found.status}|${Boolean(found.customerPhoneReleased)}|${found.customer?.user?.phone || ''}|${found.customer?.liveLat ?? ''}|${found.customer?.liveLng ?? ''}`;
+          if (fallbackSig !== lastBookingSigRef.current) {
+            lastBookingSigRef.current = fallbackSig;
+            setBooking(found);
+          }
         }
       }
     } catch (err) {
@@ -152,7 +157,13 @@ export default function DriverEnRouteScreen() {
 
     const unsubLoc = locationTracker.addListener((lat, lng) => {
       if (lat != null && lng != null) {
-        setDriverCoords({ lat, lng });
+        const prev = lastDriverCoordsRef.current;
+        if (prev && getDistanceInMeters(prev.lat, prev.lng, lat, lng) < 15) {
+          return;
+        }
+        const next = { lat, lng };
+        lastDriverCoordsRef.current = next;
+        setDriverCoords(next);
       }
     });
 
@@ -164,7 +175,7 @@ export default function DriverEnRouteScreen() {
     };
   }, [bookingId, fetchBooking]);
 
-  const openNavigation = () => {
+  const openNavigation = useCallback(() => {
     if (!booking) return;
     const hasCoords = typeof booking.pickupLat === 'number' && typeof booking.pickupLng === 'number';
     const targetQuery = hasCoords
@@ -186,7 +197,15 @@ export default function DriverEnRouteScreen() {
     } else {
       Linking.openURL(universalFallbackUrl).catch(() => {});
     }
-  };
+  }, [booking?.pickupLat, booking?.pickupLng, booking?.pickupAddress]);
+
+  const pickupDestinationLocation = useMemo(
+    () =>
+      typeof booking?.pickupLat === 'number' && typeof booking?.pickupLng === 'number'
+        ? { lat: booking.pickupLat, lng: booking.pickupLng }
+        : null,
+    [booking?.pickupLat, booking?.pickupLng]
+  );
 
   const handleSlideReached = async () => {
     if (isSlidingReached) return;
@@ -371,11 +390,7 @@ export default function DriverEnRouteScreen() {
         <View style={styles.mapCard}>
           <OlaRouteMapView
             driverLocation={driverCoords}
-            destinationLocation={
-              typeof booking.pickupLat === 'number' && typeof booking.pickupLng === 'number'
-                ? { lat: booking.pickupLat, lng: booking.pickupLng }
-                : null
-            }
+            destinationLocation={pickupDestinationLocation}
             destinationAddress={booking.pickupAddress || t('en_route.pickup_point_fallback', 'Pickup Point')}
             isPickup={true}
             fillHeight={true}

@@ -10,6 +10,7 @@ import {
   UserRole,
 } from '@kandy-cabs/shared';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
+import { invalidateDriverSessionCacheForUser } from '@/lib/driver-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -198,15 +199,15 @@ export async function POST(req: NextRequest) {
     }
 
     // Track active devices:
-    // - Drivers: single-device only -> overwrite activeDeviceId and increment sessionVersion (invalidates old device)
+    // - Drivers: single-device only -> ALWAYS increment sessionVersion (and update activeDeviceId) to invalidate old devices immediately
     // - Customers: multi-device allowed -> keep activeDevices list in customer.savedAddresses and do not invalidate old devices
-    if (deviceId && !isMasterAdmin) {
+    if (!isMasterAdmin) {
       if (isDriverRole) {
         const nextSessionVersion = (user.sessionVersion || 0) + 1;
         user = await prisma.user.update({
           where: { id: user.id },
           data: {
-            activeDeviceId: deviceId,
+            ...(deviceId ? { activeDeviceId: deviceId } : {}),
             sessionVersion: nextSessionVersion,
           },
           include: {
@@ -214,7 +215,8 @@ export async function POST(req: NextRequest) {
             driver: true,
           },
         });
-      } else {
+        invalidateDriverSessionCacheForUser(user.id);
+      } else if (deviceId) {
         if (user.customer) {
           const existingSaved = (user.customer.savedAddresses as any) || {};
           const prevDevices: string[] = Array.isArray(existingSaved.activeDevices)

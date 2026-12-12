@@ -1,6 +1,7 @@
 import '../polyfills';
 import { Platform, Alert } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
+import { router } from 'expo-router';
 import { KandyApiClient, TokenStorage } from '@kandy-cabs/shared';
 import Constants from 'expo-constants';
 
@@ -166,6 +167,9 @@ export function handleDriverSessionTerminated(message?: string) {
   SecureStore.deleteItemAsync('kandy_cached_driver').catch(() => {});
   SecureStore.deleteItemAsync('kandy_cached_vehicles').catch(() => {});
   SecureStore.deleteItemAsync('kandy_cached_documents').catch(() => {});
+  try {
+    router.replace('/login');
+  } catch {}
   if (!hasShownDriverSessionAlert) {
     hasShownDriverSessionAlert = true;
     const msg =
@@ -176,13 +180,16 @@ export function handleDriverSessionTerminated(message?: string) {
       hasShownDriverSessionAlert = false;
     } else {
       Alert.alert(
-        'Session Expired',
+        'Logged Out',
         msg,
         [
           {
             text: 'OK',
             onPress: () => {
               hasShownDriverSessionAlert = false;
+              try {
+                router.replace('/login');
+              } catch {}
             },
           },
         ],
@@ -204,12 +211,25 @@ class ResilientDriverApiClient extends KandyApiClient {
     try {
       return await super.fetch<T>(endpoint, reqOptions);
     } catch (err: any) {
-      if (
+      const isAuthEndpoint =
+        endpoint.includes('/api/auth/send-otp') || endpoint.includes('/api/auth/verify-otp');
+      const isTerminated =
         err?.code === 'SESSION_TERMINATED' ||
         err?.message?.includes('logged out because this account was logged into another device') ||
-        err?.message?.includes('logged into another device')
-      ) {
+        err?.message?.includes('logged into another device');
+
+      if (isTerminated) {
         handleDriverSessionTerminated(err?.message);
+        throw err;
+      }
+
+      if (!isAuthEndpoint && err?.status === 401) {
+        const hadToken = await driverTokenStorage.getToken().catch(() => null);
+        if (hadToken) {
+          handleDriverSessionTerminated(
+            'You have been logged out because this driver account was logged into another device. Please log in again with OTP.'
+          );
+        }
         throw err;
       }
 

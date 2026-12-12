@@ -704,12 +704,12 @@ export function OlaRouteMapView({
           activeOpacity={0.85}
           accessibilityLabel="Open turn-by-turn directions"
         >
-          <View style={styles.directionDiamond}>
+          <View style={styles.directionDiamondWrap}>
+            <View style={styles.directionDiamond} />
             <Ionicons
               name="return-up-forward"
-              size={11}
+              size={12}
               color="#0f766e"
-              style={{ transform: [{ rotate: '-45deg' }] }}
             />
           </View>
           <Text style={styles.floatingNavBtnText}>{t('en_route.directions', 'Directions')}</Text>
@@ -865,12 +865,12 @@ export function OlaRouteMapView({
               onPress={handleOpenNav}
               activeOpacity={0.85}
             >
-              <View style={styles.directionDiamond}>
+              <View style={styles.directionDiamondWrap}>
+                <View style={styles.directionDiamond} />
                 <Ionicons
                   name="return-up-forward"
                   size={12}
                   color="#0f766e"
-                  style={{ transform: [{ rotate: '-45deg' }] }}
                 />
               </View>
               <Text style={styles.floatingNavBtnText}>{t('en_route.directions', 'Directions')}</Text>
@@ -1364,15 +1364,20 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0.1,
   },
-  directionDiamond: {
-    width: 16,
-    height: 16,
-    borderRadius: 4,
-    backgroundColor: '#ffffff',
+  directionDiamondWrap: {
+    width: 22,
+    height: 22,
     alignItems: 'center',
     justifyContent: 'center',
+    marginRight: 6,
+  },
+  directionDiamond: {
+    position: 'absolute',
+    width: 15,
+    height: 15,
+    borderRadius: 3.5,
+    backgroundColor: '#ffffff',
     transform: [{ rotate: '45deg' }],
-    marginRight: 7,
   },
   fullMapBtn: {
     width: 40,

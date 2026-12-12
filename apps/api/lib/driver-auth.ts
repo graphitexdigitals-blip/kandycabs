@@ -12,9 +12,28 @@ export interface DriverSession {
 
 // In-memory short-lived session cache (15s TTL, bounded size) to prevent hammering Supabase on rapid pings/polls
 const MAX_SESSION_CACHE_SIZE = 1000;
-const sessionCache = new Map<string, { session: DriverSession | null; expiresAt: number }>();
+const sessionCache = new Map<
+  string,
+  { session: DriverSession | null; terminated?: boolean; expiresAt: number }
+>();
+const terminatedRequests = new WeakSet<NextRequest>();
 
-function setSessionCache(key: string, value: { session: DriverSession | null; expiresAt: number }) {
+export function isDriverSessionTerminated(req: NextRequest): boolean {
+  return terminatedRequests.has(req);
+}
+
+export function invalidateDriverSessionCacheForUser(userId: string) {
+  sessionCache.forEach((entry, key) => {
+    if (entry.session?.userId === userId) {
+      sessionCache.delete(key);
+    }
+  });
+}
+
+function setSessionCache(
+  key: string,
+  value: { session: DriverSession | null; terminated?: boolean; expiresAt: number }
+) {
   if (sessionCache.size >= MAX_SESSION_CACHE_SIZE) {
     const oldestKey = sessionCache.keys().next().value;
     if (oldestKey !== undefined) {
@@ -49,6 +68,9 @@ export async function getDriverSession(req: NextRequest): Promise<DriverSession 
   const now = Date.now();
   const cached = sessionCache.get(token);
   if (cached && now < cached.expiresAt) {
+    if (cached.terminated) {
+      terminatedRequests.add(req);
+    }
     return cached.session;
   }
 
@@ -185,7 +207,8 @@ export async function getDriverSession(req: NextRequest): Promise<DriverSession 
     });
 
     if (user && isSessionSuperceded(payload, user)) {
-      setSessionCache(token, { session: null, expiresAt: now + 5000 });
+      terminatedRequests.add(req);
+      setSessionCache(token, { session: null, terminated: true, expiresAt: now + 5000 });
       return null;
     }
 

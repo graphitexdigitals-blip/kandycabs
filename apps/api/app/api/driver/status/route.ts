@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
-import { getDriverSession } from '@/lib/driver-auth';
+import { getDriverSession, isDriverSessionTerminated } from '@/lib/driver-auth';
 import { BookingStatus } from '@kandy-cabs/shared';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 import { getExpiringDocuments } from '@/lib/documentExpiry';
@@ -17,8 +17,16 @@ export async function GET(req: NextRequest) {
   try {
     const session = await getDriverSession(req);
     if (!session) {
+      const terminated = isDriverSessionTerminated(req);
       const res = NextResponse.json(
-        { error: 'Unauthorized', message: 'Driver authentication required' },
+        terminated
+          ? {
+              error: 'SESSION_TERMINATED',
+              code: 'SESSION_TERMINATED',
+              message:
+                'You have been logged out because this driver account was logged into another device. Please log in again with OTP.',
+            }
+          : { error: 'Unauthorized', message: 'Driver authentication required' },
         { status: 401 }
       );
       return setCorsHeaders(res);

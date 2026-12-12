@@ -10,7 +10,7 @@ interface TripFlowHeaderProps {
   statusLabel?: string;
 }
 
-export function TripFlowHeader({ currentStep }: TripFlowHeaderProps) {
+export const TripFlowHeader = React.memo(function TripFlowHeader({ currentStep }: TripFlowHeaderProps) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   // With non-translucent Android status bar, top inset is already accounted for by the OS
@@ -88,7 +88,7 @@ export function TripFlowHeader({ currentStep }: TripFlowHeaderProps) {
       </View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   headerContainer: {
