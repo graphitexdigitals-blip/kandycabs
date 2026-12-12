@@ -13,7 +13,7 @@ import {
   Alert,
   BackHandler,
 } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { getDistanceInMeters } from '@kandy-cabs/shared';
@@ -144,8 +144,7 @@ export default function DriverEnRouteScreen() {
   }, [bookingId]);
 
   useEffect(() => {
-    fetchBooking();
-    // Start active trip background GPS tracking
+    // Start active trip background GPS tracking once for this booking
     if (bookingId) {
       locationTracker.startActiveTripTracking(bookingId);
       // Mark driver en-route on backend
@@ -154,26 +153,32 @@ export default function DriverEnRouteScreen() {
         body: JSON.stringify({ bookingId }),
       }).catch(() => {});
     }
+  }, [bookingId]);
 
-    const unsubLoc = locationTracker.addListener((lat, lng) => {
-      if (lat != null && lng != null) {
-        const prev = lastDriverCoordsRef.current;
-        if (prev && getDistanceInMeters(prev.lat, prev.lng, lat, lng) < 15) {
-          return;
+  useFocusEffect(
+    useCallback(() => {
+      fetchBooking();
+
+      const unsubLoc = locationTracker.addListener((lat, lng) => {
+        if (lat != null && lng != null) {
+          const prev = lastDriverCoordsRef.current;
+          if (prev && getDistanceInMeters(prev.lat, prev.lng, lat, lng) < 15) {
+            return;
+          }
+          const next = { lat, lng };
+          lastDriverCoordsRef.current = next;
+          setDriverCoords(next);
         }
-        const next = { lat, lng };
-        lastDriverCoordsRef.current = next;
-        setDriverCoords(next);
-      }
-    });
+      });
 
-    // 10-second polling sync for phone release and customer live location
-    const interval = setInterval(fetchBooking, 10000);
-    return () => {
-      unsubLoc();
-      clearInterval(interval);
-    };
-  }, [bookingId, fetchBooking]);
+      // 10-second polling sync ONLY while en-route screen is focused
+      const interval = setInterval(fetchBooking, 10000);
+      return () => {
+        unsubLoc();
+        clearInterval(interval);
+      };
+    }, [fetchBooking])
+  );
 
   const openNavigation = useCallback(() => {
     if (!booking) return;
@@ -219,13 +224,13 @@ export default function DriverEnRouteScreen() {
           body: JSON.stringify({ bookingId: targetBookingId, action: 'REACHED' }),
         }).catch(() => {});
       }
-      router.push({
+      router.replace({
         pathname: '/trip/odometer',
         params: { bookingId: targetBookingId },
       });
     } catch (err) {
       console.error('Error on handleSlideReached:', err);
-      router.push({
+      router.replace({
         pathname: '/trip/odometer',
         params: { bookingId: targetBookingId },
       });
