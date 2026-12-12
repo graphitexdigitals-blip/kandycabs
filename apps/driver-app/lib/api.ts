@@ -220,13 +220,15 @@ class ResilientDriverApiClient extends KandyApiClient {
       return await super.fetch<T>(endpoint, reqOptions);
     } catch (err: any) {
       const isAuthEndpoint =
-        endpoint.includes('/api/auth/send-otp') || endpoint.includes('/api/auth/verify-otp');
+        endpoint.includes('/api/auth/send-otp') ||
+        endpoint.includes('/api/auth/verify-otp') ||
+        endpoint.includes('/api/auth/logout');
       const isTerminated =
         err?.code === 'SESSION_TERMINATED' ||
         err?.message?.includes('logged out because this account was logged into another device') ||
         err?.message?.includes('logged into another device');
 
-      if (isTerminated) {
+      if (!isAuthEndpoint && isTerminated) {
         handleDriverSessionTerminated(err?.message);
         throw err;
       }
