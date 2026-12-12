@@ -1,64 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
-import { VehicleCategory, VEHICLE_RATES } from '@kandy-cabs/shared';
+import { ensureFleetCategoriesSeeded } from '@/lib/fleetDefaults';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    let fleetCategories = await prisma.fleetCategory.findMany({
+    await ensureFleetCategoriesSeeded();
+
+    const fleetCategories = await prisma.fleetCategory.findMany({
       orderBy: [{ seatCount: 'asc' }, { createdAt: 'asc' }],
     });
-
-    // If database table is empty, seed defaults from VEHICLE_RATES with carrier metadata
-    if (fleetCategories.length === 0) {
-      const defaults = Object.values(VehicleCategory).map((cat) => {
-        const conf = VEHICLE_RATES[cat];
-        const isCarrierSuited =
-          cat === VehicleCategory.HATCHBACK ||
-          cat === VehicleCategory.SUV ||
-          cat === VehicleCategory.SUV_PREMIUM ||
-          cat === VehicleCategory.TEMPO_TRAVELER;
-
-        return {
-          category: cat,
-          name: conf.name,
-          description: conf.description,
-          seatCount: conf.seats,
-          luggageCount: conf.luggage,
-          cngEnabled: cat === VehicleCategory.HATCHBACK || cat === VehicleCategory.SEDAN || cat === VehicleCategory.SUV,
-          petrolEnabled: true,
-          dieselEnabled: true,
-          hasCarrier: isCarrierSuited,
-          carrierCapacityText:
-            cat === VehicleCategory.TEMPO_TRAVELER
-              ? 'Heavy Roof Carrier Available (Up to 150 kg space)'
-              : cat === VehicleCategory.SUV_PREMIUM || cat === VehicleCategory.SUV
-              ? 'Roof Carrier Available (Up to 60 kg space)'
-              : 'Roof Carrier Available on WagonR & Swift (Up to 45 kg space)',
-          carrierExcludedCars:
-            cat === VehicleCategory.HATCHBACK
-              ? 'Tata Tiago (No Roof Carrier - Boot space only)'
-              : cat === VehicleCategory.SEDAN
-              ? 'Sedan Class (Boot Trunk Space Only - No Roof Carrier)'
-              : null,
-          carrierExcludedReason:
-            cat === VehicleCategory.SEDAN
-              ? 'Sedan trunks provide large boot space (No roof carrier needed)'
-              : null,
-          isActive: true,
-        };
-      });
-
-      await prisma.fleetCategory.createMany({
-        data: defaults,
-        skipDuplicates: true,
-      });
-
-      fleetCategories = await prisma.fleetCategory.findMany({
-        orderBy: { createdAt: 'asc' },
-      });
-    }
 
     const formatted = fleetCategories.map((f: any) => ({
       id: f.id,

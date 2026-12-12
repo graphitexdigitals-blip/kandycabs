@@ -11,6 +11,7 @@ import {
 import { prisma } from '@kandy-cabs/db';
 import { calculateRouteDistance, calculateMultiPointRouteDistance } from '@/lib/distance';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
+import { getDefaultFuelFlags } from '@/lib/fleetDefaults';
 
 export const dynamic = 'force-dynamic';
 
@@ -173,9 +174,10 @@ export async function POST(req: NextRequest) {
       const dbFleet = fleetMap.get(cat);
 
       // Determine strictly enabled fuels for this category configured in Admin Panel
-      const isCngOn = dbFleet ? Boolean(dbFleet.cngEnabled) : (cat === VehicleCategory.HATCHBACK || cat === VehicleCategory.SEDAN || cat === VehicleCategory.SUV || cat === VehicleCategory.SUV_ERTIGA);
-      const isPetrolOn = dbFleet ? Boolean(dbFleet.petrolEnabled) : (cat !== VehicleCategory.TEMPO_TRAVELER && cat !== VehicleCategory.SWIFT_DZIRE && cat !== VehicleCategory.TOYOTA_ETIOS);
-      const isDieselOn = dbFleet ? Boolean(dbFleet.dieselEnabled) : (cat !== VehicleCategory.HATCHBACK);
+      const defaultFuels = getDefaultFuelFlags(cat);
+      const isCngOn = dbFleet ? Boolean(dbFleet.cngEnabled) : defaultFuels.cngEnabled;
+      const isPetrolOn = dbFleet ? Boolean(dbFleet.petrolEnabled) : defaultFuels.petrolEnabled;
+      const isDieselOn = dbFleet ? Boolean(dbFleet.dieselEnabled) : defaultFuels.dieselEnabled;
 
       const candidateFuels = [
         {

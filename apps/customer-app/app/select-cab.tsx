@@ -593,9 +593,11 @@ export default function SelectCabScreen() {
         const data = await res.json();
         if (Array.isArray(data.fleets) && data.fleets.length > 0) {
           const merged = DEFAULT_FLEET_DATA.map((def) => {
-            const live = data.fleets.find(
-              (f: any) => f.category === def.id || f.id === def.id || (def.id === 'SWIFT_DZIRE' && f.category === 'SEDAN')
-            );
+            const live =
+              data.fleets.find((f: any) => f.category === def.id || f.id === def.id) ||
+              (def.id === 'SWIFT_DZIRE'
+                ? data.fleets.find((f: any) => f.category === 'SEDAN')
+                : undefined);
             if (!live) return def;
 
             const enabledFuels: string[] = [];
@@ -610,10 +612,10 @@ export default function SelectCabScreen() {
             return {
               ...def,
               fuelTypes: enabledFuels.length > 0 ? enabledFuels : def.fuelTypes,
-              hasCarrier: def.id === 'SWIFT_DZIRE' ? false : (live.hasCarrier !== undefined ? Boolean(live.hasCarrier) : def.hasCarrier),
-              carrierCapacityText: def.id === 'SWIFT_DZIRE' ? '' : (live.carrierCapacityText || def.carrierCapacityText),
+              hasCarrier: live.hasCarrier !== undefined ? Boolean(live.hasCarrier) : def.hasCarrier,
+              carrierCapacityText: live.carrierCapacityText || def.carrierCapacityText,
               carrierExcludedCars: live.carrierExcludedCars || '',
-              carrierExcludedReason: def.id === 'SWIFT_DZIRE' ? 'Sedan Class (Large Dedicated Boot Trunk - No Roof Carrier)' : (live.carrierExcludedReason || def.carrierExcludedReason),
+              carrierExcludedReason: live.carrierExcludedReason || def.carrierExcludedReason,
               isContactOnly: Boolean(live.isContactOnly !== undefined ? live.isContactOnly : (def.id === 'TEMPO_TRAVELER' || def.id === 'URBANIA')),
             };
           });

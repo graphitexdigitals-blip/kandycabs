@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
+import { ensureFleetCategoriesSeeded } from '@/lib/fleetDefaults';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,6 +14,8 @@ export async function OPTIONS() {
 
 export async function GET() {
   try {
+    await ensureFleetCategoriesSeeded();
+
     const fleetCategories = await prisma.fleetCategory.findMany({
       where: { isActive: true },
       orderBy: [{ seatCount: 'asc' }, { createdAt: 'asc' }],
