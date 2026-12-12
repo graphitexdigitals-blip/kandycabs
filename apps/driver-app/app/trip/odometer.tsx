@@ -449,7 +449,7 @@ export default function DriverOdometerScreen() {
         <ScrollView
           style={styles.scrollArea}
           contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
+          keyboardShouldPersistTaps="always"
           showsVerticalScrollIndicator={false}
         >
           {error ? (

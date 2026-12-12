@@ -1,11 +1,22 @@
-import React from 'react';
-import { View } from 'react-native';
-import { Stack } from 'expo-router';
+import React, { useCallback } from 'react';
+import { View, StatusBar, Platform } from 'react-native';
+import { Stack, useFocusEffect } from 'expo-router';
 import { FloatingCallAssistant } from '../../components/FloatingCallAssistant';
 
 export default function TripLayout() {
+  useFocusEffect(
+    useCallback(() => {
+      StatusBar.setBarStyle('dark-content', false);
+      if (Platform.OS === 'android') {
+        StatusBar.setBackgroundColor('#ffffff', false);
+        StatusBar.setTranslucent(false);
+      }
+    }, [])
+  );
+
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: '#ffffff' }}>
+      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" translucent={false} />
       <Stack
         screenOptions={{
           headerShown: false,

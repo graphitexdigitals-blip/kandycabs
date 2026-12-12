@@ -54,6 +54,12 @@ export function InAppCameraModal({
       if (!permission?.granted) {
         requestPermission().catch(() => {});
       }
+    } else {
+      StatusBar.setBarStyle('dark-content', false);
+      if (Platform.OS === 'android') {
+        StatusBar.setBackgroundColor('#ffffff', false);
+        StatusBar.setTranslucent(false);
+      }
     }
   }, [visible, initialFacing]);
 
@@ -99,7 +105,6 @@ export function InAppCameraModal({
       visible={visible}
       animationType="slide"
       presentationStyle="fullScreen"
-      statusBarTranslucent
       onRequestClose={onClose}
     >
       <View style={styles.root}>
