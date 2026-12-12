@@ -3,6 +3,7 @@ import { VEHICLE_RATES } from '@kandy-cabs/shared';
 
 export interface FleetCategoryDefaultSpec {
   category: VehicleCategory;
+  name: string;
   cngEnabled: boolean;
   petrolEnabled: boolean;
   dieselEnabled: boolean;
@@ -13,9 +14,22 @@ export interface FleetCategoryDefaultSpec {
   isContactOnly?: boolean;
 }
 
+export const CUSTOMER_FLEET_ORDER: VehicleCategory[] = [
+  VehicleCategory.HATCHBACK,
+  VehicleCategory.SWIFT_DZIRE,
+  VehicleCategory.TOYOTA_ETIOS,
+  VehicleCategory.SUV_ERTIGA,
+  VehicleCategory.SUV_CARENS,
+  VehicleCategory.SUV_INNOVA,
+  VehicleCategory.SUV_CRYSTA,
+  VehicleCategory.TEMPO_TRAVELER,
+  VehicleCategory.URBANIA,
+];
+
 export const DEFAULT_FLEET_SPECS: FleetCategoryDefaultSpec[] = [
   {
     category: VehicleCategory.HATCHBACK,
+    name: 'Sedan – Compact',
     cngEnabled: true,
     petrolEnabled: true,
     dieselEnabled: false,
@@ -26,6 +40,7 @@ export const DEFAULT_FLEET_SPECS: FleetCategoryDefaultSpec[] = [
   },
   {
     category: VehicleCategory.SWIFT_DZIRE,
+    name: 'Sedan – Swift Dzire',
     cngEnabled: false,
     petrolEnabled: false,
     dieselEnabled: true,
@@ -36,6 +51,7 @@ export const DEFAULT_FLEET_SPECS: FleetCategoryDefaultSpec[] = [
   },
   {
     category: VehicleCategory.TOYOTA_ETIOS,
+    name: 'Sedan – Toyota Etios',
     cngEnabled: false,
     petrolEnabled: false,
     dieselEnabled: true,
@@ -46,6 +62,7 @@ export const DEFAULT_FLEET_SPECS: FleetCategoryDefaultSpec[] = [
   },
   {
     category: VehicleCategory.SUV_ERTIGA,
+    name: 'SUV – Ertiga',
     cngEnabled: true,
     petrolEnabled: true,
     dieselEnabled: false,
@@ -56,6 +73,7 @@ export const DEFAULT_FLEET_SPECS: FleetCategoryDefaultSpec[] = [
   },
   {
     category: VehicleCategory.SUV_CARENS,
+    name: 'SUV – Kia Carens',
     cngEnabled: false,
     petrolEnabled: false,
     dieselEnabled: true,
@@ -66,6 +84,7 @@ export const DEFAULT_FLEET_SPECS: FleetCategoryDefaultSpec[] = [
   },
   {
     category: VehicleCategory.SUV_INNOVA,
+    name: 'SUV – Toyota Innova',
     cngEnabled: false,
     petrolEnabled: false,
     dieselEnabled: true,
@@ -76,6 +95,7 @@ export const DEFAULT_FLEET_SPECS: FleetCategoryDefaultSpec[] = [
   },
   {
     category: VehicleCategory.SUV_CRYSTA,
+    name: 'SUV – Innova Crysta',
     cngEnabled: false,
     petrolEnabled: false,
     dieselEnabled: true,
@@ -86,6 +106,7 @@ export const DEFAULT_FLEET_SPECS: FleetCategoryDefaultSpec[] = [
   },
   {
     category: VehicleCategory.TEMPO_TRAVELER,
+    name: 'Tempo Traveller',
     cngEnabled: false,
     petrolEnabled: false,
     dieselEnabled: true,
@@ -97,6 +118,7 @@ export const DEFAULT_FLEET_SPECS: FleetCategoryDefaultSpec[] = [
   },
   {
     category: VehicleCategory.URBANIA,
+    name: 'Force Urbania',
     cngEnabled: false,
     petrolEnabled: false,
     dieselEnabled: true,
@@ -122,7 +144,7 @@ export async function ensureFleetCategoriesSeeded(): Promise<void> {
     const conf = VEHICLE_RATES[spec.category as keyof typeof VEHICLE_RATES];
     return {
       category: spec.category,
-      name: conf?.name || spec.category,
+      name: spec.name || conf?.name || spec.category,
       description: conf?.description || '',
       seatCount: conf?.seats ?? 4,
       luggageCount: conf?.luggage ?? 2,

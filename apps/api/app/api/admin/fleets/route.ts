@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
-import { ensureFleetCategoriesSeeded } from '@/lib/fleetDefaults';
+import { CUSTOMER_FLEET_ORDER, ensureFleetCategoriesSeeded } from '@/lib/fleetDefaults';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,9 +8,14 @@ export async function GET() {
   try {
     await ensureFleetCategoriesSeeded();
 
-    const fleetCategories = await prisma.fleetCategory.findMany({
-      orderBy: [{ seatCount: 'asc' }, { createdAt: 'asc' }],
+    const rawCategories = await prisma.fleetCategory.findMany({
+      where: { category: { in: CUSTOMER_FLEET_ORDER } },
     });
+
+    const orderMap = new Map(CUSTOMER_FLEET_ORDER.map((cat, idx) => [cat, idx]));
+    const fleetCategories = [...rawCategories].sort(
+      (a: any, b: any) => (orderMap.get(a.category) ?? 99) - (orderMap.get(b.category) ?? 99)
+    );
 
     const formatted = fleetCategories.map((f: any) => ({
       id: f.id,
