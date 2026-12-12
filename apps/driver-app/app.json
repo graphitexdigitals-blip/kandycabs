@@ -50,6 +50,13 @@
       "expo-router",
       "expo-font",
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Kandy Cabs Driver to take live photos for vehicle verification, odometer readings, and KYC documents.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "cameraPermission": "Allow Kandy Cabs Driver to take photos of vehicle inspection, odometer, and documents.",

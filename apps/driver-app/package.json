@@ -15,6 +15,7 @@
     "@expo/vector-icons": "^14.1.0",
     "@kandy-cabs/shared": "*",
     "expo": "~51.0.0",
+    "expo-camera": "~15.0.16",
     "expo-constants": "~16.0.1",
     "expo-font": "~12.0.7",
     "expo-image-picker": "~15.0.7",

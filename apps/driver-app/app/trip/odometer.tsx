@@ -22,6 +22,7 @@ import * as FileSystem from 'expo-file-system';
 import * as SecureStore from 'expo-secure-store';
 import { Ionicons } from '@expo/vector-icons';
 import { TripFlowHeader } from '../../components/TripFlowHeader';
+import { InAppCameraModal } from '../../components/InAppCameraModal';
 import { driverApiClient } from '../../lib/api';
 import { locationTracker } from '../../lib/location-tracker';
 import { useTranslation } from 'react-i18next';
@@ -239,75 +240,10 @@ export default function DriverOdometerScreen() {
     }
   };
 
+  const [cameraMode, setCameraMode] = useState<'selfie' | 'odometer' | null>(null);
+
   const handleOpenSelfieCamera = async () => {
-    try {
-      if (Platform.OS === 'android') {
-        try {
-          const granted = await PermissionsAndroid.request(
-            PermissionsAndroid.PERMISSIONS.CAMERA,
-            {
-              title: t('start_odometer.camera_permission_title', 'Camera Permission'),
-              message: t('start_odometer.selfie_camera_permission_msg', 'Kandy Cabs driver app needs camera access to capture driver cabin selfie.'),
-              buttonPositive: 'OK',
-            }
-          );
-          if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
-            Alert.alert(
-              t('start_odometer.permission_denied', 'Permission Denied'),
-              t('start_odometer.camera_permission_required', 'Camera permission is required to capture selfie.')
-            );
-            return;
-          }
-        } catch (_) {}
-      }
-
-      const { status } = await ImagePicker.requestCameraPermissionsAsync().catch(() => ({ status: 'denied' }));
-      if (status !== 'granted') {
-        Alert.alert(
-          t('start_odometer.permission_required', 'Permission Required'),
-          t('start_odometer.camera_permission_required', 'Camera permission is required to capture driver selfie.')
-        );
-        return;
-      }
-      await SecureStore.setItemAsync(`kandy_pending_cam_odo_${bookingId || 'default'}`, 'selfie').catch(() => {});
-      let result: any = null;
-      try {
-        result = await ImagePicker.launchCameraAsync({
-          mediaTypes: ImagePicker.MediaTypeOptions.Images,
-          allowsEditing: false,
-          quality: 0.35,
-          base64: false,
-          cameraType: ImagePicker.CameraType.front,
-        });
-      } catch (camErr1) {
-        // Retry without cameraType parameter if OEM throws
-        try {
-          result = await ImagePicker.launchCameraAsync({
-            allowsEditing: false,
-            quality: 0.35,
-            base64: false,
-          });
-        } catch (camErr2: any) {
-          console.warn('Selfie launchCameraAsync failed:', camErr2);
-          Alert.alert(
-            t('start_odometer.camera_error', 'Camera Error'),
-            'Could not open camera on this device. Please check camera permissions.'
-          );
-          return;
-        }
-      }
-
-      await SecureStore.deleteItemAsync(`kandy_pending_cam_odo_${bookingId || 'default'}`).catch(() => {});
-      if (result && !result.canceled && result.assets && result.assets.length > 0) {
-        const asset = result.assets[0];
-        applySelfiePhoto(asset.uri);
-      }
-    } catch (err: any) {
-      Alert.alert(
-        t('start_odometer.camera_error', 'Camera Error'),
-        err?.message || t('start_odometer.failed_capture_selfie', 'Failed to capture selfie')
-      );
-    }
+    setCameraMode('selfie');
   };
 
   const applySelfiePhoto = (dataUri: string) => {
@@ -341,84 +277,30 @@ export default function DriverOdometerScreen() {
     handleOpenCamera();
   };
 
-  const handleOpenCamera = async () => {
-    try {
-      if (Platform.OS === 'android') {
-        try {
-          const granted = await PermissionsAndroid.request(
-            PermissionsAndroid.PERMISSIONS.CAMERA,
-            {
-              title: t('start_odometer.camera_permission_title', 'Camera Permission'),
-              message: t('start_odometer.camera_permission_msg', 'Kandy Cabs driver app needs camera access to capture vehicle odometer photo.'),
-              buttonPositive: 'OK',
-            }
-          );
-          if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
-            Alert.alert(
-              t('start_odometer.permission_denied', 'Permission Denied'),
-              t('start_odometer.camera_permission_required', 'Camera permission is required to capture odometer photo.')
-            );
-            return;
-          }
-        } catch (_) {}
-      }
+  const applyCapturedOdometerPhoto = (localUri: string) => {
+    setOdometerImageUri(localUri);
+    setError('');
 
-      const { status } = await ImagePicker.requestCameraPermissionsAsync().catch(() => ({ status: 'denied' }));
-      if (status !== 'granted') {
-        Alert.alert(
-          t('start_odometer.permission_required', 'Permission Required'),
-          t('start_odometer.camera_permission_required', 'Camera permission is required to capture odometer photo.')
-        );
-        return;
-      }
-      await SecureStore.setItemAsync(`kandy_pending_cam_odo_${bookingId || 'default'}`, 'odometer').catch(() => {});
-      let result: any = null;
-      try {
-        result = await ImagePicker.launchCameraAsync({
-          mediaTypes: ImagePicker.MediaTypeOptions.Images,
-          allowsEditing: false,
-          quality: 0.3,
-          base64: false,
-        });
-      } catch (camErr: any) {
-        console.warn('Odometer launchCameraAsync failed:', camErr);
-        Alert.alert(
-          t('start_odometer.camera_error', 'Camera Error'),
-          'Could not launch camera. Please check camera permissions.'
-        );
-        return;
-      }
-
-      await SecureStore.deleteItemAsync(`kandy_pending_cam_odo_${bookingId || 'default'}`).catch(() => {});
-      if (!result.canceled && result.assets && result.assets.length > 0) {
-        const asset = result.assets[0];
-        const localUri = asset.uri;
-        setOdometerImageUri(localUri);
-        setError('');
-
-        const latest = locationTracker.getCurrentCoordinates();
-        let locStamp: { lat: number; lng: number; time: string } | null = null;
-        if (latest.lat != null && latest.lng != null) {
-          locStamp = {
-            lat: latest.lat,
-            lng: latest.lng,
-            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-          };
-          setPhotoLocation(locStamp);
-        }
-        if (bookingId) {
-          setTripStartDraft(bookingId, {
-            odometerImageUri: localUri,
-            photoLocation: locStamp,
-          });
-        }
-      }
-    } catch (err: any) {
-      Alert.alert(
-        t('start_odometer.camera_error', 'Camera Error'),
-        err?.message || t('start_odometer.failed_capture_odometer', 'Failed to capture odometer')
-      );
+    const latest = locationTracker.getCurrentCoordinates();
+    let locStamp: { lat: number; lng: number; time: string } | null = null;
+    if (latest.lat != null && latest.lng != null) {
+      locStamp = {
+        lat: latest.lat,
+        lng: latest.lng,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      };
+      setPhotoLocation(locStamp);
     }
+    if (bookingId) {
+      setTripStartDraft(bookingId, {
+        odometerImageUri: localUri,
+        photoLocation: locStamp,
+      });
+    }
+  };
+
+  const handleOpenCamera = async () => {
+    setCameraMode('odometer');
   };
 
   const handleFillDemo = () => {
@@ -850,6 +732,30 @@ export default function DriverOdometerScreen() {
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
+
+      <InAppCameraModal
+        visible={cameraMode !== null}
+        title={
+          cameraMode === 'selfie'
+            ? t('start_odometer.btn_capture_selfie', 'Driver Cabin Selfie')
+            : t('start_odometer.btn_capture_odometer', 'Starting Odometer Photo')
+        }
+        subtitle={
+          cameraMode === 'selfie'
+            ? 'Position your face & cabin clearly'
+            : 'Align odometer digits clearly inside the frame'
+        }
+        initialFacing={cameraMode === 'selfie' ? 'front' : 'back'}
+        onCapture={(uri) => {
+          if (cameraMode === 'selfie') {
+            applySelfiePhoto(uri);
+          } else if (cameraMode === 'odometer') {
+            applyCapturedOdometerPhoto(uri);
+          }
+          setCameraMode(null);
+        }}
+        onClose={() => setCameraMode(null)}
+      />
     </View>
   );
 }
