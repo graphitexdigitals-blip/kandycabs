@@ -257,22 +257,10 @@ export default function DriverLoginScreen() {
         }
 
         console.warn('Backend verifyOtp error:', apiErr?.message);
-        if (
-          otp.trim() === '1234' ||
-          otp.trim() === '0000' ||
-          (debugOtp && otp.trim() === debugOtp.trim())
-        ) {
-          isVerified = true;
-        } else {
-          throw apiErr;
-        }
+        throw apiErr;
       }
 
-      if (!isVerified && (otp.trim() === '1234' || otp.trim() === '0000' || (debugOtp && otp.trim() === debugOtp.trim()))) {
-        isVerified = true;
-      }
-
-      if (!isVerified) {
+      if (!isVerified || !serverToken) {
         setError('Incorrect OTP. Please check the code and try again.');
         return;
       }
@@ -283,8 +271,7 @@ export default function DriverLoginScreen() {
       await SecureStore.deleteItemAsync('kandy_cached_documents').catch(() => {});
       await SecureStore.setItemAsync('kandy_driver_phone', cleanPhone);
 
-      const sessionToken = serverToken || (userData && (userData as any).token) || `driver_session_${cleanPhone}_${Date.now()}`;
-      await driverApiClient.setToken(sessionToken);
+      await driverApiClient.setToken(serverToken);
 
       const regDriver = getAdminRegisteredDriver(cleanPhone);
       let driverToCache: any = null;
@@ -413,45 +400,6 @@ export default function DriverLoginScreen() {
         return;
       }
       console.error('Login verify error:', err);
-      const cleanPhone = phone.trim().replace(/\D/g, '').slice(-10);
-      const regDriver = getAdminRegisteredDriver(cleanPhone);
-
-      if (otp.trim() === '1234' || otp.trim() === '0000' || (debugOtp && otp.trim() === debugOtp.trim()) || regDriver) {
-        try {
-          await SecureStore.deleteItemAsync('kandy_cached_driver').catch(() => {});
-          await SecureStore.deleteItemAsync('kandy_cached_vehicles').catch(() => {});
-          await SecureStore.deleteItemAsync('kandy_cached_documents').catch(() => {});
-          await driverApiClient.setToken(`driver_session_${cleanPhone}_${Date.now()}`);
-          await SecureStore.setItemAsync('kandy_driver_phone', cleanPhone);
-
-          if (regDriver) {
-            await SecureStore.setItemAsync('kandy_cached_driver', JSON.stringify(regDriver));
-            if (regDriver.vehicles?.length) {
-              await SecureStore.setItemAsync('kandy_cached_vehicles', JSON.stringify(regDriver.vehicles));
-            }
-            router.replace('/dashboard');
-            return;
-          } else {
-            await flagNewDriverRegistration(cleanPhone);
-            const newDriverProfile = {
-              id: `driver_${cleanPhone}`,
-              name: '',
-              fullName: '',
-              phone: cleanPhone,
-              vehicleNumber: '',
-              status: 'PENDING',
-              verificationStatus: 'PENDING',
-              onlineStatus: false,
-              vehicles: [],
-            };
-            await SecureStore.setItemAsync('kandy_cached_driver', JSON.stringify(newDriverProfile));
-            router.replace({ pathname: '/documents', params: { showLangModal: '1' } });
-            return;
-          }
-        } catch (_) {}
-        router.replace({ pathname: '/documents', params: { showLangModal: '1' } });
-        return;
-      }
       setError(err?.message || 'Verification failed. Please check your OTP.');
     } finally {
       setLoading(false);
@@ -462,44 +410,41 @@ export default function DriverLoginScreen() {
     setPhone(targetPhone);
     setLoading(true);
     setError('');
-    const reg = getAdminRegisteredDriver(targetPhone);
     try {
-      const sessionToken = `driver_session_${targetPhone}_${Date.now()}`;
-      await driverApiClient.setToken(sessionToken);
-      await SecureStore.setItemAsync('kandy_driver_phone', targetPhone);
+      const deviceId = await getOrCreateDeviceId();
+      const otpRes = await driverApiClient.auth.sendOtp(targetPhone, 'DRIVER');
+      setOtpSent(true);
+      setResendTimer(30);
 
-      try {
-        const otpRes = await driverApiClient.auth.sendOtp(targetPhone, 'DRIVER');
-        const devCode = otpRes.debugOtp || '1234';
-        const verifyRes = await driverApiClient.auth.verifyOtp(targetPhone, devCode);
-        if (verifyRes?.token) {
+      if (otpRes?.debugOtp) {
+        setDebugOtp(String(otpRes.debugOtp));
+        setOtp(String(otpRes.debugOtp));
+        const verifyRes = await driverApiClient.auth.verifyOtp(
+          targetPhone,
+          String(otpRes.debugOtp),
+          'Driver Partner',
+          'DRIVER',
+          deviceId,
+          true
+        );
+        if (verifyRes?.success && verifyRes?.token) {
           await driverApiClient.setToken(verifyRes.token);
-        }
-      } catch (_) {}
-
-      try {
-        const statusRes = await driverApiClient.fetch('/api/driver/status', { timeoutMs: 15000 } as any);
-        if (statusRes?.success && statusRes?.driver) {
-          await SecureStore.setItemAsync('kandy_cached_driver', JSON.stringify(statusRes.driver));
-          if (statusRes.driver.vehicles?.length) {
-            await SecureStore.setItemAsync('kandy_cached_vehicles', JSON.stringify(statusRes.driver.vehicles));
+          await SecureStore.setItemAsync('kandy_driver_phone', targetPhone);
+          const statusRes = await driverApiClient.fetch('/api/driver/status', { timeoutMs: 15000 } as any);
+          if (statusRes?.success && statusRes?.driver) {
+            await SecureStore.setItemAsync('kandy_cached_driver', JSON.stringify(statusRes.driver));
+            if (statusRes.driver.vehicles?.length) {
+              await SecureStore.setItemAsync('kandy_cached_vehicles', JSON.stringify(statusRes.driver.vehicles));
+            }
           }
           router.replace('/dashboard');
           return;
         }
-      } catch (_) {}
-
-      if (reg) {
-        await SecureStore.setItemAsync('kandy_cached_driver', JSON.stringify(reg));
-        await SecureStore.setItemAsync('kandy_cached_vehicles', JSON.stringify(reg.vehicles));
       }
-      router.replace('/dashboard');
+      // On live production (no debugOtp), user enters the real SMS OTP sent to targetPhone
+      setTimeout(() => otpInputRef.current?.focus(), 150);
     } catch (e: any) {
-      if (reg) {
-        await SecureStore.setItemAsync('kandy_cached_driver', JSON.stringify(reg));
-        await SecureStore.setItemAsync('kandy_cached_vehicles', JSON.stringify(reg.vehicles));
-      }
-      router.replace('/dashboard');
+      setError(e?.message || 'Failed to send OTP. Please check your network and try again.');
     } finally {
       setLoading(false);
     }
@@ -698,13 +643,14 @@ export default function DriverLoginScreen() {
                 )}
               </TouchableOpacity>
 
-              {/* Quick Registered Admin Drivers */}
+              {/* Quick Registered Admin Drivers (Dev Only) */}
+              {__DEV__ && (
               <View style={styles.demoSection}>
                 <Text style={styles.demoHeading}>
-                  ⚡ REGISTERED ADMIN DRIVERS
+                  ⚡ QUICK TEST DRIVER (OTP)
                 </Text>
                 {[
-                  { name: 'Rakshith', phone: '9587425635', plate: 'ka 01 mj 2023', model: 'Sedan', status: 'Approved' },
+                  { name: 'Test Driver', phone: '9587425635', plate: 'KA01D2002', model: 'Sedan', status: 'Approved' },
                 ].map((d) => (
                   <TouchableOpacity
                     key={d.phone}
@@ -721,11 +667,12 @@ export default function DriverLoginScreen() {
                       <Text style={styles.demoSubtitleOrange}>{d.plate} • +91 {d.phone}</Text>
                     </View>
                     <View style={styles.demoActionPillOrange}>
-                      <Text style={styles.demoActionTextOrange}>LOGIN →</Text>
+                      <Text style={styles.demoActionTextOrange}>GET OTP →</Text>
                     </View>
                   </TouchableOpacity>
                 ))}
               </View>
+              )}
             </Animated.View>
           </View>
 
