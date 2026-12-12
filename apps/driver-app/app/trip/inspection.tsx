@@ -11,6 +11,7 @@ import {
   Platform,
   StatusBar,
   Image,
+  Linking,
   PermissionsAndroid,
   BackHandler,
 } from 'react-native';
@@ -437,31 +438,19 @@ export default function DriverVehicleInspectionScreen() {
     try {
       const isFront = inspectionAngleConfigs[index]?.isFrontCamera;
 
-      if (Platform.OS === 'android') {
-        try {
-          const granted = await PermissionsAndroid.request(
-            PermissionsAndroid.PERMISSIONS.CAMERA,
-            {
-              title: 'Camera Permission',
-              message: 'Kandy Cabs driver app needs camera access to capture vehicle inspection photos.',
-              buttonPositive: 'OK',
-            }
-          );
-          if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
-            Alert.alert(
-              'Camera Permission Denied',
-              'Camera permission is required to capture verification photos. Please allow camera access in device settings.'
-            );
-            return;
-          }
-        } catch (_) {}
+      // Single clean camera permission flow (avoids double-prompt race on MIUI / ColorOS / FuntouchOS)
+      let perm: { status: string } = await ImagePicker.getCameraPermissionsAsync().catch(() => ({ status: 'undetermined' }));
+      if (perm.status !== 'granted') {
+        perm = await ImagePicker.requestCameraPermissionsAsync().catch(() => ({ status: 'denied' }));
       }
-
-      const { status } = await ImagePicker.requestCameraPermissionsAsync().catch(() => ({ status: 'denied' }));
-      if (status !== 'granted') {
+      if (perm.status !== 'granted') {
         Alert.alert(
-          'Permission Required',
-          'Camera access is required to capture verification photos. Please enable camera permission in device settings.'
+          'Camera Permission Required',
+          'Camera access is required to capture verification photos. Please enable Camera permission in App Settings.',
+          [
+            { text: 'Open Settings', onPress: () => Linking.openSettings().catch(() => {}) },
+            { text: 'Cancel', style: 'cancel' },
+          ]
         );
         return;
       }
@@ -469,41 +458,87 @@ export default function DriverVehicleInspectionScreen() {
       const bId = bookingId || booking?.id || 'default';
       await SecureStore.setItemAsync(`kandy_pending_cam_idx_${bId}`, String(index)).catch(() => {});
 
+      const launchWithTiming = async (opts: ImagePicker.ImagePickerOptions) => {
+        const startedAt = Date.now();
+        const res = await ImagePicker.launchCameraAsync(opts);
+        return { res, elapsedMs: Date.now() - startedAt };
+      };
+
       let result: ImagePicker.ImagePickerResult | null = null;
+      let failedToLaunch = false;
+
       try {
-        result = await ImagePicker.launchCameraAsync({
+        const first = await launchWithTiming({
           mediaTypes: ImagePicker.MediaTypeOptions.Images,
           quality: 0.25,
           base64: false,
           allowsEditing: false,
           cameraType: isFront ? ImagePicker.CameraType.front : ImagePicker.CameraType.back,
         });
+        result = first.res;
+
+        // Some Android OEM cameras silently reject cameraType extras and return canceled in < 600ms
+        if (result?.canceled && first.elapsedMs < 600) {
+          const retry = await launchWithTiming({
+            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            quality: 0.25,
+            base64: false,
+            allowsEditing: false,
+          });
+          result = retry.res;
+          if (result?.canceled && retry.elapsedMs < 600) {
+            failedToLaunch = true;
+          }
+        }
       } catch (camErr: any) {
         // Fallback retry without cameraType parameter
         try {
-          result = await ImagePicker.launchCameraAsync({
+          const retry = await launchWithTiming({
+            mediaTypes: ImagePicker.MediaTypeOptions.Images,
             allowsEditing: false,
             quality: 0.25,
             base64: false,
           });
+          result = retry.res;
+          if (result?.canceled && retry.elapsedMs < 600) {
+            failedToLaunch = true;
+          }
         } catch (camErr2: any) {
           console.warn('launchCameraAsync failed:', camErr2);
-          Alert.alert(
-            'Camera Unavailable',
-            'Camera could not be launched on this device.',
-            [
-              {
-                text: '⚡ Use Sample Photo',
-                onPress: () => applyCapturedPhoto(index, `demo_${inspectionAngleConfigs[index]?.id || index}`),
-              },
-              { text: 'Cancel', style: 'cancel' },
-            ]
-          );
-          return;
+          failedToLaunch = true;
         }
       }
 
       await SecureStore.deleteItemAsync(`kandy_pending_cam_idx_${bId}`).catch(() => {});
+
+      if (failedToLaunch) {
+        Alert.alert(
+          'Camera Could Not Open',
+          'Your phone blocked launching the camera directly. You can pick a photo from Gallery or check Camera permission in App Settings.',
+          [
+            {
+              text: 'Choose from Gallery',
+              onPress: async () => {
+                try {
+                  const gal = await ImagePicker.launchImageLibraryAsync({
+                    mediaTypes: ImagePicker.MediaTypeOptions.Images,
+                    quality: 0.25,
+                    allowsEditing: false,
+                  });
+                  if (gal && !gal.canceled && gal.assets && gal.assets.length > 0) {
+                    const uri = gal.assets[0].uri || '';
+                    if (uri) applyCapturedPhoto(index, uri, uri);
+                  }
+                } catch (_) {}
+              },
+            },
+            { text: 'Open Settings', onPress: () => Linking.openSettings().catch(() => {}) },
+            { text: 'Cancel', style: 'cancel' },
+          ]
+        );
+        return;
+      }
+
       if (result && !result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
         const localUri = asset.uri || '';
