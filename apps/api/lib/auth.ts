@@ -211,12 +211,11 @@ export function isSessionSuperceded(
   const isMaster = user.phone === '+919999999999' || user.phone === '9999999999';
   if (isMaster) return false;
 
-  // If the user's current sessionVersion in DB is higher than what's in the token,
-  // this session was superseded/invalidated by a newer login
+  // If the user's current sessionVersion in DB is higher than what's in the token
+  // (including legacy tokens issued before sessionVersion was embedded), this session was superseded
   if (
-    tokenPayload.sessionVersion !== undefined &&
     user.sessionVersion !== undefined &&
-    tokenPayload.sessionVersion < user.sessionVersion
+    (tokenPayload.sessionVersion ?? 0) < user.sessionVersion
   ) {
     return true;
   }

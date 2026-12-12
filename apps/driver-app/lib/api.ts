@@ -203,9 +203,17 @@ class ResilientDriverApiClient extends KandyApiClient {
   async fetch<T = any>(endpoint: string, options: RequestInit = {}): Promise<T> {
     const current = this.getBaseUrl();
     const isLocal = current.includes('192.168.') || current.includes('10.0.') || current.includes('localhost') || current.includes('127.0.0.1');
+    const existingHeaders =
+      options.headers && typeof options.headers === 'object' && !(options.headers instanceof Headers)
+        ? (options.headers as Record<string, string>)
+        : {};
     const reqOptions = {
       timeoutMs: isLocal ? 15000 : 25000,
       ...options,
+      headers: {
+        ...existingHeaders,
+        'x-kandy-app': 'driver',
+      },
     } as RequestInit;
 
     try {

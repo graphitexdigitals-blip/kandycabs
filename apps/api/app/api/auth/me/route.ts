@@ -65,16 +65,17 @@ export async function GET(req: NextRequest) {
       return setCorsHeaders(res);
     }
 
-    // Only enforce single-device session termination for driver-only accounts;
-    // customers are allowed to stay logged in on multiple devices simultaneously.
-    const isDriverOnlyToken =
-      Boolean(payload.driverId) && !payload.customerId && !user.roles.includes(UserRole.CUSTOMER);
-    if (isDriverOnlyToken && isSessionSuperceded(payload, user)) {
+    // Enforce single-device session termination ONLY for Driver App requests
+    // (never for Customer App or Customer Website, even if the phone has both roles).
+    const isDriverAppRequest =
+      req.headers.get('x-kandy-app') === 'driver' ||
+      req.nextUrl.searchParams.get('app') === 'driver';
+    if (isDriverAppRequest && isSessionSuperceded(payload, user)) {
       const res = NextResponse.json(
         {
           error: 'SESSION_TERMINATED',
           code: 'SESSION_TERMINATED',
-          message: 'You have been logged out because this account was logged into another device. Please log in again.',
+          message: 'You have been logged out because this driver account was logged into another device. Please log in again with OTP.',
         },
         { status: 401 }
       );

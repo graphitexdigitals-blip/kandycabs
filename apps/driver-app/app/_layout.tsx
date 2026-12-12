@@ -26,7 +26,7 @@ if (typeof global !== 'undefined' && (global as any).Response) {
 
 import '@kandy-cabs/shared';
 import React, { useEffect } from 'react';
-import { LogBox, Platform, PermissionsAndroid, Text, TextInput } from 'react-native';
+import { LogBox, Platform, PermissionsAndroid, Text, TextInput, AppState } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
 import * as SplashScreen from 'expo-splash-screen';
@@ -35,6 +35,7 @@ import '../lib/location-tracker';
 import '../lib/i18n';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { resolveRobotoStyle } from '../constants/typography';
+import { driverApiClient, driverTokenStorage } from '../lib/api';
 
 // Enforce global Roboto font family so custom phone themes/fonts do not override app typography
 function patchRobotoRender(Component: any) {
@@ -129,6 +130,43 @@ export default function RootLayout() {
     const sub = Linking.addEventListener('url', (event) => handleUrl(event.url));
     return () => sub.remove();
   }, [router]);
+
+  // Global Driver App single-device session guard:
+  // Checks /api/auth/me?app=driver on app resume and every 8s while active so an older phone
+  // auto-logouts immediately when the driver logs into a newer phone.
+  useEffect(() => {
+    let inFlight = false;
+    const verifyDriverSession = async () => {
+      if (inFlight) return;
+      try {
+        const token = await driverTokenStorage.getToken();
+        if (!token) return;
+        inFlight = true;
+        await driverApiClient.fetch('/api/auth/me?app=driver', { timeoutMs: 10000 } as any);
+      } catch {
+        // ResilientDriverApiClient handles SESSION_TERMINATED / 401 -> clears token + redirects to /login
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        verifyDriverSession();
+      }
+    });
+
+    const interval = setInterval(() => {
+      if (AppState.currentState === 'active') {
+        verifyDriverSession();
+      }
+    }, 8000);
+
+    return () => {
+      appStateSub.remove();
+      clearInterval(interval);
+    };
+  }, []);
 
   const isLoaded = fontsLoaded || !!fontError;
 
