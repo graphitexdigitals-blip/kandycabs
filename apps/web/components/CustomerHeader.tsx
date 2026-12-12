@@ -59,64 +59,22 @@ export function CustomerHeader({ onOpenAuth, activeNav = 'home' }: CustomerHeade
           </div>
         </Link>
 
-        {/* Center: Desktop Navigation Links (Home, About, Support) - visible on Desktop (lg+) */}
-        <nav className="hidden lg:flex items-center gap-7 xl:gap-9 absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2 z-10 pointer-events-auto">
-          <Link
-            href="/"
-            className={`text-sm lg:text-base font-bold tracking-wide transition-all py-1 ${
-              activeNav === 'home'
-                ? 'text-[#f0750f] border-b-2 border-[#f0750f]'
-                : 'text-slate-200 hover:text-white hover:text-[#f0750f]'
-            }`}
-          >
-            Home
-          </Link>
-          <Link
-            href="/about"
-            className={`text-sm lg:text-base font-bold tracking-wide transition-all py-1 ${
-              activeNav === 'about'
-                ? 'text-[#f0750f] border-b-2 border-[#f0750f]'
-                : 'text-slate-200 hover:text-white hover:text-[#f0750f]'
-            }`}
-          >
-            About
-          </Link>
-          <Link
-            href="/support"
-            className={`text-sm lg:text-base font-bold tracking-wide transition-all py-1 ${
-              activeNav === 'support'
-                ? 'text-[#f0750f] border-b-2 border-[#f0750f]'
-                : 'text-slate-200 hover:text-white hover:text-[#f0750f]'
-            }`}
-          >
-            Support
-          </Link>
-          <Link
-            href="/blog"
-            className={`text-sm lg:text-base font-bold tracking-wide transition-all py-1 ${
-              activeNav === 'blog'
-                ? 'text-[#f0750f] border-b-2 border-[#f0750f]'
-                : 'text-slate-200 hover:text-white hover:text-[#f0750f]'
-            }`}
-          >
-            Blog
-          </Link>
-        </nav>
+        {/* Center Tagline in Header 1 */}
+        <div className="hidden sm:flex items-center justify-center absolute left-1/2 -translate-x-1/2 pointer-events-none">
+          <span className="text-xs md:text-sm font-bold tracking-wider text-slate-200 uppercase whitespace-nowrap">
+            Your Journey <span className="text-[#f0750f] mx-1">•</span> Our Responsibility
+          </span>
+        </div>
 
-        {/* Right Section: Download App, Good Evening [User] (Desktop), and Hamburger Toggle (Mobile/Tab) */}
-        <div className="flex items-center gap-2 sm:gap-3.5 z-10 flex-shrink-0">
-          {/* Download App Button */}
-          <a
-            href="/kandy-cabs-customer.apk"
-            download="kandy-cabs-customer.apk"
-            className="px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl font-bold text-[11px] sm:text-xs text-white hover:text-[#162232] bg-white/10 hover:bg-white border border-white/25 hover:border-white transition-all flex items-center gap-1 active:scale-95 flex-shrink-0"
-            title="Download Kandy Cabs Customer App"
-          >
-            <svg className="w-3 h-3 sm:w-3.5 sm:h-3.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-            </svg>
-            <span>Download App</span>
-          </a>
+        {/* Right Section: Since 2012 Badge, Good Evening [User] / Sign In (Desktop), and Hamburger Toggle (Mobile/Tab) */}
+        <div className="flex items-center gap-2.5 sm:gap-4 z-10 flex-shrink-0">
+          {/* Since 2012 Badge */}
+          <div className="hidden lg:flex items-center select-none">
+            <div className="leading-tight">
+              <p className="text-xs font-extrabold text-[#f0750f] tracking-wide">Since 2012</p>
+              <p className="text-[10.5px] font-medium text-slate-200">14 Years on These Roads</p>
+            </div>
+          </div>
 
           {/* User Profile / Greeting: Visible on Desktop (lg+) only */}
           {isAuthenticated && loggedInName ? (
@@ -176,7 +134,7 @@ export function CustomerHeader({ onOpenAuth, activeNav = 'home' }: CustomerHeade
             <button
               type="button"
               onClick={onOpenAuth}
-              className="hidden lg:flex px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg sm:rounded-xl font-semibold text-[11px] sm:text-xs text-slate-200 hover:text-white bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 transition-all items-center gap-1 active:scale-95 flex-shrink-0"
+              className="hidden lg:flex px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-md font-bold text-[11px] sm:text-xs text-white bg-[#f0750f] hover:bg-[#ea580c] border border-[#f0750f] transition-all items-center gap-1 active:scale-95 flex-shrink-0"
             >
               <svg className="w-3 h-3 sm:w-3.5 sm:h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1" />
@@ -196,6 +154,66 @@ export function CustomerHeader({ onOpenAuth, activeNav = 'home' }: CustomerHeade
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M4 6h16M4 12h16M4 18h16" />
             </svg>
           </button>
+        </div>
+      </div>
+
+      {/* Header 2 (2nd Bottom Bar): Home, About, Support, Blog & Download App */}
+      <div className="border-t border-white/20 bg-[#162232]">
+        <div className="max-w-6xl xl:max-w-7xl mx-auto px-2.5 sm:px-4 md:px-6 py-1.5 relative flex items-center justify-between sm:justify-end gap-2">
+          <nav className="flex items-center gap-4 sm:gap-6 md:gap-8 overflow-x-auto scrollbar-none sm:absolute sm:left-1/2 sm:-translate-x-1/2">
+            <Link
+              href="/"
+              className={`text-xs sm:text-sm font-bold tracking-wide transition-all py-0.5 whitespace-nowrap ${
+                activeNav === 'home'
+                  ? 'text-[#f0750f] border-b-2 border-[#f0750f]'
+                  : 'text-slate-200 hover:text-[#f0750f]'
+              }`}
+            >
+              Home
+            </Link>
+            <Link
+              href="/about"
+              className={`text-xs sm:text-sm font-bold tracking-wide transition-all py-0.5 whitespace-nowrap ${
+                activeNav === 'about'
+                  ? 'text-[#f0750f] border-b-2 border-[#f0750f]'
+                  : 'text-slate-200 hover:text-[#f0750f]'
+              }`}
+            >
+              About
+            </Link>
+            <Link
+              href="/support"
+              className={`text-xs sm:text-sm font-bold tracking-wide transition-all py-0.5 whitespace-nowrap ${
+                activeNav === 'support'
+                  ? 'text-[#f0750f] border-b-2 border-[#f0750f]'
+                  : 'text-slate-200 hover:text-[#f0750f]'
+              }`}
+            >
+              Support
+            </Link>
+            <Link
+              href="/blog"
+              className={`text-xs sm:text-sm font-bold tracking-wide transition-all py-0.5 whitespace-nowrap ${
+                activeNav === 'blog'
+                  ? 'text-[#f0750f] border-b-2 border-[#f0750f]'
+                  : 'text-slate-200 hover:text-[#f0750f]'
+              }`}
+            >
+              Blog
+            </Link>
+          </nav>
+
+          <a
+            href="/kandy-cabs-customer.apk"
+            download="kandy-cabs-customer.apk"
+            className="px-2.5 py-1 sm:px-3 sm:py-1 rounded-md font-bold text-[11px] sm:text-xs text-white bg-[#f0750f] hover:bg-[#ea580c] border border-[#f0750f] transition-all flex items-center gap-1.5 active:scale-95 flex-shrink-0"
+            title="Download Kandy Cabs Customer App"
+          >
+            <svg className="w-3 h-3 sm:w-3.5 sm:h-3.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            <span>Download App</span>
+          </a>
         </div>
       </div>
 
@@ -244,7 +262,7 @@ export function CustomerHeader({ onOpenAuth, activeNav = 'home' }: CustomerHeade
               </div>
 
               {/* User Profile Card inside Hamburger Drawer */}
-              {isAuthenticated && loggedInName ? (
+              {isAuthenticated && loggedInName && (
                 <div className="bg-slate-50/90 rounded-xl px-3.5 py-2.5 sm:px-4 sm:py-3 border border-slate-200/80 shadow-sm -mt-0.5">
                   <div className="flex items-center gap-2.5 sm:gap-3">
                     <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-orange-100/90 border border-orange-200 text-[#f0750f] font-black text-sm sm:text-base flex items-center justify-center flex-shrink-0">
@@ -259,20 +277,6 @@ export function CustomerHeader({ onOpenAuth, activeNav = 'home' }: CustomerHeade
                     </div>
                   </div>
                 </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    onOpenAuth?.();
-                  }}
-                  className="w-full px-4 py-3 rounded-xl font-bold text-sm text-white bg-[#f0750f] hover:bg-[#d96509] transition-colors flex items-center justify-center gap-2 shadow-md active:scale-95"
-                >
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1" />
-                  </svg>
-                  Sign In / Register
-                </button>
               )}
 
               {/* Navigation Links inside Drawer */}
@@ -369,9 +373,9 @@ export function CustomerHeader({ onOpenAuth, activeNav = 'home' }: CustomerHeade
               </div>
             </div>
 
-            {/* Bottom Section: Sign Out Button Pinned at Bottom */}
+            {/* Bottom Section: Sign In / Sign Out Button Pinned at Bottom */}
             <div className="pt-4 border-t border-slate-100 space-y-3">
-              {isAuthenticated && (
+              {isAuthenticated ? (
                 <button
                   onClick={async () => {
                     setMobileMenuOpen(false);
@@ -386,6 +390,20 @@ export function CustomerHeader({ onOpenAuth, activeNav = 'home' }: CustomerHeade
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
                   </svg>
                   Sign Out
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onOpenAuth?.();
+                  }}
+                  className="w-full px-4 py-3 rounded-xl font-bold text-sm text-white bg-[#f0750f] hover:bg-[#d96509] transition-colors flex items-center justify-center gap-2 shadow-md active:scale-95"
+                >
+                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1" />
+                  </svg>
+                  Sign In / Register
                 </button>
               )}
               <p className="text-center text-[10px] text-slate-400 font-medium">

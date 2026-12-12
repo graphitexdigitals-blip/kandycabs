@@ -762,15 +762,94 @@ export default function CustomerHomePage() {
       {/* Top Header Matching Customer App */}
       <CustomerHeader onOpenAuth={() => setAuthModalOpen(true)} activeNav="home" />
 
-      {/* Main Content Container */}
-      <main className="max-w-6xl xl:max-w-7xl mx-auto px-2 sm:px-4 md:px-6 pt-1.5 sm:pt-3 space-y-2.5 sm:space-y-4">
-        
-        {/* ======================================================== */}
-        {/* DESKTOP VIEW (Excluding Mobile): Unified 6-Tab Single Card */}
-        {/* ======================================================== */}
-        <section id="booking-card" className="hidden md:block relative bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 p-4 md:p-5 pb-6 md:pb-8 mb-6 md:mb-8 transition-all">
+      {/* ===================================================================== */}
+      {/* DESKTOP / LAPTOP / TABLET HERO BANNER + BOOKING CARD + TRUST STRIP    */}
+      {/* ===================================================================== */}
+      <div className="hidden md:block relative bg-[#0b1d36] overflow-hidden mb-5 md:mb-6">
+        {/* Upper Hero Stage: Full Coastal Highway, Lighthouse & Fleet Scene + Hero Copy */}
+        <div className="relative h-[265px] md:h-[290px] lg:h-[335px] xl:h-[365px] w-full overflow-hidden bg-[#0b1d36]">
+          {/* Right-aligned scaled scene pinned to the right edge so lighthouse + all 4 cars stay 100% uncropped */}
+          <div className="absolute inset-y-0 right-0 w-full lg:w-auto lg:aspect-[1344/514]">
+            <Image
+              src="/images/hero-desktop-banner.jpg"
+              alt="Kandy Cabs Inter-State & Outstation Fleet"
+              fill
+              priority
+              className="object-cover object-right-bottom lg:[mask-image:linear-gradient(to_right,transparent_0%,black_28%)]"
+              sizes="(max-width: 1024px) 100vw, 1000px"
+            />
+            {/* Seamless left-edge shadow fade into #0b1d36 */}
+            <div className="hidden lg:block absolute inset-y-0 left-0 w-64 bg-gradient-to-r from-[#0b1d36] via-[#0b1d36]/75 to-transparent pointer-events-none" />
+          </div>
+          <div className="lg:hidden absolute inset-0 bg-gradient-to-r from-[#0b1d36]/90 via-[#0b1d36]/45 to-transparent pointer-events-none" />
+          <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#0b1d36] via-[#0b1d36]/60 to-transparent pointer-events-none" />
+
+          <div className="absolute inset-0 z-10 max-w-6xl xl:max-w-7xl mx-auto px-4 md:px-6 pt-4 md:pt-5 lg:pt-7 xl:pt-8 pointer-events-none">
+            <div className="max-w-xl lg:max-w-2xl pointer-events-auto">
+              <h1 className="text-2xl md:text-3xl lg:text-[38px] xl:text-[44px] font-black italic leading-[1.08] tracking-tight drop-shadow-sm">
+                <span className="text-white block">Your Journey.</span>
+                <span className="text-[#f0750f] block">Our Responsibility.</span>
+              </h1>
+              <p className="mt-1.5 lg:mt-2 text-xs md:text-sm lg:text-base font-medium text-slate-100 leading-snug drop-shadow-sm">
+                Cab Rental &amp; Travel Services in Mangaluru
+                <br />
+                Since 2012
+              </p>
+
+              {/* Safe | Reliable | Hassle-Free */}
+              <div className="mt-2.5 lg:mt-3.5 flex items-center gap-3 lg:gap-4 text-xs lg:text-sm font-bold text-white">
+                <span className="flex items-center gap-1.5">
+                  <svg className="w-4 h-4 lg:w-5 lg:h-5 text-[#f0750f] flex-shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3zm-1.06 13.54L7.4 12l1.41-1.41 2.12 2.12 4.24-4.24 1.41 1.41-5.64 5.66z" />
+                  </svg>
+                  Safe
+                </span>
+                <span className="h-4 w-px bg-white/30" />
+                <span className="flex items-center gap-1.5">
+                  <svg className="w-4 h-4 lg:w-5 lg:h-5 text-[#f0750f] flex-shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M2 21h4V9H2v12zm20-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L13.17 1 6.59 7.59C6.22 7.95 6 8.45 6 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z" />
+                  </svg>
+                  Reliable
+                </span>
+                <span className="h-4 w-px bg-white/30" />
+                <span className="flex items-center gap-1.5">
+                  <svg className="w-4 h-4 lg:w-5 lg:h-5 text-[#f0750f] flex-shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z" />
+                  </svg>
+                  Hassle-Free
+                </span>
+              </div>
+
+              {/* Hero CTA Buttons */}
+              <div className="mt-3 lg:mt-4 flex items-center gap-3">
+                <a
+                  href="#booking-card"
+                  className="inline-flex items-center gap-2 px-4 lg:px-5 py-2 lg:py-2.5 rounded-lg bg-[#f0750f] hover:bg-[#d96509] text-white font-bold text-xs lg:text-sm shadow-md transition-all active:scale-95"
+                >
+                  <svg className="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                  </svg>
+                  Book a Cab
+                </a>
+                <Link
+                  href="/support"
+                  className="inline-flex items-center justify-center px-4 lg:px-5 py-2 lg:py-2.5 rounded-lg border border-white/80 hover:bg-white/10 text-white font-bold text-xs lg:text-sm transition-all active:scale-95"
+                >
+                  Get a Quote
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Overlapping Booking Widget (Starts on dark asphalt below the 4 cars) */}
+        <div className="relative z-10 max-w-6xl xl:max-w-7xl mx-auto px-4 md:px-6 -mt-8 lg:-mt-10 pb-6">
+          {/* ======================================================== */}
+          {/* DESKTOP VIEW (Excluding Mobile): Unified 6-Tab Single Card */}
+          {/* ======================================================== */}
+          <section id="booking-card" className="relative bg-white rounded-3xl shadow-2xl shadow-black/30 border border-slate-100 p-3 md:p-3.5 pb-5 md:pb-6 transition-all">
           {/* Merged Single-Bar Segmented Tabs (Centered in Middle with Balanced Padding) */}
-          <div className="flex justify-center w-full mb-3.5 overflow-x-auto scrollbar-none">
+          <div className="flex justify-center w-full mb-2.5 overflow-x-auto scrollbar-none">
             <div className="inline-flex rounded-xl border border-slate-200 overflow-hidden bg-white shadow-xs max-w-full">
               {DESKTOP_TABS.map((tab) => {
                 const isActive = activeTab === tab.id;
@@ -853,11 +932,205 @@ export default function CustomerHomePage() {
             </div>
           )}
 
-          {/* Locations Container with Integrated Swap Button */}
-          <div className="relative space-y-1.5 mb-2">
+          {/* Locations + Schedule Row (1 Row on Tablet, Laptop & Desktop for standard tabs) */}
+          {activeTab !== 'CORPORATE' ? (
+            <>
+              <div
+                className={`grid grid-cols-1 gap-1.5 mb-2 items-stretch ${
+                  activeTab === 'LOCAL'
+                    ? 'md:grid-cols-3'
+                    : 'md:grid-cols-[1.2fr_1.2fr_1fr_0.9fr]'
+                }`}
+              >
+                {/* 1. Pickup Location Box */}
+                <div ref={pickupWrapperRef} className="relative flex">
+                  <div className="flex-1 flex items-center gap-1.5 py-1.5 px-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus-within:bg-white transition-all min-w-0">
+                    <div className="text-emerald-500 flex items-center justify-center flex-shrink-0">
+                      <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
+                        <path fillRule="evenodd" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" clipRule="evenodd" />
+                      </svg>
+                    </div>
+                    <div className="flex-1 min-w-0 pr-2">
+                      <span className="block text-[11px] font-extrabold text-black uppercase tracking-wider truncate">
+                        PICKUP LOCATION
+                      </span>
+                      <input
+                        type="text"
+                        value={pickupAddress}
+                        onChange={(e) => {
+                          setPickupAddress(e.target.value);
+                          setPickupQuery(e.target.value);
+                          setShowPickupSuggestions(true);
+                        }}
+                        onFocus={() => {
+                          setLocationModalTarget('PICKUP');
+                          setShowPickupSuggestions(true);
+                        }}
+                        placeholder="Enter pickup location"
+                        className="w-full bg-transparent text-[14px] font-semibold text-slate-900 focus:outline-none truncate placeholder:text-slate-400"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Swap Button between Pickup & Drop */}
+                  {activeTab !== 'LOCAL' && (
+                    <div className="hidden md:block absolute -right-4 top-1/2 -translate-y-1/2 z-20">
+                      <button
+                        type="button"
+                        onClick={handleSwapLocations}
+                        className="w-7 h-7 rounded-full bg-white hover:bg-slate-50 border border-slate-200 shadow-md flex items-center justify-center text-slate-600 hover:text-[#f0750f] transition-all active:scale-95"
+                        title="Swap Pickup and Drop"
+                      >
+                        <svg className="w-3.5 h-3.5 rotate-90" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
+                        </svg>
+                      </button>
+                    </div>
+                  )}
+
+                  {showPickupSuggestions && filteredPickupLocations.length > 0 && (
+                    <div className="absolute top-full left-0 right-0 mt-1 bg-white rounded-2xl shadow-2xl border border-slate-100 z-50 overflow-hidden divide-y divide-slate-50">
+                      {filteredPickupLocations.map((loc) => (
+                        <button
+                          key={loc.label}
+                          type="button"
+                          onClick={() => handleSelectPickup(loc)}
+                          className="w-full text-left px-4 py-2.5 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
+                        >
+                          <svg className="w-4 h-4 text-emerald-500 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                            <path fillRule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clipRule="evenodd" />
+                          </svg>
+                          <div className="truncate">
+                            <p className="text-xs font-semibold text-slate-900 truncate">{loc.label}</p>
+                            {loc.sublabel && <p className="text-[11px] text-slate-400 truncate">{loc.sublabel}</p>}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* 2. Drop Location Box (Hidden for Local Rental) */}
+                {activeTab !== 'LOCAL' && (
+                  <div ref={dropWrapperRef} className="relative flex">
+                    <div className="flex-1 flex items-center gap-1.5 py-1.5 pr-2.5 pl-3 rounded-xl border border-slate-200 bg-slate-50/70 focus-within:bg-white transition-all min-w-0">
+                      <div className="text-red-500 flex items-center justify-center flex-shrink-0">
+                        <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
+                          <path fillRule="evenodd" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" clipRule="evenodd" />
+                        </svg>
+                      </div>
+                      <div className="flex-1 min-w-0 pr-1">
+                        <span className="block text-[11px] font-extrabold text-black uppercase tracking-wider truncate">
+                          {activeTab === 'TOUR' ? 'DESTINATION DROP' : 'DROP LOCATION'}
+                        </span>
+                        <input
+                          type="text"
+                          value={dropAddress}
+                          onChange={(e) => {
+                            setDropAddress(e.target.value);
+                            setDropQuery(e.target.value);
+                            setShowDropSuggestions(true);
+                          }}
+                          onFocus={() => {
+                            setLocationModalTarget('DROP');
+                            setShowDropSuggestions(true);
+                          }}
+                          placeholder={activeTab === 'TOUR' ? 'Enter destination drop' : 'Enter drop location'}
+                          className="w-full bg-transparent text-[14px] font-semibold text-slate-900 focus:outline-none truncate placeholder:text-slate-400"
+                        />
+                      </div>
+                    </div>
+
+                    {showDropSuggestions && filteredDropLocations.length > 0 && (
+                      <div className="absolute top-full left-0 right-0 mt-1 bg-white rounded-2xl shadow-2xl border border-slate-100 z-50 overflow-hidden divide-y divide-slate-50">
+                        {filteredDropLocations.map((loc) => (
+                          <button
+                            key={loc.label}
+                            type="button"
+                            onClick={() => handleSelectDrop(loc)}
+                            className="w-full text-left px-4 py-2.5 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
+                          >
+                            <svg className="w-4 h-4 text-red-500 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                              <path fillRule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clipRule="evenodd" />
+                            </svg>
+                            <div className="truncate">
+                              <p className="text-xs font-semibold text-slate-900 truncate">{loc.label}</p>
+                              {loc.sublabel && <p className="text-[11px] text-slate-400 truncate">{loc.sublabel}</p>}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* 3. Trip Start Date */}
+                <div className={`py-1.5 px-2.5 rounded-xl border transition-all flex flex-col justify-center min-w-0 ${
+                  isTripDatePassed
+                    ? 'border-red-400 bg-red-50/80 ring-1 ring-red-400'
+                    : 'border-slate-200 bg-slate-50/70 focus-within:bg-white'
+                }`}>
+                  <div className="flex items-center justify-between mb-0.5">
+                    <div className="flex items-center gap-1 text-black min-w-0">
+                      <svg className={`w-3.5 h-3.5 flex-shrink-0 ${isTripDatePassed ? 'text-red-600' : 'text-black'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                      </svg>
+                      <span className={`text-[11px] font-extrabold uppercase tracking-wider truncate ${isTripDatePassed ? 'text-red-700' : 'text-black'}`}>
+                        {activeTab === 'TOUR' || activeTab === 'ROUND' ? 'DEPARTURE DATE' : activeTab === 'LOCAL' ? 'PICKUP DATE' : 'TRIP START DATE'}
+                      </span>
+                    </div>
+                    {isTripDatePassed && (
+                      <span className="text-[10px] font-bold text-red-600 uppercase bg-red-100 px-1.5 py-0.5 rounded flex-shrink-0">Passed</span>
+                    )}
+                  </div>
+                  <input
+                    type="date"
+                    value={scheduledDate}
+                    min={todayStr}
+                    onChange={(e) => setScheduledDate(e.target.value)}
+                    className={`w-full bg-transparent text-[14px] font-semibold focus:outline-none cursor-pointer ${
+                      isTripDatePassed ? 'text-red-700 font-bold' : (scheduledDate ? 'text-slate-900 font-semibold' : 'text-slate-400')
+                    }`}
+                  />
+                  {isTripDatePassed && (
+                    <p className="text-[10px] font-bold text-red-600 mt-0.5 leading-tight">
+                      Date crossed
+                    </p>
+                  )}
+                </div>
+
+                {/* 4. Pickup Time */}
+                <div
+                  onClick={() => setTimeModalOpen(true)}
+                  className="py-1.5 px-2.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white cursor-pointer focus-within:bg-white transition-all select-none flex flex-col justify-center min-w-0"
+                >
+                  <div className="flex items-center gap-1 text-black mb-0.5">
+                    <svg className="w-3.5 h-3.5 text-black flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-black truncate">
+                      {activeTab === 'TOUR' || activeTab === 'ROUND' ? 'DEPARTURE TIME' : 'PICKUP TIME'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className={`text-[14px] font-semibold truncate ${scheduledTime ? 'text-slate-900' : 'text-slate-400'}`}>
+                      {scheduledTime ? format12HourTime(scheduledTime) : 'Select Time'}
+                    </span>
+                    {scheduledTime && (
+                      <span className="text-[10.5px] text-[#f0750f] font-bold uppercase ml-1 flex-shrink-0">
+                        Change
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </>
+          ) : (
+            /* Corporate Tab: Locations Container in 1 Row on Tablet/Laptop/Desktop */
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5 mb-2 items-stretch">
             {/* Pickup Location Box */}
-            <div ref={pickupWrapperRef} className="relative">
-              <div className="flex items-center gap-2 p-3 rounded-2xl border border-slate-200 bg-slate-50/70 focus-within:bg-white transition-all">
+            <div ref={pickupWrapperRef} className="relative flex">
+              <div className="flex-1 flex items-center gap-1.5 py-1.5 px-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus-within:bg-white transition-all min-w-0">
                 <div className="text-emerald-500 flex items-center justify-center flex-shrink-0">
                   <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
                     <path fillRule="evenodd" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" clipRule="evenodd" />
@@ -905,28 +1178,24 @@ export default function CustomerHomePage() {
                   ))}
                 </div>
               )}
-            </div>
-
-            {/* Swap Button & Drop Location Box (Hidden for Local Rental - Only Pickup Location) */}
-            {activeTab !== 'LOCAL' && (
-              <>
-                {/* Swap Button */}
-                <div className="absolute right-4 top-[50%] -translate-y-1/2 z-20">
+            {/* Swap Button between Pickup & Drop */}
+            <div className="hidden md:block absolute -right-4 top-1/2 -translate-y-1/2 z-20">
                   <button
                     type="button"
                     onClick={handleSwapLocations}
-                    className="w-8 h-8 rounded-full bg-white hover:bg-slate-50 border border-slate-200 shadow-md flex items-center justify-center text-slate-600 hover:text-[#f0750f] transition-all active:scale-95"
+                    className="w-7 h-7 rounded-full bg-white hover:bg-slate-50 border border-slate-200 shadow-md flex items-center justify-center text-slate-600 hover:text-[#f0750f] transition-all active:scale-95"
                     title="Swap Pickup and Drop"
                   >
-                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <svg className="w-3.5 h-3.5 rotate-90" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
                     </svg>
                   </button>
                 </div>
+            </div>
 
                 {/* Drop Location Box */}
-                <div ref={dropWrapperRef} className="relative">
-                  <div className="flex items-center gap-2 p-3 rounded-2xl border border-slate-200 bg-slate-50/70 focus-within:bg-white transition-all">
+                <div ref={dropWrapperRef} className="relative flex">
+                  <div className="flex-1 flex items-center gap-1.5 py-1.5 pr-2.5 pl-3 rounded-xl border border-slate-200 bg-slate-50/70 focus-within:bg-white transition-all min-w-0">
                     <div className="text-red-500 flex items-center justify-center flex-shrink-0">
                       <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
                         <path fillRule="evenodd" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" clipRule="evenodd" />
@@ -975,9 +1244,8 @@ export default function CustomerHomePage() {
                     </div>
                   )}
                 </div>
-              </>
-            )}
           </div>
+          )}
 
           {/* RENTAL DURATION & DISTANCE (Only for Local Rental - Matching Customer App) */}
           {activeTab === 'LOCAL' && (
@@ -1070,24 +1338,6 @@ export default function CustomerHomePage() {
               )}
             </div>
           ))}
-
-          {/* Add Stop Button (Hidden for Local Rental) */}
-          {activeTab !== 'LOCAL' && (
-            <div className="mb-2">
-              <button
-                type="button"
-                onClick={handleAddStop}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold shadow-xs transition-all active:scale-95 ${
-                  activeTab === 'CORPORATE' || activeTab === 'TOUR'
-                    ? 'bg-[#162232] hover:bg-slate-800 text-white text-xs'
-                    : 'border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs'
-                }`}
-              >
-                <span className={activeTab === 'CORPORATE' || activeTab === 'TOUR' ? 'text-white font-black' : 'text-[#f0750f] font-bold text-sm'}>+</span>
-                <span>Add a Stop</span>
-              </button>
-            </div>
-          )}
 
           {/* Schedule Row */}
           {activeTab === 'CORPORATE' ? (
@@ -1340,80 +1590,16 @@ export default function CustomerHomePage() {
               </div>
             )
           ) : (
-            <div className="space-y-1.5 mb-2.5">
-              {(activeTab === 'TOUR' || activeTab === 'ROUND' || activeTab === 'LOCAL' || tripType === TripType.ROUND || tripType === TripType.PACKAGE) && (
+            (tripType === TripType.ROUND || tripType === TripType.PACKAGE || activeTab === 'ROUND' || activeTab === 'TOUR') && (
+              <div className="space-y-1.5 mb-2">
                 <div className="flex items-center gap-1.5 text-[#f0750f]">
                   <svg className="w-4 h-4 text-[#f0750f]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                   </svg>
-                  <span className="text-xs font-extrabold text-[#f0750f]">Trip Schedule</span>
-                </div>
-              )}
-
-              <div className="grid grid-cols-2 gap-2">
-                <div className={`p-2.5 rounded-2xl border transition-all ${
-                  isTripDatePassed
-                    ? 'border-red-400 bg-red-50/80 ring-1 ring-red-400'
-                    : 'border-slate-200 bg-slate-50/70 focus-within:bg-white'
-                }`}>
-                  <div className="flex items-center justify-between mb-0.5">
-                    <div className="flex items-center gap-1 text-black">
-                      <svg className={`w-3.5 h-3.5 ${isTripDatePassed ? 'text-red-600' : 'text-black'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                      </svg>
-                      <span className={`text-[11px] font-extrabold uppercase tracking-wider ${isTripDatePassed ? 'text-red-700' : 'text-black'}`}>
-                        {activeTab === 'TOUR' || activeTab === 'ROUND' ? 'DEPARTURE DATE' : activeTab === 'LOCAL' ? 'PICKUP DATE' : 'TRIP START DATE'}
-                      </span>
-                    </div>
-                    {isTripDatePassed && (
-                      <span className="text-[10px] font-bold text-red-600 uppercase bg-red-100 px-1.5 py-0.5 rounded">Passed</span>
-                    )}
-                  </div>
-                  <input
-                    type="date"
-                    value={scheduledDate}
-                    min={todayStr}
-                    onChange={(e) => setScheduledDate(e.target.value)}
-                    className={`w-full bg-transparent text-[15px] font-semibold focus:outline-none cursor-pointer ${
-                      isTripDatePassed ? 'text-red-700 font-bold' : (scheduledDate ? 'text-slate-900 font-semibold' : 'text-slate-400')
-                    }`}
-                  />
-                  {isTripDatePassed && (
-                    <p className="text-[11px] font-bold text-red-600 mt-1 flex items-center gap-1 leading-tight animate-in fade-in duration-150">
-                      <svg className="w-3.5 h-3.5 flex-shrink-0 text-red-600" fill="currentColor" viewBox="0 0 20 20">
-                        <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-                      </svg>
-                      <span>Date has already crossed. Please change the date.</span>
-                    </p>
-                  )}
+                  <span className="text-xs font-extrabold text-[#f0750f]">Return Schedule</span>
                 </div>
 
-                <div
-                  onClick={() => setTimeModalOpen(true)}
-                  className="p-2.5 rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-white cursor-pointer focus-within:bg-white transition-all select-none"
-                >
-                  <div className="flex items-center gap-1 text-black mb-0.5">
-                    <svg className="w-3.5 h-3.5 text-black" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-black">
-                      {activeTab === 'TOUR' || activeTab === 'ROUND' ? 'DEPARTURE TIME' : 'PICKUP TIME'}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className={`text-[15px] font-semibold truncate ${scheduledTime ? 'text-slate-900' : 'text-slate-400'}`}>
-                      {scheduledTime ? format12HourTime(scheduledTime) : 'Select Time'}
-                    </span>
-                    {scheduledTime && (
-                      <span className="text-[11px] text-[#f0750f] font-bold uppercase ml-1 flex-shrink-0">
-                        Change
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {(tripType === TripType.ROUND || tripType === TripType.PACKAGE || activeTab === 'ROUND' || activeTab === 'TOUR') && (
-                  <>
+                <div className="grid grid-cols-2 gap-2">
                     <div className={`p-2.5 rounded-2xl border transition-all ${
                       isReturnDatePassed
                         ? 'border-red-400 bg-red-50/80 ring-1 ring-red-400'
@@ -1474,9 +1660,26 @@ export default function CustomerHomePage() {
                         )}
                       </div>
                     </div>
-                  </>
-                )}
+                </div>
               </div>
+            )
+          )}
+
+          {/* Add Stop Button at Bottom (Hidden for Local Rental) */}
+          {activeTab !== 'LOCAL' && (
+            <div className="mb-0">
+              <button
+                type="button"
+                onClick={handleAddStop}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl font-bold shadow-xs transition-all active:scale-95 ${
+                  activeTab === 'CORPORATE' || activeTab === 'TOUR'
+                    ? 'bg-[#162232] hover:bg-slate-800 text-white text-xs'
+                    : 'border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs'
+                }`}
+              >
+                <span className={activeTab === 'CORPORATE' || activeTab === 'TOUR' ? 'text-white font-black' : 'text-[#f0750f] font-bold text-sm'}>+</span>
+                <span>Add a Stop</span>
+              </button>
             </div>
           )}
 
@@ -1485,13 +1688,76 @@ export default function CustomerHomePage() {
             <button
               type="button"
               onClick={() => handleBookYourRide()}
-              className="py-3 px-10 rounded-xl font-black text-white bg-[#f0750f] hover:bg-[#ea580c] active:scale-[0.98] transition-all flex items-center justify-center gap-2 text-[15px] tracking-wider uppercase whitespace-nowrap shadow-md"
+              className="py-2.5 px-8 rounded-xl font-black text-white bg-[#f0750f] hover:bg-[#ea580c] active:scale-[0.98] transition-all flex items-center justify-center gap-2 text-[14px] tracking-wider uppercase whitespace-nowrap shadow-md"
             >
               <span>{activeTab === 'TOUR' ? 'SELECT CAB & VIEW FARES' : 'BOOK YOUR RIDE'}</span>
               <span className="text-xl leading-none">→</span>
             </button>
           </div>
-        </section>
+          </section>
+        </div>
+
+        {/* Bottom 5-Point Trust Strip */}
+        <div className="relative z-10 bg-[#0b1d36] border-t border-white/10">
+          <div className="max-w-6xl xl:max-w-7xl mx-auto px-4 md:px-6 py-3 md:py-3.5">
+            <div className="grid grid-cols-5 gap-2 md:gap-4 items-center justify-items-center">
+              <div className="flex items-center gap-2 lg:gap-2.5 text-white">
+                <svg className="w-6 h-6 lg:w-7 lg:h-7 text-[#f0750f] flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                  <circle cx="12" cy="9" r="5" />
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9.5 9l1.8 1.8 3.2-3.3M8.5 13.5L7 21l5-2.5L17 21l-1.5-7.5" />
+                </svg>
+                <span className="text-[11px] lg:text-xs font-semibold leading-tight">
+                  Verified<br />Chauffeurs
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 lg:gap-2.5 text-white">
+                <svg className="w-6 h-6 lg:w-7 lg:h-7 text-[#f0750f] flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 11l1.5-4.5A2 2 0 018.4 5h7.2a2 2 0 011.9 1.5L19 11m-14 0h14m-14 0v6a1 1 0 001 1h1a1 1 0 001-1v-1h8v1a1 1 0 001 1h1a1 1 0 001-1v-6m-11.5 2.5h.01M16.5 13.5h.01" />
+                </svg>
+                <span className="text-[11px] lg:text-xs font-semibold leading-tight">
+                  Well-Maintained<br />Fleet
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 lg:gap-2.5 text-white">
+                <svg className="w-6 h-6 lg:w-7 lg:h-7 text-[#f0750f] flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 3l7 3v5c0 4.5-3 8.4-7 10-4-1.6-7-5.5-7-10V6l7-3z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9.5 12l1.8 1.8 3.5-3.8" />
+                </svg>
+                <span className="text-[11px] lg:text-xs font-semibold leading-tight">
+                  Safe &amp;<br />Hygienic
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 lg:gap-2.5 text-white">
+                <svg className="w-6 h-6 lg:w-7 lg:h-7 text-[#f0750f] flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 3l7 3v5c0 4.5-3 8.4-7 10-4-1.6-7-5.5-7-10V6l7-3z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9.5 8.5h5M9.5 11.5h4a1.5 1.5 0 000-3M11 11.5l3 4.5" />
+                </svg>
+                <span className="text-[11px] lg:text-xs font-semibold leading-tight">
+                  Transparent<br />Pricing
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 lg:gap-2.5 text-white">
+                <svg className="w-6 h-6 lg:w-7 lg:h-7 text-[#f0750f] flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 13v-2a8 8 0 0116 0v2" />
+                  <rect x="3" y="13" width="3.5" height="5" rx="1.5" />
+                  <rect x="17.5" y="13" width="3.5" height="5" rx="1.5" />
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 18a3 3 0 01-3 3h-3" />
+                </svg>
+                <span className="text-[11px] lg:text-xs font-semibold leading-tight">
+                  Dedicated<br />Customer Support
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content Container */}
+      <main className="max-w-6xl xl:max-w-7xl mx-auto px-2 sm:px-4 md:px-6 pt-1.5 sm:pt-3 md:pt-0 space-y-2.5 sm:space-y-4">
 
         {/* ======================================================== */}
         {/* MOBILE VIEW (Excluding Desktop): Clean One Way / Round   */}
