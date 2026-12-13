@@ -145,9 +145,12 @@ export function BroadcastDispatchModal({
   }, [bookingData]);
 
   // Lightweight client-side Haversine distance from booking pickup to each active driver
+  // Matches /live-map freshness: always include On-Trip/En-Route drivers; require fresh GPS ping (<= 5 min) for idle online drivers
   const driverDistanceMap = useMemo(() => {
     const map = new Map<string, number>();
     if (!resolvedPickupCoords) return map;
+    const LIVE_GPS_STALE_MS = 5 * 60 * 1000;
+    const now = Date.now();
     for (const d of onlineDrivers) {
       const hasLiveTrip = (d.assignedBookings || []).some(
         (b: any) =>
@@ -156,6 +159,10 @@ export function BroadcastDispatchModal({
           b.status === 'DRIVER_EN_ROUTE'
       );
       if (!d.onlineStatus && !hasLiveTrip) continue;
+      if (!hasLiveTrip) {
+        const pingMs = d.lastPingAt ? new Date(d.lastPingAt).getTime() : NaN;
+        if (!Number.isFinite(pingMs) || now - pingMs > LIVE_GPS_STALE_MS) continue;
+      }
       if (
         typeof d.currentLat === 'number' &&
         typeof d.currentLng === 'number' &&
