@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import 'leaflet/dist/leaflet.css';
 import type { BookingStatus } from '@kandy-cabs/shared';
+import { getOlaSnappedRoadPathAdmin } from '@/lib/olaMaps';
 
 export interface DriverMapMarker {
   id: string;
@@ -50,6 +51,7 @@ export default function LiveLeafletMap({
   const tileLayerRef = useRef<any>(null);
   const hasFittedInitialBounds = useRef(false);
   const markersMapRef = useRef<Map<string, any>>(new Map());
+  const roadPathCacheRef = useRef<Map<string, [number, number][]>>(new Map());
 
   // Initialize Leaflet Map
   useEffect(() => {
@@ -375,57 +377,115 @@ export default function LiveLeafletMap({
     });
   }, [areaFilter]);
 
-  // Render GPS Breadcrumbs Trail for Selected Driver's Active Trip (Polyline only, no forced fitBounds)
+  // Render Road-Snapped GPS Trail for Selected Driver's Active Trip (cached per breadcrumb snapshot)
   useEffect(() => {
     if (!mapInstanceRef.current || !polylineLayerRef.current) return;
 
-    import('leaflet').then((L) => {
+    let cancelled = false;
+
+    import('leaflet').then(async (L) => {
+      if (cancelled || !polylineLayerRef.current) return;
       const polyLayer = polylineLayerRef.current;
-      polyLayer.clearLayers();
 
-      if (breadcrumbs && breadcrumbs.length > 1) {
-        const latLngs: [number, number][] = breadcrumbs.map((pt) => [pt.lat, pt.lng]);
+      const drawTrail = (coords: [number, number][], isRoadSnapped: boolean) => {
+        if (cancelled || !polylineLayerRef.current) return;
+        polyLayer.clearLayers();
 
-        // Draw glowing polyline
-        L.polyline(latLngs, {
-          color: '#6366f1',
-          weight: 5,
-          opacity: 0.85,
-          dashArray: '8, 8',
-          lineCap: 'round',
-          lineJoin: 'round',
-        }).addTo(polyLayer);
+        if (coords.length > 1) {
+          if (isRoadSnapped) {
+            // Soft outer casing so the road route stands out clearly over highway colors
+            L.polyline(coords, {
+              color: '#ffffff',
+              weight: 8,
+              opacity: 0.75,
+              lineCap: 'round',
+              lineJoin: 'round',
+            }).addTo(polyLayer);
 
-        // Start point marker (Pickup / Trip origin)
-        const startPt = breadcrumbs[0];
-        const startIcon = L.divIcon({
-          className: 'custom-breadcrumb-start-pin',
-          iconSize: [24, 24],
-          iconAnchor: [12, 12],
-          html: `
-            <div style="
-              width: 24px;
-              height: 24px;
-              border-radius: 50%;
-              background: #10b981;
-              color: white;
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              font-size: 11px;
-              font-weight: 900;
-              border: 2px solid white;
-              box-shadow: 0 2px 8px rgba(0,0,0,0.4);
-            ">
-              A
-            </div>
-          `,
-        });
-        L.marker([startPt.lat, startPt.lng], { icon: startIcon })
-          .bindTooltip('Trip Start GPS Location')
-          .addTo(polyLayer);
+            L.polyline(coords, {
+              color: '#4f46e5',
+              weight: 4.5,
+              opacity: 0.95,
+              lineCap: 'round',
+              lineJoin: 'round',
+            }).addTo(polyLayer);
+          } else {
+            L.polyline(coords, {
+              color: '#6366f1',
+              weight: 4,
+              opacity: 0.7,
+              dashArray: '8, 8',
+              lineCap: 'round',
+              lineJoin: 'round',
+            }).addTo(polyLayer);
+          }
+
+          // Start point marker (Pickup / Trip origin)
+          const startPt = breadcrumbs[0];
+          const startIcon = L.divIcon({
+            className: 'custom-breadcrumb-start-pin',
+            iconSize: [24, 24],
+            iconAnchor: [12, 12],
+            html: `
+              <div style="
+                width: 24px;
+                height: 24px;
+                border-radius: 50%;
+                background: #10b981;
+                color: white;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 11px;
+                font-weight: 900;
+                border: 2px solid white;
+                box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+              ">
+                A
+              </div>
+            `,
+          });
+          L.marker([startPt.lat, startPt.lng], { icon: startIcon })
+            .bindTooltip('Trip Start GPS Location')
+            .addTo(polyLayer);
+        }
+      };
+
+      if (!breadcrumbs || breadcrumbs.length < 2) {
+        polyLayer.clearLayers();
+        return;
+      }
+
+      const startPt = breadcrumbs[0];
+      const endPt = breadcrumbs[breadcrumbs.length - 1];
+      const cacheKey = `${startPt.lat.toFixed(4)},${startPt.lng.toFixed(4)}|${endPt.lat.toFixed(4)},${endPt.lng.toFixed(4)}|${breadcrumbs.length}`;
+
+      const cachedRoad = roadPathCacheRef.current.get(cacheKey);
+      if (cachedRoad) {
+        drawTrail(cachedRoad, true);
+        return;
+      }
+
+      // Snap raw GPS pings onto actual roads via Ola Maps Directions API
+      const snapped = await getOlaSnappedRoadPathAdmin(breadcrumbs);
+      if (cancelled) return;
+
+      if (snapped && snapped.length >= 2) {
+        // Keep cache bounded
+        if (roadPathCacheRef.current.size > 40) {
+          roadPathCacheRef.current.clear();
+        }
+        roadPathCacheRef.current.set(cacheKey, snapped);
+        drawTrail(snapped, true);
+      } else {
+        const rawLatLngs: [number, number][] = breadcrumbs.map((pt) => [pt.lat, pt.lng]);
+        drawTrail(rawLatLngs, false);
       }
     });
+
+    return () => {
+      cancelled = true;
+    };
   }, [breadcrumbs]);
 
   const handleFocusDriver = (driver: DriverMapMarker) => {
