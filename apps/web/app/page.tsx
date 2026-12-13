@@ -2600,7 +2600,7 @@ export default function CustomerHomePage() {
           </div>
           <a
             href="tel:+919481086058"
-            className="bg-[#162232] hover:bg-slate-800 text-white text-xs sm:text-sm font-bold px-3 py-1.5 sm:px-4 sm:py-2.5 rounded-lg sm:rounded-xl transition-all shadow-sm flex items-center gap-1 flex-shrink-0"
+            className="bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-bold px-3 py-1.5 sm:px-4 sm:py-2.5 rounded-lg sm:rounded-xl transition-all shadow-sm flex items-center gap-1 flex-shrink-0"
           >
             Get Help &gt;
           </a>
