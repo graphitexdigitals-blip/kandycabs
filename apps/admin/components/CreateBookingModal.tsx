@@ -181,6 +181,13 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
   const [localRentalHours, setLocalRentalHours] = useState<4 | 8 | 12>(8);
   const [corporateMode, setCorporateMode] = useState<'ONCE' | 'DAILY'>('ONCE');
   const [corporateExtraTimes, setCorporateExtraTimes] = useState<string[]>([]);
+  const weekAheadStr = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 7);
+    return d.toISOString().split('T')[0];
+  }, []);
+  const [corporateToDate, setCorporateToDate] = useState<string>(weekAheadStr);
+  const [corporateExcludedDates, setCorporateExcludedDates] = useState<string[]>([]);
   const [routeOneWayKm, setRouteOneWayKm] = useState<number | null>(null);
   const [selectedFleetId, setSelectedFleetId] = useState<string>('TOYOTA_ETIOS');
   const selectedFleet = useMemo(
@@ -283,6 +290,8 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
       setLocalRentalHours(8);
       setCorporateMode('ONCE');
       setCorporateExtraTimes([]);
+      setCorporateToDate(weekAheadStr);
+      setCorporateExcludedDates([]);
       setRouteOneWayKm(null);
       setReturnDate(dayAfterStr);
       setReturnTime('18:00');
@@ -329,6 +338,70 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
     return parts.length > 0 ? parts.join(', ') : 'No bags added';
   }, [smallBags, mediumBags, largeBags, extraLargeBags]);
 
+  // All dates between pickupDate and corporateToDate for Corporate Daily Rides (capped at 60 days)
+  const corporateDateRange = useMemo(() => {
+    if (!pickupDate || !corporateToDate) return [] as Array<{ iso: string; dayName: string; dayNum: number; monthShort: string; isWeekend: boolean }>;
+    const start = new Date(`${pickupDate}T00:00:00`);
+    const end = new Date(`${corporateToDate}T00:00:00`);
+    if (isNaN(start.getTime()) || isNaN(end.getTime()) || end < start) return [];
+    const list: Array<{ iso: string; dayName: string; dayNum: number; monthShort: string; isWeekend: boolean }> = [];
+    const dayNames = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const cur = new Date(start);
+    let safety = 0;
+    while (cur <= end && safety < 60) {
+      const y = cur.getFullYear();
+      const m = String(cur.getMonth() + 1).padStart(2, '0');
+      const d = String(cur.getDate()).padStart(2, '0');
+      const dow = cur.getDay();
+      list.push({
+        iso: `${y}-${m}-${d}`,
+        dayName: dayNames[dow],
+        dayNum: cur.getDate(),
+        monthShort: monthNames[cur.getMonth()],
+        isWeekend: dow === 0 || dow === 6,
+      });
+      cur.setDate(cur.getDate() + 1);
+      safety++;
+    }
+    return list;
+  }, [pickupDate, corporateToDate]);
+
+  const corporateIncludedDates = useMemo(
+    () => corporateDateRange.filter((d) => !corporateExcludedDates.includes(d.iso)),
+    [corporateDateRange, corporateExcludedDates]
+  );
+
+  const allCorporatePickupTimes = useMemo(
+    () => [pickupTime || '09:00', ...corporateExtraTimes.filter(Boolean)],
+    [pickupTime, corporateExtraTimes]
+  );
+
+  const corporateTotalRides = useMemo(() => {
+    if (uiTripTab !== 'CORPORATE') return 1;
+    if (corporateMode === 'DAILY') {
+      return Math.max(corporateIncludedDates.length, 0) * Math.max(allCorporatePickupTimes.length, 1);
+    }
+    return Math.max(allCorporatePickupTimes.length, 1);
+  }, [uiTripTab, corporateMode, corporateIncludedDates.length, allCorporatePickupTimes.length]);
+
+  const toggleCorporateExcludeDate = (iso: string) => {
+    setCorporateExcludedDates((prev) =>
+      prev.includes(iso) ? prev.filter((x) => x !== iso) : [...prev, iso]
+    );
+  };
+
+  const handleToggleExcludeWeekends = () => {
+    const weekendIsos = corporateDateRange.filter((d) => d.isWeekend).map((d) => d.iso);
+    if (weekendIsos.length === 0) return;
+    const allExcluded = weekendIsos.every((iso) => corporateExcludedDates.includes(iso));
+    if (allExcluded) {
+      setCorporateExcludedDates((prev) => prev.filter((iso) => !weekendIsos.includes(iso)));
+    } else {
+      setCorporateExcludedDates((prev) => Array.from(new Set([...prev, ...weekendIsos])));
+    }
+  };
+
   const compiledSpecialRequirements = useMemo(() => {
     const items: string[] = [];
     if (uiTripTab === 'LOCAL') {
@@ -338,10 +411,18 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
       items.push(`${uiTripTab === 'TOUR' ? 'Tour Package' : 'Round Trip'} Return: ${returnDate} ${returnTime}`);
     }
     if (uiTripTab === 'CORPORATE') {
-      const timesText = [pickupTime, ...corporateExtraTimes.filter(Boolean)].join(', ');
-      items.push(
-        `Corporate (${corporateMode === 'DAILY' ? 'Daily Rides' : 'Book Once'})${timesText ? ` • Times: ${timesText}` : ''}`
-      );
+      const timesText = allCorporatePickupTimes.join(', ');
+      if (corporateMode === 'DAILY') {
+        const excludedText =
+          corporateExcludedDates.length > 0 ? ` • Excluded: ${corporateExcludedDates.join(', ')}` : '';
+        items.push(
+          `Corporate (Daily Rides: ${pickupDate} to ${corporateToDate} • ${corporateIncludedDates.length} Days • ${corporateTotalRides} Rides • Times: ${timesText}${excludedText})`
+        );
+      } else {
+        items.push(
+          `Corporate (Book Once • ${allCorporatePickupTimes.length} Ride${allCorporatePickupTimes.length > 1 ? 's' : ''} • Times: ${timesText})`
+        );
+      }
     }
     if (isSeniorCitizen) items.push('Senior Citizens (Above 60)');
     if (isBabyOnBoard) items.push('Baby on Board');
@@ -360,8 +441,12 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
     returnDate,
     returnTime,
     corporateMode,
-    pickupTime,
-    corporateExtraTimes,
+    pickupDate,
+    corporateToDate,
+    corporateIncludedDates.length,
+    corporateExcludedDates,
+    corporateTotalRides,
+    allCorporatePickupTimes,
     isSeniorCitizen,
     isBabyOnBoard,
     isPregnancyFriendly,
@@ -446,12 +531,20 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
     if (pickupPlace && dropPlace && pickupPlace.lat && dropPlace.lat) {
       recalcDistance(pickupPlace, dropPlace, viaStops, tab);
     } else {
-      const km = parseFloat(distanceKm) || 0;
-      if (km > 0) {
-        const calculatedTotal = calculateFleetFare(selectedFleet, km, mappedType);
-        setEstimatedFare(String(calculatedTotal));
-        setAdvanceAmount(String(Math.round(calculatedTotal * 0.3)));
-        setDriverPayeeAmount(String(Math.round(calculatedTotal * 0.77)));
+      if (uiTripTab === 'LOCAL') {
+        setDistanceKm('');
+        setEstimatedFare('');
+        setAdvanceAmount('');
+        setDriverPayeeAmount('');
+        setRouteOneWayKm(null);
+      } else {
+        const km = parseFloat(distanceKm) || 0;
+        if (km > 0) {
+          const calculatedTotal = calculateFleetFare(selectedFleet, km, mappedType);
+          setEstimatedFare(String(calculatedTotal));
+          setAdvanceAmount(String(Math.round(calculatedTotal * 0.3)));
+          setDriverPayeeAmount(String(Math.round(calculatedTotal * 0.77)));
+        }
       }
     }
   };
@@ -889,6 +982,16 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
         returnTime: uiTripTab === 'ROUND' || uiTripTab === 'TOUR' ? returnTime : undefined,
         localRentalHours: uiTripTab === 'LOCAL' ? localRentalHours : undefined,
         corporateMode: uiTripTab === 'CORPORATE' ? corporateMode : undefined,
+        corporateFromDate: uiTripTab === 'CORPORATE' && corporateMode === 'DAILY' ? pickupDate : undefined,
+        corporateToDate: uiTripTab === 'CORPORATE' && corporateMode === 'DAILY' ? corporateToDate : undefined,
+        corporateIncludedDates:
+          uiTripTab === 'CORPORATE' && corporateMode === 'DAILY'
+            ? corporateIncludedDates.map((d) => d.iso)
+            : undefined,
+        corporateExcludedDates:
+          uiTripTab === 'CORPORATE' && corporateMode === 'DAILY' ? corporateExcludedDates : undefined,
+        corporatePickupTimes: uiTripTab === 'CORPORATE' ? allCorporatePickupTimes : undefined,
+        corporateTotalRides: uiTripTab === 'CORPORATE' ? corporateTotalRides : undefined,
         bookingMode: uiTripTab,
         distanceKm: parsedDistance,
         estimatedFare: parsedFare,
@@ -1603,6 +1706,193 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
             </div>
             )}
 
+            {/* CORPORATE: Daily Rides Schedule (From/To Date + Exclude Dates + Exclude Weekends + Multiple Daily Pickup Times) */}
+            {uiTripTab === 'CORPORATE' && corporateMode === 'DAILY' ? (
+              <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-extrabold text-orange-600 flex items-center space-x-1.5">
+                    <IconCalendar className="w-3.5 h-3.5" />
+                    <span>Daily Rides Schedule</span>
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-bold">
+                    {corporateTotalRides} {corporateTotalRides === 1 ? 'Ride' : 'Rides'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
+                      From Date <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={pickupDate}
+                      onChange={(e) => {
+                        setPickupDate(e.target.value);
+                        if (corporateToDate && e.target.value > corporateToDate) {
+                          setCorporateToDate(e.target.value);
+                        }
+                      }}
+                      className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium focus:ring-2 focus:ring-amber-500 focus:outline-hidden"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
+                      To Date <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      min={pickupDate}
+                      value={corporateToDate}
+                      onChange={(e) => setCorporateToDate(e.target.value)}
+                      className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium focus:ring-2 focus:ring-amber-500 focus:outline-hidden"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase">
+                        Exact Distance (KM)
+                      </label>
+                      {isCalculatingDistance ? (
+                        <span className="text-[10px] text-amber-600 font-semibold animate-pulse">Calculating...</span>
+                      ) : distanceSource === 'AUTO' && pickupPlace && dropPlace ? (
+                        <span className="text-[9px] font-bold text-emerald-700 bg-emerald-50 px-1.5 rounded border border-emerald-200">
+                          Exact Route
+                        </span>
+                      ) : null}
+                    </div>
+                    <input
+                      type="number"
+                      min="0.1"
+                      step="0.1"
+                      placeholder="Auto or enter KM"
+                      value={distanceKm}
+                      onChange={(e) => {
+                        setDistanceSource('MANUAL');
+                        handleDistanceChange(e.target.value);
+                      }}
+                      className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium focus:ring-2 focus:ring-amber-500 focus:outline-hidden"
+                    />
+                  </div>
+                </div>
+
+                {/* Included / Excluded Dates Picker */}
+                {corporateDateRange.length > 0 && (
+                  <div className="border border-slate-200 rounded-xl p-2.5 space-y-2 bg-slate-50/60">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-bold text-slate-800">
+                          Included Dates ({corporateIncludedDates.length})
+                        </div>
+                        <div className="text-[10px] text-slate-500">
+                          Tap any date below to exclude it from schedule
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleToggleExcludeWeekends}
+                        className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-[10px] font-bold text-slate-700 transition cursor-pointer"
+                      >
+                        {corporateDateRange.filter((d) => d.isWeekend).every((d) => corporateExcludedDates.includes(d.iso)) &&
+                        corporateDateRange.some((d) => d.isWeekend)
+                          ? 'Include Weekends (Sat/Sun)'
+                          : 'Exclude Weekends (Sat/Sun)'}
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5 max-h-40 overflow-y-auto pr-0.5">
+                      {corporateDateRange.map((d) => {
+                        const isExcluded = corporateExcludedDates.includes(d.iso);
+                        return (
+                          <button
+                            key={d.iso}
+                            type="button"
+                            onClick={() => toggleCorporateExcludeDate(d.iso)}
+                            className={`p-2 rounded-xl border text-center transition cursor-pointer ${
+                              isExcluded
+                                ? 'bg-slate-100 border-slate-200 opacity-55'
+                                : 'bg-white border-slate-300 hover:border-orange-400 shadow-2xs'
+                            }`}
+                          >
+                            <div className="text-[9px] font-bold text-slate-500">{d.dayName}</div>
+                            <div className={`text-sm font-extrabold ${isExcluded ? 'line-through text-slate-400' : 'text-slate-900'}`}>
+                              {d.dayNum}
+                            </div>
+                            <div className="text-[9px] text-slate-500">{d.monthShort}</div>
+                            <span
+                              className={`mt-1 inline-block px-1.5 py-0.5 rounded text-[8.5px] font-bold ${
+                                isExcluded ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'
+                              }`}
+                            >
+                              {isExcluded ? 'Excluded' : 'Ride'}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Daily Pickup Times (Multiple) */}
+                <div className="space-y-2 pt-1 border-t border-slate-100">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider">
+                      Daily Pickup Times ({allCorporatePickupTimes.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setCorporateExtraTimes((prev) => [...prev, '18:00'])}
+                      className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold transition cursor-pointer"
+                    >
+                      <span>+ Add Pickup Time</span>
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
+                      <div>
+                        <div className="text-[9px] font-bold text-slate-500">Morning / Primary Pickup</div>
+                        <input
+                          type="time"
+                          required
+                          value={pickupTime}
+                          onChange={(e) => setPickupTime(e.target.value)}
+                          className="text-xs font-bold text-slate-900 bg-transparent focus:outline-hidden"
+                        />
+                      </div>
+                    </div>
+                    {corporateExtraTimes.map((tm, tIdx) => (
+                      <div
+                        key={`daily-tm-${tIdx}`}
+                        className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5"
+                      >
+                        <div>
+                          <div className="text-[9px] font-bold text-slate-500">Pickup Time {tIdx + 2}</div>
+                          <input
+                            type="time"
+                            value={tm}
+                            onChange={(e) =>
+                              setCorporateExtraTimes((prev) => prev.map((v, i) => (i === tIdx ? e.target.value : v)))
+                            }
+                            className="text-xs font-bold text-slate-900 bg-transparent focus:outline-hidden"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setCorporateExtraTimes((prev) => prev.filter((_, i) => i !== tIdx))}
+                          className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                          title="Remove pickup time"
+                        >
+                          <IconX className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : (
+            <>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">
@@ -1621,16 +1911,20 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-[11px] font-semibold text-slate-600">
-                    {uiTripTab === 'ROUND' || uiTripTab === 'TOUR' ? 'Departure Time' : 'Pickup Time'}{' '}
+                    {uiTripTab === 'ROUND' || uiTripTab === 'TOUR'
+                      ? 'Departure Time'
+                      : uiTripTab === 'CORPORATE'
+                      ? 'Primary Pickup Time'
+                      : 'Pickup Time'}{' '}
                     <span className="text-rose-500">*</span>
                   </label>
                   {uiTripTab === 'CORPORATE' && (
                     <button
                       type="button"
                       onClick={() => setCorporateExtraTimes((prev) => [...prev, '18:00'])}
-                      className="text-[10px] font-bold text-slate-700 hover:text-orange-600 cursor-pointer"
+                      className="inline-flex items-center space-x-0.5 px-2 py-0.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-[9.5px] font-bold cursor-pointer"
                     >
-                      + Add Time
+                      <span>+ Add Time</span>
                     </button>
                   )}
                 </div>
@@ -1714,30 +2008,44 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
               </div>
             )}
 
-            {/* Extra Pickup Times for Corporate */}
+            {/* Additional Pickup Times for Corporate Book Once */}
             {uiTripTab === 'CORPORATE' && corporateExtraTimes.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-200/80">
-                <span className="text-[10px] font-bold text-slate-600 uppercase">Extra Pickup Times:</span>
-                {corporateExtraTimes.map((tm, tIdx) => (
-                  <div key={`corp-tm-${tIdx}`} className="inline-flex items-center space-x-1 bg-white border border-slate-300 rounded-lg px-2 py-0.5">
-                    <input
-                      type="time"
-                      value={tm}
-                      onChange={(e) =>
-                        setCorporateExtraTimes((prev) => prev.map((v, i) => (i === tIdx ? e.target.value : v)))
-                      }
-                      className="text-xs font-medium focus:outline-hidden"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setCorporateExtraTimes((prev) => prev.filter((_, i) => i !== tIdx))}
-                      className="text-slate-400 hover:text-rose-600 cursor-pointer"
+              <div className="bg-white border border-slate-200 rounded-xl p-2.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold text-slate-600 uppercase">
+                    Additional Pickup Times ({corporateExtraTimes.length + 1} Total Rides)
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {corporateExtraTimes.map((tm, tIdx) => (
+                    <div
+                      key={`corp-tm-${tIdx}`}
+                      className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5"
                     >
-                      <IconX className="w-3 h-3" />
-                    </button>
-                  </div>
-                ))}
+                      <div>
+                        <div className="text-[9px] font-bold text-slate-500">Pickup {tIdx + 2}</div>
+                        <input
+                          type="time"
+                          value={tm}
+                          onChange={(e) =>
+                            setCorporateExtraTimes((prev) => prev.map((v, i) => (i === tIdx ? e.target.value : v)))
+                          }
+                          className="text-xs font-bold text-slate-900 bg-transparent focus:outline-hidden"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setCorporateExtraTimes((prev) => prev.filter((_, i) => i !== tIdx))}
+                        className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                      >
+                        <IconX className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
+            )}
+            </>
             )}
           </div>
 
