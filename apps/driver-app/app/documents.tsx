@@ -19,6 +19,7 @@ import {
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
+import * as FileSystem from 'expo-file-system';
 const getImagePicker = (): any => {
   try {
     const { requireOptionalNativeModule } = require('expo-modules-core');
@@ -38,6 +39,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AVAILABLE_LANGUAGES } from '../constants/languages';
 import { LanguagesMultiSelect } from '../components/LanguagesMultiSelect';
 import { LanguageSelectionModal } from '../components/LanguageSelectionModal';
+import { InAppCameraModal } from '../components/InAppCameraModal';
 import {
   isNewDriverLangPromptNeeded,
   markNewDriverLangPromptDone,
@@ -1150,11 +1152,31 @@ export default function DriverDocumentsUploadScreen() {
     setCalendarYear((y) => y + delta);
   };
 
+  const [cameraDocTarget, setCameraDocTarget] = useState<DocTarget | null>(null);
+
+  const handleInAppDocCapture = async (localUri: string) => {
+    const target = cameraDocTarget;
+    setCameraDocTarget(null);
+    if (!target) return;
+    let uri = localUri;
+    if (localUri.startsWith('file://') || localUri.startsWith('content://')) {
+      try {
+        const b64 = await FileSystem.readAsStringAsync(localUri, { encoding: FileSystem.EncodingType.Base64 });
+        if (b64) uri = `data:image/jpeg;base64,${b64}`;
+      } catch (_) {}
+    }
+    setDocUrl(target, uri);
+  };
+
   // Image Picker Helper
   const pickImage = async (
     target: DocTarget,
     mode: 'camera' | 'library'
   ) => {
+    if (mode === 'camera') {
+      setCameraDocTarget(target);
+      return;
+    }
     const ImagePicker = getImagePicker();
     if (!ImagePicker) {
       Alert.alert('Unavailable', 'Image picker is not available in this build.');
@@ -1170,22 +1192,12 @@ export default function DriverDocumentsUploadScreen() {
         aspect: isProfile ? [1, 1] : undefined,
       };
 
-      let result;
-      if (mode === 'camera') {
-        const { status } = await ImagePicker.requestCameraPermissionsAsync();
-        if (status !== 'granted') {
-          Alert.alert('Permission Denied', 'Camera access is required to take photo.');
-          return;
-        }
-        result = await ImagePicker.launchCameraAsync(pickerOptions);
-      } else {
-        const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (status !== 'granted') {
-          Alert.alert('Permission Denied', 'Photo library access is required.');
-          return;
-        }
-        result = await ImagePicker.launchImageLibraryAsync(pickerOptions);
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission Denied', 'Photo library access is required.');
+        return;
       }
+      const result = await ImagePicker.launchImageLibraryAsync(pickerOptions);
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
@@ -2877,6 +2889,19 @@ export default function DriverDocumentsUploadScreen() {
           await clearNewDriverFlag(cleanPhone);
           setIsLangModalOpen(false);
         }}
+      />
+
+      <InAppCameraModal
+        visible={cameraDocTarget !== null}
+        title={cameraDocTarget === 'profile' ? 'Driver Profile Photo' : 'Capture Document Photo'}
+        subtitle={
+          cameraDocTarget === 'profile'
+            ? 'Position your face clearly inside the frame'
+            : 'Hold document flat and capture clearly inside the frame'
+        }
+        initialFacing={cameraDocTarget === 'profile' ? 'front' : 'back'}
+        onCapture={handleInAppDocCapture}
+        onClose={() => setCameraDocTarget(null)}
       />
     </View>
   );

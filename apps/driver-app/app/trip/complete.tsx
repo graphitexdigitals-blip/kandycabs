@@ -28,6 +28,7 @@ import { driverApiClient } from '../../lib/api';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from '../../components/SafeLinearGradient';
 import { TripFlowHeader } from '../../components/TripFlowHeader';
+import { InAppCameraModal } from '../../components/InAppCameraModal';
 import { useTranslation } from 'react-i18next';
 import {
   setTripInProcess,
@@ -416,61 +417,34 @@ export default function DriverTripCompleteScreen() {
     }
   };
 
-  const handleOpenCamera = async () => {
-    try {
-      const { status } = await ImagePicker.requestCameraPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert(
-          t('complete_trip.permission_required'),
-          t('complete_trip.camera_permission_msg'),
-          [
-            { text: 'Use Gallery', onPress: handlePickGallery },
-            { text: 'OK', style: 'cancel' },
-          ]
-        );
-        return;
-      }
-      const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: false,
-        quality: 0.3,
-        base64: false,
-      });
-      if (!result.canceled && result.assets && result.assets.length > 0) {
-        const asset = result.assets[0];
-        const localUri = asset.uri;
-        setOdometerImageUri(localUri);
-        setOdometerPhotoAttached(true);
-        setError('');
-        // Lock location at the exact moment of photo capture
-        const latest = locationTracker.getCurrentCoordinates();
-        let locStamp: { lat: number; lng: number; time: string } | null = null;
-        if (latest.lat != null && latest.lng != null) {
-          locStamp = {
-            lat: latest.lat,
-            lng: latest.lng,
-            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-          };
-          setPhotoLocation(locStamp);
-        }
-        const id = bookingId || booking?.id;
-        if (id) {
-          setTripCompletionDraft(id, {
-            odometerImageUri: localUri,
-            photoLocation: locStamp,
-          });
-        }
-      }
-    } catch (err: any) {
-      Alert.alert(
-        t('complete_trip.camera_error'),
-        err.message || t('complete_trip.failed_open_camera'),
-        [
-          { text: 'Use Gallery', onPress: handlePickGallery },
-          { text: 'Cancel', style: 'cancel' },
-        ]
-      );
+  const [showCameraModal, setShowCameraModal] = useState(false);
+
+  const applyCapturedOdometerPhoto = (localUri: string) => {
+    setOdometerImageUri(localUri);
+    setOdometerPhotoAttached(true);
+    setError('');
+    // Lock location at the exact moment of photo capture
+    const latest = locationTracker.getCurrentCoordinates();
+    let locStamp: { lat: number; lng: number; time: string } | null = null;
+    if (latest.lat != null && latest.lng != null) {
+      locStamp = {
+        lat: latest.lat,
+        lng: latest.lng,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      };
+      setPhotoLocation(locStamp);
     }
+    const id = bookingId || booking?.id;
+    if (id) {
+      setTripCompletionDraft(id, {
+        odometerImageUri: localUri,
+        photoLocation: locStamp,
+      });
+    }
+  };
+
+  const handleOpenCamera = async () => {
+    setShowCameraModal(true);
   };
 
   const handleFillDemo = () => {
@@ -1628,6 +1602,18 @@ export default function DriverTripCompleteScreen() {
           </View>
         </View>
       </Modal>
+
+      <InAppCameraModal
+        visible={showCameraModal}
+        title={t('complete_trip.final_odometer_title', 'Final Odometer Photo')}
+        subtitle="Align ending odometer digits clearly inside the frame"
+        initialFacing="back"
+        onCapture={(uri) => {
+          applyCapturedOdometerPhoto(uri);
+          setShowCameraModal(false);
+        }}
+        onClose={() => setShowCameraModal(false)}
+      />
     </View>
   );
 }

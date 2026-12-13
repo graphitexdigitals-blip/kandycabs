@@ -14,6 +14,7 @@ import {
   KeyboardAvoidingView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as FileSystem from 'expo-file-system';
 const getImagePicker = (): any => {
   try {
     const { requireOptionalNativeModule } = require('expo-modules-core');
@@ -28,6 +29,7 @@ const getImagePicker = (): any => {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AVAILABLE_LANGUAGES } from '../constants/languages';
 import { LanguagesMultiSelect } from './LanguagesMultiSelect';
+import { InAppCameraModal } from './InAppCameraModal';
 
 interface DriverProfileModalProps {
   visible: boolean;
@@ -119,14 +121,32 @@ export function DriverProfileModal({
     }
   }, [visible, driver, isEditing]);
 
+  const [showCameraModal, setShowCameraModal] = useState(false);
+
+  const handleInAppProfileCapture = async (localUri: string) => {
+    setShowCameraModal(false);
+    let uri = localUri;
+    if (localUri.startsWith('file://') || localUri.startsWith('content://')) {
+      try {
+        const b64 = await FileSystem.readAsStringAsync(localUri, { encoding: FileSystem.EncodingType.Base64 });
+        if (b64) uri = `data:image/jpeg;base64,${b64}`;
+      } catch (_) {}
+    }
+    setProfilePhoto(uri);
+    setIsEditing(true);
+  };
+
   const openPicker = async (source: 'camera' | 'gallery') => {
+    if (source === 'camera') {
+      setShowCameraModal(true);
+      return;
+    }
     const ImagePicker = getImagePicker();
     if (!ImagePicker) {
       Alert.alert('Unavailable', 'Image picker is not available in this build.');
       return;
     }
     try {
-      let result;
       const options: any = {
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
@@ -135,21 +155,12 @@ export function DriverProfileModal({
         base64: true,
       };
 
-      if (source === 'camera') {
-        const { status } = await ImagePicker.requestCameraPermissionsAsync();
-        if (status !== 'granted') {
-          Alert.alert('Permission Needed', 'Please allow camera access to take your profile selfie.');
-          return;
-        }
-        result = await ImagePicker.launchCameraAsync(options);
-      } else {
-        const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (status !== 'granted') {
-          Alert.alert('Permission Needed', 'Please allow photo library access to choose your profile photo.');
-          return;
-        }
-        result = await ImagePicker.launchImageLibraryAsync(options);
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission Needed', 'Please allow photo library access to choose your profile photo.');
+        return;
       }
+      const result = await ImagePicker.launchImageLibraryAsync(options);
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
@@ -587,6 +598,15 @@ export function DriverProfileModal({
             <View style={{ height: 40 }} />
           </ScrollView>
         </KeyboardAvoidingView>
+
+        <InAppCameraModal
+          visible={showCameraModal}
+          title="Driver Profile Photo"
+          subtitle="Position your face clearly inside the frame"
+          initialFacing="front"
+          onCapture={handleInAppProfileCapture}
+          onClose={() => setShowCameraModal(false)}
+        />
       </View>
     </Modal>
   );

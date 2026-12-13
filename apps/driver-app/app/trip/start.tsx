@@ -19,6 +19,7 @@ import {
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
+import * as FileSystem from 'expo-file-system';
 import { locationTracker } from '../../lib/location-tracker';
 import { reverseGeocodeAddress } from '../../lib/reverse-geocoding';
 import { driverApiClient } from '../../lib/api';
@@ -40,6 +41,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from '../../components/SafeLinearGradient';
 import { TripFlowHeader } from '../../components/TripFlowHeader';
+import { InAppCameraModal } from '../../components/InAppCameraModal';
 import { SlideToAccept } from '../../components/SlideToAccept';
 import { useTranslation } from 'react-i18next';
 
@@ -409,47 +411,12 @@ export default function DriverTripStartScreen() {
   const step2AttachedCount = isOdometerDone ? 1 : 0;
   const isStep2Done = isOdometerDone;
 
+  const [cameraTarget, setCameraTarget] = useState<
+    { kind: 'selfie' } | { kind: 'odometer' } | { kind: 'inspection'; index: number } | null
+  >(null);
+
   const handlePickInspectionPhoto = async (index: number) => {
-    try {
-      const { status } = await ImagePicker.requestCameraPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert('Permission Denied', 'Camera access is required to capture vehicle photo.');
-        return;
-      }
-
-      const pickerOptions: ImagePicker.ImagePickerOptions = {
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        quality: 0.3,
-        base64: true,
-        allowsEditing: false,
-      };
-
-      const result = await ImagePicker.launchCameraAsync(pickerOptions);
-
-      if (!result.canceled && result.assets && result.assets.length > 0) {
-        const asset = result.assets[0];
-        const dataUri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
-        setInspectionPhotos((prev) => {
-          const next = [...prev];
-          next[index] = dataUri;
-          if (bookingId) {
-            setTripStartDraft(bookingId, { inspectionPhotos: next });
-          }
-          return next;
-        });
-
-        // Automatically slide to next attachment
-        if (currentVerificationStep === 1) {
-          if (index < 4) {
-            setActiveAttachmentIdx(index + 2);
-          }
-        } else if (index < 6) {
-          setActiveAttachmentIdx(index + 1);
-        }
-      }
-    } catch (err: any) {
-      Alert.alert('Error', err.message || 'Failed to capture vehicle photo');
-    }
+    setCameraTarget({ kind: 'inspection', index });
   };
 
   const handleInspectionOptions = (index: number) => {
@@ -522,88 +489,81 @@ export default function DriverTripStartScreen() {
   };
 
   const handleOpenCamera = async () => {
-    try {
-      const { status } = await ImagePicker.requestCameraPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert('Permission Required', 'Camera permission is required to capture odometer photo.');
-        return;
-      }
-      const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: false,
-        quality: 0.3,
-        base64: true,
-      });
-      if (!result.canceled && result.assets && result.assets.length > 0) {
-        const asset = result.assets[0];
-        const dataUri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
-        setOdometerImageUri(dataUri);
-        setOdometerPhotoAttached(true);
-        runOdometerOcr(dataUri);
-        // Lock location at the exact moment of photo capture
-        const latest = locationTracker.getCurrentCoordinates();
-        let locStamp: { lat: number; lng: number; time: string } | null = null;
-        if (latest.lat != null && latest.lng != null) {
-          locStamp = {
-            lat: latest.lat,
-            lng: latest.lng,
-            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-          };
-          setPhotoLocation(locStamp);
-        }
-        if (bookingId) {
-          setTripStartDraft(bookingId, {
-            odometerImageUri: dataUri,
-            photoLocation: locStamp,
-          });
-        }
-      }
-    } catch (err: any) {
-      Alert.alert('Camera Error', err.message || 'Failed to open camera');
-    }
+    setCameraTarget({ kind: 'odometer' });
   };
 
   const handleOpenSelfieCamera = async () => {
-    try {
-      const { status } = await ImagePicker.requestCameraPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert('Permission Required', 'Camera permission is required to capture driver selfie.');
-        return;
-      }
+    setCameraTarget({ kind: 'selfie' });
+  };
 
-      const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: false,
-        quality: 0.35,
-        base64: true,
-        cameraType: ImagePicker.CameraType.front,
-      });
+  const handleInAppCameraCapture = async (localUri: string) => {
+    const target = cameraTarget;
+    setCameraTarget(null);
+    if (!target) return;
 
-      if (!result.canceled && result.assets && result.assets.length > 0) {
-        const asset = result.assets[0];
-        const dataUri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
-        setDriverSelfieUri(dataUri);
-        const latest = locationTracker.getCurrentCoordinates();
-        let locStamp: { lat: number; lng: number; time: string } | null = null;
-        if (latest.lat != null && latest.lng != null) {
-          locStamp = {
-            lat: latest.lat,
-            lng: latest.lng,
-            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-          };
-          setSelfieLocation(locStamp);
-        }
-        if (currentVerificationStep === 1) {
-          setActiveAttachmentIdx(1);
-        } else {
-          setActiveAttachmentIdx(6);
-        }
+    let resolvedUri = localUri;
+    if (target.kind === 'odometer' && (localUri.startsWith('file://') || localUri.startsWith('content://'))) {
+      try {
+        const b64 = await FileSystem.readAsStringAsync(localUri, { encoding: FileSystem.EncodingType.Base64 });
+        if (b64) resolvedUri = `data:image/jpeg;base64,${b64}`;
+      } catch (_) {}
+    }
+
+    if (target.kind === 'inspection') {
+      const index = target.index;
+      setInspectionPhotos((prev) => {
+        const next = [...prev];
+        next[index] = resolvedUri;
         if (bookingId) {
-          setVerifiedSelfie(bookingId, dataUri, locStamp);
+          setTripStartDraft(bookingId, { inspectionPhotos: next });
         }
+        return next;
+      });
+      if (currentVerificationStep === 1) {
+        if (index < 4) setActiveAttachmentIdx(index + 2);
+      } else if (index < 6) {
+        setActiveAttachmentIdx(index + 1);
       }
-    } catch (err: any) {
-      Alert.alert('Camera Error', err.message || 'Failed to open front camera');
+    } else if (target.kind === 'odometer') {
+      setOdometerImageUri(resolvedUri);
+      setOdometerPhotoAttached(true);
+      runOdometerOcr(resolvedUri);
+      const latest = locationTracker.getCurrentCoordinates();
+      let locStamp: { lat: number; lng: number; time: string } | null = null;
+      if (latest.lat != null && latest.lng != null) {
+        locStamp = {
+          lat: latest.lat,
+          lng: latest.lng,
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        };
+        setPhotoLocation(locStamp);
+      }
+      if (bookingId) {
+        setTripStartDraft(bookingId, {
+          odometerImageUri: resolvedUri,
+          photoLocation: locStamp,
+        });
+      }
+    } else if (target.kind === 'selfie') {
+      setDriverSelfieUri(resolvedUri);
+      const latest = locationTracker.getCurrentCoordinates();
+      let locStamp: { lat: number; lng: number; time: string } | null = null;
+      if (latest.lat != null && latest.lng != null) {
+        locStamp = {
+          lat: latest.lat,
+          lng: latest.lng,
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        };
+        setSelfieLocation(locStamp);
+      }
+      if (currentVerificationStep === 1) {
+        setActiveAttachmentIdx(1);
+      } else {
+        setActiveAttachmentIdx(6);
+      }
+      if (bookingId) {
+        setVerifiedSelfie(bookingId, resolvedUri, locStamp);
+      }
     }
   };
 
@@ -1396,6 +1356,27 @@ export default function DriverTripStartScreen() {
           </TouchableOpacity>
         </View>
       )}
+
+      <InAppCameraModal
+        visible={cameraTarget !== null}
+        title={
+          cameraTarget?.kind === 'selfie'
+            ? 'Driver Cabin Selfie'
+            : cameraTarget?.kind === 'odometer'
+            ? 'Starting Odometer Photo'
+            : 'Vehicle Verification Photo'
+        }
+        subtitle={
+          cameraTarget?.kind === 'selfie'
+            ? 'Position your face & cabin clearly'
+            : cameraTarget?.kind === 'odometer'
+            ? 'Align odometer digits clearly inside the frame'
+            : 'Capture a clear photo inside the frame'
+        }
+        initialFacing={cameraTarget?.kind === 'selfie' ? 'front' : 'back'}
+        onCapture={handleInAppCameraCapture}
+        onClose={() => setCameraTarget(null)}
+      />
     </View>
   );
 }
