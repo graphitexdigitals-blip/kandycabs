@@ -40,6 +40,13 @@ export default function AdminLiveMapPage() {
   const [loading, setLoading] = useState(true);
   const [driverLocations, setDriverLocations] = useState<Record<string, string>>({});
   const [isFleetDrawerOpen, setIsFleetDrawerOpen] = useState(false);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  // Re-evaluate live GPS freshness every 15s so inactive/closed apps disappear from the map automatically
+  useEffect(() => {
+    const t = setInterval(() => setNowMs(Date.now()), 15000);
+    return () => clearInterval(t);
+  }, []);
 
   // Close drawer on ESC key
   useEffect(() => {
@@ -213,11 +220,20 @@ export default function AdminLiveMapPage() {
   }, [selectedDriver]);
 
   // Helper checks for true trip in progress vs idle vs offline vs pending review
+  const LIVE_GPS_STALE_MS = 2 * 60 * 1000; // 2 minutes freshness window
   const isDriverApproved = (d: DriverMapMarker) => d.verificationStatus === 'APPROVED';
   const isDriverOnline = (d: DriverMapMarker) => Boolean(d.onlineStatus);
   const isDriverOnTrip = (d: DriverMapMarker) => d.assignedBookings.some((b) => b.status === 'TRIP_STARTED');
   const isDriverEnRoute = (d: DriverMapMarker) =>
     !isDriverOnTrip(d) && d.assignedBookings.some((b) => b.status === 'DRIVER_EN_ROUTE');
+  const isDriverLiveGpsActive = (d: DriverMapMarker) => {
+    if (typeof d.currentLat !== 'number' || typeof d.currentLng !== 'number') return false;
+    if (!isDriverOnline(d) && !isDriverOnTrip(d) && !isDriverEnRoute(d)) return false;
+    if (!d.lastPingAt) return false;
+    const pingTs = new Date(d.lastPingAt).getTime();
+    if (isNaN(pingTs)) return false;
+    return nowMs - pingTs <= LIVE_GPS_STALE_MS;
+  };
   const isDriverAvailable = (d: DriverMapMarker) =>
     isDriverApproved(d) && isDriverOnline(d) && !isDriverOnTrip(d) && !isDriverEnRoute(d);
 
@@ -266,6 +282,9 @@ export default function AdminLiveMapPage() {
     return true;
   });
 
+  // Only plot drivers whose app is actively in use with a fresh live GPS ping (never show old/stale locations)
+  const liveMapDrivers: DriverMapMarker[] = filteredDrivers.filter((d) => isDriverLiveGpsActive(d));
+
   const availableCount = drivers.filter((d) => isDriverAvailable(d)).length;
   const idleCount = availableCount;
   const onTripCount = drivers.filter((d) => isDriverOnTrip(d) || isDriverEnRoute(d)).length;
@@ -312,8 +331,8 @@ export default function AdminLiveMapPage() {
       {/* Main Map Area - Full Screen & Immersive */}
       <div className="flex-1 relative w-full h-[calc(100vh-105px)] min-h-[500px] overflow-hidden bg-slate-100">
         <LiveLeafletMap
-          drivers={filteredDrivers}
-          selectedDriver={selectedDriver}
+          drivers={liveMapDrivers}
+          selectedDriver={selectedDriver && isDriverLiveGpsActive(selectedDriver) ? selectedDriver : null}
           onSelectDriver={(d) => {
             setSelectedDriver(d);
             if (d) {
