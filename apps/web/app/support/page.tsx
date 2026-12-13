@@ -420,7 +420,7 @@ export default function SupportPage() {
               </p>
             </div>
             <a
-              href="https://wa.me/919481086058?text=Hello%20Kandy%20Cabs,%20I%20need%20assistance%20with%20my%20booking"
+              href="https://wa.me/919008090090?text=Hello%20Kandy%20Cabs,%20I%20need%20assistance%20with%20my%20booking"
               target="_blank"
               rel="noopener noreferrer"
               className="w-full bg-[#162232] hover:bg-slate-800 text-white font-bold text-[10.5px] sm:text-xs py-2 sm:py-2.5 px-1 rounded-lg sm:rounded-xl text-center transition-colors block truncate"

@@ -362,7 +362,7 @@ export default function ProfileScreen() {
   };
 
   const handleWhatsApp = () => {
-    Linking.openURL('https://wa.me/919008890090?text=Hello%20Kandy%20Cabs%2C%20I%20need%20assistance%20with%20my%20account.');
+    Linking.openURL('https://wa.me/919008090090?text=Hello%20Kandy%20Cabs%2C%20I%20need%20assistance%20with%20my%20account.');
   };
 
   const handleAppSupportCall = () => {
@@ -709,7 +709,7 @@ export default function ProfileScreen() {
                   </View>
                   <View style={styles.actionTextCol}>
                     <Text style={styles.actionItemTitle}>{t('profile.whatsappSupport')}</Text>
-                    <Text style={styles.supportNumberText}>+91 90088 90090 ({t('profile.instantChat', { defaultValue: 'Instant Chat' })})</Text>
+                    <Text style={styles.supportNumberText}>+91 90080 90090 ({t('profile.instantChat', { defaultValue: 'Instant Chat' })})</Text>
                   </View>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color="#cbd5e1" />

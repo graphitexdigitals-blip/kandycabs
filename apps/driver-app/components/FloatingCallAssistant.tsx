@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export const FLOATING_FOOTER_HEIGHT = 60;
 
-const WHATSAPP_NUMBER = '919008890090';
+const WHATSAPP_NUMBER = '919008090090';
 const HELPLINE_PHONE = '+919900887777';
 const TECH_SUPPORT_PHONE = '+919187336058';
 

@@ -1945,7 +1945,7 @@ export default function SelectCabScreen() {
                     const text = encodeURIComponent(
                       `Hello Kandy Cabs, I would like to inquire & book ${pendingFleetItem?.item.name || 'Large Vehicle'} for trip from ${typeof pickup === 'string' ? pickup : ''} to ${typeof drop === 'string' ? drop : ''} on ${pickupDate}. Please provide immediate availability and customized quote.`
                     );
-                    Linking.openURL(`https://wa.me/919606998846?text=${text}`);
+                    Linking.openURL(`https://wa.me/919008090090?text=${text}`);
                   }}
                   activeOpacity={0.85}
                 >

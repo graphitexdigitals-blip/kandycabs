@@ -3478,7 +3478,7 @@ export default function DriverDashboardScreen() {
             {/* WhatsApp Card */}
             <TouchableOpacity
               style={styles.supportActionCardWhite}
-              onPress={() => Linking.openURL('https://wa.me/919880933504?text=Hello%20Kandy%20Cabs%20Driver%20Support')}
+              onPress={() => Linking.openURL('https://wa.me/919008090090?text=Hello%20Kandy%20Cabs%20Driver%20Support')}
               activeOpacity={0.8}
             >
               <View style={styles.supportActionIconCircleEmerald}>

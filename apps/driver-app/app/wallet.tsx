@@ -496,8 +496,8 @@ export default function DriverWalletScreen() {
     const text = selectedTx
       ? encodeURIComponent(`Hello Kandy Cabs Support, I would like to dispute/inquire about the fine/deduction on Trip ${selectedTx.bookingRef || selectedTx.id} of ₹${Math.abs(selectedTx.amount)}. Reason: ${selectedTx.title}`)
       : encodeURIComponent('Hello Kandy Cabs Support, I have a question regarding my Driver Wallet balance and fines.');
-    Linking.openURL(`whatsapp://send?phone=919008890090&text=${text}`).catch(() => {
-      Linking.openURL(`https://wa.me/919008890090?text=${text}`);
+    Linking.openURL(`whatsapp://send?phone=919008090090&text=${text}`).catch(() => {
+      Linking.openURL(`https://wa.me/919008090090?text=${text}`);
     });
   };
 

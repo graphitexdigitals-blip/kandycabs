@@ -383,7 +383,7 @@ export default function SupportScreen() {
                 <Ionicons name="logo-whatsapp" size={19} color="#ffffff" />
               </View>
               <Text style={styles.contactCardTitle} numberOfLines={1} adjustsFontSizeToFit={true} minimumFontScale={0.75}>{t('support.whatsapp', { defaultValue: 'WhatsApp' })}</Text>
-              <Text style={styles.contactCardValue} numberOfLines={1} adjustsFontSizeToFit={true} minimumFontScale={0.75}>9008890090</Text>
+              <Text style={styles.contactCardValue} numberOfLines={1} adjustsFontSizeToFit={true} minimumFontScale={0.75}>9008090090</Text>
             </TouchableOpacity>
 
             {/* Small Divider Line */}
