@@ -74,19 +74,44 @@ import {
 
 export function parseViaStops(booking: any): string[] {
   if (!booking) return [];
-  if (Array.isArray(booking.viaStops) && booking.viaStops.length > 0) {
-    return booking.viaStops
-      .map((s: any) => (typeof s === 'string' ? s : (s?.label || s?.address || s?.name || '')))
-      .filter((s: string) => s && s.trim().length > 0);
+  const extractFromList = (list: any[]): string[] =>
+    list
+      .map((s: any) =>
+        typeof s === 'string'
+          ? s
+          : s?.label || s?.address || s?.name || s?.location || s?.place || ''
+      )
+      .map((s: string) => s.trim())
+      .filter((s: string) => s.length > 0);
+
+  const candidates = [booking.viaStops, booking.stops, booking.intermediateStops, booking.waypoints];
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate) && candidate.length > 0) {
+      const res = extractFromList(candidate);
+      if (res.length > 0) return res;
+    }
+    if (typeof candidate === 'string' && candidate.trim().length > 0) {
+      try {
+        const parsed = JSON.parse(candidate);
+        if (Array.isArray(parsed)) {
+          const res = extractFromList(parsed);
+          if (res.length > 0) return res;
+        }
+      } catch (_) {
+        const parts = candidate.includes('➔')
+          ? candidate.split('➔')
+          : candidate.includes('->')
+          ? candidate.split('->')
+          : candidate.split(',');
+        const res = parts.map((s: string) => s.trim()).filter((s: string) => s.length > 0);
+        if (res.length > 0) return res;
+      }
+    }
   }
-  if (Array.isArray(booking.stops) && booking.stops.length > 0) {
-    return booking.stops
-      .map((s: any) => (typeof s === 'string' ? s : (s?.label || s?.address || s?.name || '')))
-      .filter((s: string) => s && s.trim().length > 0);
-  }
-  const texts = [booking.specialRequirements, booking.notes].filter(Boolean);
+
+  const texts = [booking.specialRequirements, booking.specialRequests, booking.notes].filter(Boolean);
   for (const t of texts) {
-    const match = String(t).match(/(?:Intermediate Stops|Via Stops(?:\s*\(\d+\))?|Via)\s*:\s*([^|;\n]+)/i);
+    const match = String(t).match(/(?:Intermediate Stops|Via Stops(?:\s*\(\d+\))?|Stops(?:\s*\(\d+\))?|Via)\s*:\s*([^|;\n]+)/i);
     if (match && match[1]) {
       const parts = match[1].includes('➔')
         ? match[1].split('➔')

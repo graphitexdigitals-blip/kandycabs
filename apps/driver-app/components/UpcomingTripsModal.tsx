@@ -41,24 +41,52 @@ function parseSafeDate(val?: string | Date | null): Date | null {
 
 function parseViaStops(booking: any): string[] {
   if (!booking) return [];
-  if (Array.isArray(booking.viaStops) && booking.viaStops.length > 0) {
-    return booking.viaStops
-      .map((s: any) => (typeof s === 'string' ? s : s?.address || s?.name || ''))
-      .filter((s: string) => s.trim().length > 0);
-  }
-  if (typeof booking.viaStops === 'string' && booking.viaStops.trim().length > 0) {
-    try {
-      const parsed = JSON.parse(booking.viaStops);
-      if (Array.isArray(parsed)) {
-        return parsed
-          .map((s: any) => (typeof s === 'string' ? s : s?.address || s?.name || ''))
-          .filter((s: string) => s.trim().length > 0);
+  const extractFromList = (list: any[]): string[] =>
+    list
+      .map((s: any) =>
+        typeof s === 'string'
+          ? s
+          : s?.label || s?.address || s?.name || s?.location || s?.place || ''
+      )
+      .map((s: string) => s.trim())
+      .filter((s: string) => s.length > 0);
+
+  const candidates = [booking.viaStops, booking.stops, booking.intermediateStops, booking.waypoints];
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate) && candidate.length > 0) {
+      const res = extractFromList(candidate);
+      if (res.length > 0) return res;
+    }
+    if (typeof candidate === 'string' && candidate.trim().length > 0) {
+      try {
+        const parsed = JSON.parse(candidate);
+        if (Array.isArray(parsed)) {
+          const res = extractFromList(parsed);
+          if (res.length > 0) return res;
+        }
+      } catch (_) {
+        const parts = candidate.includes('➔')
+          ? candidate.split('➔')
+          : candidate.includes('->')
+          ? candidate.split('->')
+          : candidate.split(',');
+        const res = parts.map((s: string) => s.trim()).filter((s: string) => s.length > 0);
+        if (res.length > 0) return res;
       }
-    } catch (_) {
-      return booking.viaStops
-        .split(',')
-        .map((s: string) => s.trim())
-        .filter((s: string) => s.length > 0);
+    }
+  }
+
+  const texts = [booking.specialRequirements, booking.specialRequests, booking.notes].filter(Boolean);
+  for (const t of texts) {
+    const match = String(t).match(/(?:Intermediate Stops|Via Stops(?:\s*\(\d+\))?|Stops(?:\s*\(\d+\))?|Via)\s*:\s*([^|;\n]+)/i);
+    if (match && match[1]) {
+      const parts = match[1].includes('➔')
+        ? match[1].split('➔')
+        : match[1].includes('->')
+        ? match[1].split('->')
+        : match[1].split(',');
+      const res = parts.map((p) => p.trim()).filter(Boolean);
+      if (res.length > 0) return res;
     }
   }
   return [];
@@ -1267,9 +1295,10 @@ export function UpcomingTripCard({
                 style={[styles.viewAssignedTripBtn, { flex: 7 }]}
                 onPress={() => {
                   const customerName = trip?.customer?.user?.fullName || trip?.customer?.name || trip?.customerName || trip?.passengerName || 'Customer';
+                  const stopsLine = viaStopsList.length > 0 ? `\nStops (${viaStopsList.length}): ${viaStopsList.join(' → ')}` : '';
                   Alert.alert(
                     `Trip: ${trip?.humanReadableRef || 'Details'}`,
-                    `Customer: ${customerName}\nPickup: ${trip?.pickupAddress || '--'}\nDrop: ${trip?.dropAddress || '--'}\nDistance: ${trip?.distanceKm || '--'} km\nScheduled: ${pickupDateFormatted} ${pickupTimeFormatted}\nTrip Type: ${tripTypeDisplay}\nVehicle Charges: ₹${activeVehicleCharges.toLocaleString('en-IN')}\nChauffeur Allowance: ₹${activeAllowance.toLocaleString('en-IN')}\nTotal Amount: ₹${activeVendorCost.toLocaleString('en-IN')}`
+                    `Customer: ${customerName}\nPickup: ${trip?.pickupAddress || '--'}${stopsLine}\nDrop: ${trip?.dropAddress || '--'}\nDistance: ${trip?.distanceKm || '--'} km\nScheduled: ${pickupDateFormatted} ${pickupTimeFormatted}\nTrip Type: ${tripTypeDisplay}\nVehicle Charges: ₹${activeVehicleCharges.toLocaleString('en-IN')}\nChauffeur Allowance: ₹${activeAllowance.toLocaleString('en-IN')}\nTotal Amount: ₹${activeVendorCost.toLocaleString('en-IN')}`
                   );
                 }}
                 activeOpacity={0.85}

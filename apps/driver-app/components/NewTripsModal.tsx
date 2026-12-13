@@ -48,6 +48,59 @@ export function NewTripsPinIcon({
   );
 }
 
+function parseViaStops(booking: any): string[] {
+  if (!booking) return [];
+  const extractFromList = (list: any[]): string[] =>
+    list
+      .map((s: any) =>
+        typeof s === 'string'
+          ? s
+          : s?.label || s?.address || s?.name || s?.location || s?.place || ''
+      )
+      .map((s: string) => s.trim())
+      .filter((s: string) => s.length > 0);
+
+  const candidates = [booking.viaStops, booking.stops, booking.intermediateStops, booking.waypoints];
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate) && candidate.length > 0) {
+      const res = extractFromList(candidate);
+      if (res.length > 0) return res;
+    }
+    if (typeof candidate === 'string' && candidate.trim().length > 0) {
+      try {
+        const parsed = JSON.parse(candidate);
+        if (Array.isArray(parsed)) {
+          const res = extractFromList(parsed);
+          if (res.length > 0) return res;
+        }
+      } catch (_) {
+        const parts = candidate.includes('➔')
+          ? candidate.split('➔')
+          : candidate.includes('->')
+          ? candidate.split('->')
+          : candidate.split(',');
+        const res = parts.map((s: string) => s.trim()).filter((s: string) => s.length > 0);
+        if (res.length > 0) return res;
+      }
+    }
+  }
+
+  const texts = [booking.specialRequirements, booking.specialRequests, booking.notes].filter(Boolean);
+  for (const t of texts) {
+    const match = String(t).match(/(?:Intermediate Stops|Via Stops(?:\s*\(\d+\))?|Stops(?:\s*\(\d+\))?|Via)\s*:\s*([^|;\n]+)/i);
+    if (match && match[1]) {
+      const parts = match[1].includes('➔')
+        ? match[1].split('➔')
+        : match[1].includes('->')
+        ? match[1].split('->')
+        : match[1].split(',');
+      const res = parts.map((p) => p.trim()).filter(Boolean);
+      if (res.length > 0) return res;
+    }
+  }
+  return [];
+}
+
 interface NewTripsModalProps {
   visible: boolean;
   onClose: () => void;
@@ -371,6 +424,21 @@ export function NewTripsModal({
                             <Text style={styles.locationTitle}>{b?.pickupAddress || 'Pickup Location'}</Text>
                           </View>
                         </View>
+
+                        {/* Intermediate Stops */}
+                        {parseViaStops(b).map((stopName: string, stopIdx: number) => (
+                          <React.Fragment key={`new-stop-${stopIdx}`}>
+                            <View style={styles.dashedTrail} />
+                            <View style={styles.stepPoint}>
+                              <View style={styles.stopNumCircle}>
+                                <Text style={styles.stopNumText}>{stopIdx + 1}</Text>
+                              </View>
+                              <View style={styles.stepTextGroup}>
+                                <Text style={styles.locationTitle}>{stopName}</Text>
+                              </View>
+                            </View>
+                          </React.Fragment>
+                        ))}
 
                         {/* Connector line */}
                         <View style={styles.dashedTrail} />
@@ -864,6 +932,20 @@ export function NewTripsModal({
                         </Text>
                       </View>
                     </View>
+                    {parseViaStops(selectedTripDetails?.booking).map((stopName: string, stopIdx: number) => (
+                      <React.Fragment key={`detail-stop-${stopIdx}`}>
+                        <View style={styles.dashedTrail} />
+                        <View style={styles.stepPoint}>
+                          <View style={styles.stopNumCircle}>
+                            <Text style={styles.stopNumText}>{stopIdx + 1}</Text>
+                          </View>
+                          <View style={styles.stepTextGroup}>
+                            <Text style={styles.detailsLocationLabel}>Stop {stopIdx + 1}</Text>
+                            <Text style={styles.locationTitle}>{stopName}</Text>
+                          </View>
+                        </View>
+                      </React.Fragment>
+                    ))}
                     <View style={styles.dashedTrail} />
                     <View style={styles.stepPoint}>
                       <Ionicons name="location-sharp" size={16} color="#dc2626" style={styles.dropPin} />
@@ -1261,6 +1343,22 @@ const styles = StyleSheet.create({
     borderColor: '#475569',
     marginLeft: 8,
     marginVertical: 2,
+  },
+  stopNumCircle: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#fef3c7',
+    borderWidth: 1.5,
+    borderColor: '#f59e0b',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  stopNumText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#92400e',
   },
 
   /* Customer Requirements */
