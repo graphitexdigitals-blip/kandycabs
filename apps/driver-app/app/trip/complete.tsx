@@ -81,6 +81,18 @@ export default function DriverTripCompleteScreen() {
     bookingId ? getTripStartDraft(bookingId)?.booking || null : null
   );
   const [finalOdometer, setFinalOdometer] = useState('');
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, () => setKeyboardOpen(true));
+    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardOpen(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
   const [odometerImageUri, setOdometerImageUri] = useState<string | null>(null);
   const [odometerPhotoAttached, setOdometerPhotoAttached] = useState(false);
   const [nhTollAmount, setNhTollAmount] = useState('');
@@ -1052,8 +1064,17 @@ export default function DriverTripCompleteScreen() {
         </View>
       </ScrollView>
 
-      {/* Pinned Bottom Complete CTA Bar */}
-      <View style={styles.bottomBar}>
+      {/* Pinned Bottom Complete CTA Bar (fixed at bottom; hidden cleanly while keypad is open) */}
+      <View
+        pointerEvents={keyboardOpen ? 'none' : 'auto'}
+        style={[
+          styles.bottomBar,
+          {
+            opacity: keyboardOpen ? 0 : 1,
+            transform: [{ translateY: keyboardOpen ? 120 : 0 }],
+          },
+        ]}
+      >
         <TouchableOpacity
           style={[
             styles.yellowPrimaryButton,
@@ -1709,7 +1730,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 14,
     paddingTop: 10,
-    paddingBottom: 10,
+    paddingBottom: 96,
   },
   errorContainer: {
     flexDirection: 'row',
@@ -2923,6 +2944,11 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   bottomBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 30,
     backgroundColor: '#ffffff',
     paddingHorizontal: 16,
     paddingTop: 10,
