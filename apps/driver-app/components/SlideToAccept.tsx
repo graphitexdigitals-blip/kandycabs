@@ -246,7 +246,7 @@ export function SlideToAccept({
 const styles = StyleSheet.create({
   container: {
     width: '100%',
-    marginVertical: 4,
+    marginVertical: 2,
   },
   trackShadowContainer: {
     width: '100%',

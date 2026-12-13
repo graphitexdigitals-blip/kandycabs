@@ -1413,9 +1413,9 @@ const styles = StyleSheet.create({
   },
   topSliderBar: {
     backgroundColor: '#ffffff',
-    paddingHorizontal: 10,
-    paddingTop: 6,
-    paddingBottom: 6,
+    paddingHorizontal: 4,
+    paddingTop: 2,
+    paddingBottom: 2,
     borderBottomWidth: 1,
     borderBottomColor: '#e2e8f0',
     zIndex: 20,
