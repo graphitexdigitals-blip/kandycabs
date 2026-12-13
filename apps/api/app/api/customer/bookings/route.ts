@@ -14,7 +14,7 @@ import {
 } from '@kandy-cabs/shared';
 import { calculateRouteDistance } from '@/lib/distance';
 import { geocodeAddressServer, resolveStopsCoordinates } from '@/lib/geocode';
-import { isSessionSuperceded, resolveCustomerSession } from '@/lib/auth';
+import { resolveCustomerSession } from '@/lib/auth';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 import { recordCouponUsage } from '@/lib/couponStore';
 
@@ -64,17 +64,8 @@ export async function POST(req: NextRequest) {
       );
       return setCorsHeaders(res);
     }
-    if (isSessionSuperceded(payload, user)) {
-      const res = NextResponse.json(
-        {
-          error: 'SESSION_TERMINATED',
-          code: 'SESSION_TERMINATED',
-          message: 'You have been logged out because this account was logged into another device. Please log in again.',
-        },
-        { status: 401 }
-      );
-      return setCorsHeaders(res);
-    }
+
+    // NOTE: Single-device enforcement applies ONLY to Driver App, never Customer App.
 
     // Ensure customer record exists
     let customer = user.customer;

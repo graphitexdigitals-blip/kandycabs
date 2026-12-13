@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
 import { verifyAuthToken, BookingStatus, UserRole } from '@kandy-cabs/shared';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
-import { isSessionSuperceded, resolveCustomerSession } from '@/lib/auth';
+import { resolveCustomerSession } from '@/lib/auth';
 import { resolveStoredAssetUrl } from '@/lib/supabase-storage';
 
 export const dynamic = 'force-dynamic';
@@ -47,17 +47,7 @@ export async function GET(req: NextRequest) {
       return setCorsHeaders(res);
     }
 
-    if (isSessionSuperceded(payload, user)) {
-      const res = NextResponse.json(
-        {
-          error: 'SESSION_TERMINATED',
-          code: 'SESSION_TERMINATED',
-          message: 'You have been logged out because this account was logged into another device. Please log in again.',
-        },
-        { status: 401 }
-      );
-      return setCorsHeaders(res);
-    }
+    // NOTE: Single-device enforcement applies ONLY to Driver App, never Customer App.
 
     let customer = user.customer;
     if (!customer) {
