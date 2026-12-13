@@ -1846,7 +1846,7 @@ export default function AdminBookingsPage() {
                 );
               })()}
 
-              {/* 1. Pre-Trip Verification & Vehicle Condition (5 Photos) */}
+              {/* 1. Pre-Trip Verification & Vehicle Condition (4 Photos) */}
               {(() => {
                 const verificationData = getTripVerificationPhotos(galleryBooking);
                 return (
@@ -1855,15 +1855,15 @@ export default function AdminBookingsPage() {
                       <div className="flex items-center space-x-1.5">
                         <IconCar className="w-4 h-4 text-indigo-600 shrink-0" />
                         <h4 className="text-[11px] sm:text-xs font-black uppercase text-slate-800 tracking-wider">
-                          Pre-Trip Verification & Vehicle Condition (5 Photos)
+                          Pre-Trip Verification & Vehicle Condition ({verificationData.totalCount} Photos)
                         </h4>
                       </div>
                       <span className="text-[10px] sm:text-[11px] font-bold text-slate-500 whitespace-nowrap">
-                        {verificationData.uploadedCount} of 5 Uploaded
+                        {verificationData.uploadedCount} of {verificationData.totalCount} Uploaded
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 sm:gap-2.5">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
                       {verificationData.photos.map((item) => {
                         const photoUrl = item.url;
                         return (

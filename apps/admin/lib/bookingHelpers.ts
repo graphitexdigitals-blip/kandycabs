@@ -295,14 +295,31 @@ export interface TripVerificationPhotoItem {
 }
 
 /**
- * Extracts and maps the 5 pre-trip verification photos captured by the driver:
+ * Checks whether a stored photo path is renderable in the admin web browser
+ * (ignores local device URIs like file:// or content:// that cannot load on web).
+ */
+function isRenderableWebPhotoUrl(val: any): val is string {
+  if (typeof val !== 'string') return false;
+  const s = val.trim();
+  if (!s) return false;
+  const lower = s.toLowerCase();
+  if (
+    lower.startsWith('file://') ||
+    lower.startsWith('content://') ||
+    lower.startsWith('ph://') ||
+    lower.startsWith('assets-library://')
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Extracts and maps the exact 4 pre-trip verification photos captured by the driver:
  * 1. Driver Cabin Selfie (Driver Seat & Face)
  * 2. Front Angle (Front Bumper & Plate)
- * 3. Rear Angle (Rear Boot & Tail Lights)
- * 4. Front Door (Inside Front & Steering)
- * 5. Back Door (Inside Back Seats & Floor)
- *
- * Automatically filters out any legacy "Side Profile" angle and handles duplicate unshifted selfies.
+ * 3. Front Door (Inside Front & Steering)
+ * 4. Back Door (Inside Back Seats)
  */
 export function getTripVerificationPhotos(booking: any): {
   photos: TripVerificationPhotoItem[];
@@ -312,102 +329,64 @@ export function getTripVerificationPhotos(booking: any): {
   const defaultItems: TripVerificationPhotoItem[] = [
     { key: 'selfie', label: 'Driver Cabin Selfie', sub: 'Driver Seat & Face', url: null, idx: 0 },
     { key: 'front', label: 'Front Angle', sub: 'Front Bumper & Plate', url: null, idx: 1 },
-    { key: 'rear', label: 'Rear Angle', sub: 'Rear Boot & Tail Lights', url: null, idx: 2 },
-    { key: 'front_door', label: 'Front Door', sub: 'Inside Front & Steering', url: null, idx: 3 },
-    { key: 'back_door', label: 'Back Door', sub: 'Inside Back Seats', url: null, idx: 4 },
+    { key: 'front_door', label: 'Front Door', sub: 'Inside Front & Steering', url: null, idx: 2 },
+    { key: 'back_door', label: 'Back Door', sub: 'Inside Back Seats', url: null, idx: 3 },
   ];
 
   if (!booking) {
-    return { photos: defaultItems, uploadedCount: 0, totalCount: 5 };
+    return { photos: defaultItems, uploadedCount: 0, totalCount: 4 };
   }
 
   const rawList: string[] = Array.isArray(booking.vehicleInspectionPhotos)
-    ? booking.vehicleInspectionPhotos.filter((p: any) => typeof p === 'string' && p.trim().length > 0)
+    ? booking.vehicleInspectionPhotos.filter((p: any) => isRenderableWebPhotoUrl(p))
     : [];
 
-  // 1. Identify driver selfie (if passed directly or in tripEvents/metadata)
+  const directSelfie = isRenderableWebPhotoUrl(booking.driverSelfie) ? booking.driverSelfie.trim() : null;
+
   let selfieUrl: string | null = null;
-  if (booking.driverSelfie && typeof booking.driverSelfie === 'string' && booking.driverSelfie.trim()) {
-    selfieUrl = booking.driverSelfie;
-  }
-
-  // Check if rawList has an explicit selfie URL or if rawList[0] is selfie
-  let remainingPhotos = [...rawList];
-
-  // If selfie is not set yet, check if any item has 'selfie', 'driver', or 'inspection_0'
-  if (!selfieUrl) {
-    const selfieIdx = remainingPhotos.findIndex((p) => {
-      const lower = p.toLowerCase();
-      return lower.includes('selfie') || lower.includes('driver') || lower.includes('inspection_0');
-    });
-    if (selfieIdx !== -1) {
-      selfieUrl = remainingPhotos[selfieIdx];
-      remainingPhotos.splice(selfieIdx, 1);
-    } else if (remainingPhotos.length === 4 || remainingPhotos.length === 5) {
-      // 4-photo flow: [0: Selfie, 1: Front, 2: Front Door, 3: Back Door]
-      // 5-photo flow: [0: Selfie, 1: Front, 2: Rear, 3: Front Door, 4: Back Door]
-      selfieUrl = remainingPhotos[0];
-      remainingPhotos = remainingPhotos.slice(1);
-    }
-  } else {
-    // Remove selfie from remaining if present
-    remainingPhotos = remainingPhotos.filter((p) => p !== selfieUrl && !p.toLowerCase().includes('driver_selfie'));
-  }
-
-  // 2. Filter out legacy "Side Profile" if present
-  // If remaining has 5 items (front, rear, side, inside_front, inside_back)
-  if (remainingPhotos.length >= 5) {
-    const sideIdx = remainingPhotos.findIndex((p) => p.toLowerCase().includes('side'));
-    if (sideIdx !== -1) {
-      remainingPhotos.splice(sideIdx, 1);
-    } else {
-      // Legacy index 2 was side
-      remainingPhotos = [
-        remainingPhotos[0],
-        remainingPhotos[1],
-        remainingPhotos[3],
-        remainingPhotos[4],
-      ].filter(Boolean);
-    }
-  }
-
-  // If remaining has 3 items, they map to: Front, Front Door, Back Door (rear removed)
-  // If remaining has 4 items, legacy mapping: Front, Rear, Front Door, Back Door
   let frontUrl: string | null = null;
-  let rearUrl: string | null = null;
   let frontDoorUrl: string | null = null;
   let backDoorUrl: string | null = null;
 
-  if (remainingPhotos.length === 3) {
-    frontUrl = remainingPhotos[0] || null;
-    frontDoorUrl = remainingPhotos[1] || null;
-    backDoorUrl = remainingPhotos[2] || null;
-  } else if (remainingPhotos.length >= 4) {
-    frontUrl = remainingPhotos[0] || null;
-    rearUrl = remainingPhotos[1] || null;
-    frontDoorUrl = remainingPhotos[2] || null;
-    backDoorUrl = remainingPhotos[3] || null;
+  if (rawList.length === 4) {
+    // Exact 4-photo driver upload order: [0: Selfie, 1: Front, 2: Front Door, 3: Back Door]
+    selfieUrl = rawList[0] || directSelfie || null;
+    frontUrl = rawList[1] || null;
+    frontDoorUrl = rawList[2] || null;
+    backDoorUrl = rawList[3] || null;
+  } else if (rawList.length >= 5) {
+    // Legacy 5-photo array had Rear at [2]: map [0: Selfie, 1: Front, 3: Front Door, 4: Back Door]
+    selfieUrl = rawList[0] || directSelfie || null;
+    frontUrl = rawList[1] || null;
+    frontDoorUrl = rawList[3] || null;
+    backDoorUrl = rawList[4] || null;
+  } else if (rawList.length === 3 && directSelfie) {
+    // Separate driverSelfie + 3 vehicle angles [Front, Front Door, Back Door]
+    selfieUrl = directSelfie;
+    frontUrl = rawList[0] || null;
+    frontDoorUrl = rawList[1] || null;
+    backDoorUrl = rawList[2] || null;
   } else {
-    frontUrl = remainingPhotos[0] || null;
-    frontDoorUrl = remainingPhotos[1] || null;
-    backDoorUrl = remainingPhotos[2] || null;
+    // Partial uploads fallback
+    selfieUrl = rawList[0] || directSelfie || null;
+    frontUrl = rawList[1] || null;
+    frontDoorUrl = rawList[2] || null;
+    backDoorUrl = rawList[3] || null;
   }
 
   const items: TripVerificationPhotoItem[] = [
     { key: 'selfie', label: 'Driver Cabin Selfie', sub: 'Driver Seat & Face', url: selfieUrl, idx: 0 },
     { key: 'front', label: 'Front Angle', sub: 'Front Bumper & Plate', url: frontUrl, idx: 1 },
-    ...(rearUrl ? [{ key: 'rear' as const, label: 'Rear Angle', sub: 'Rear Boot & Tail Lights', url: rearUrl, idx: 2 }] : []),
-    { key: 'front_door', label: 'Front Door', sub: 'Inside Front & Steering', url: frontDoorUrl, idx: rearUrl ? 3 : 2 },
-    { key: 'back_door', label: 'Back Door', sub: 'Inside Back Seats', url: backDoorUrl, idx: rearUrl ? 4 : 3 },
+    { key: 'front_door', label: 'Front Door', sub: 'Inside Front & Steering', url: frontDoorUrl, idx: 2 },
+    { key: 'back_door', label: 'Back Door', sub: 'Inside Back Seats', url: backDoorUrl, idx: 3 },
   ];
 
   const uploadedCount = items.filter((i) => Boolean(i.url)).length;
-  const totalCount = rearUrl ? 5 : 4;
 
   return {
     photos: items,
     uploadedCount,
-    totalCount,
+    totalCount: 4,
   };
 }
 
