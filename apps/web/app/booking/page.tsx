@@ -200,6 +200,8 @@ export default function BookingFunnelPage() {
 
   const [distanceKm, setDistanceKm] = useState(0);
 
+  // Live Fleet List synced from Admin Panel (/api/fleets), with instant fallback to FLEET_LIST
+  const [fleetList, setFleetList] = useState<FleetOption[]>(FLEET_LIST);
   // Selected Cab State
   const [selectedFleet, setSelectedFleet] = useState<FleetOption>(FLEET_LIST[0]);
   const [expandedDetailsId, setExpandedDetailsId] = useState<string | null>(null);
@@ -255,6 +257,74 @@ export default function BookingFunnelPage() {
         }
       })
       .catch((err) => console.warn('Could not fetch pet rates from API, using defaults:', err));
+
+    fetch(`/api/fleets?t=${Date.now()}`, { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (!isMounted || !data?.success || !Array.isArray(data.fleets) || data.fleets.length === 0) {
+          return;
+        }
+        const fuelLabel = (code: string) =>
+          code === 'CNG' ? 'CNG' : code === 'PETROL' ? 'Petrol' : code === 'DIESEL' ? 'Diesel' : code;
+
+        const merged: FleetOption[] = data.fleets
+          .filter((live: any) => live.isActive !== false)
+          .map((live: any) => {
+            const cat = (live.category || live.id) as VehicleCategory;
+            const def = FLEET_LIST.find((f) => f.id === cat || f.category === cat);
+            const fuels: string[] = Array.isArray(live.fuelTypes) ? live.fuelTypes : [];
+            const fuelBadge =
+              fuels.length > 0 ? fuels.map(fuelLabel).join(' / ') : def?.fuelBadge || 'Petrol';
+            const seatCount = typeof live.seatCount === 'number' ? live.seatCount : null;
+            const capacity =
+              seatCount !== null
+                ? seatCount >= 10
+                  ? def?.capacity || `${seatCount}`
+                  : `${seatCount}+1`
+                : def?.capacity || '4+1';
+            const luggage =
+              typeof live.luggageCount === 'number'
+                ? String(live.luggageCount)
+                : def?.luggage || '2';
+
+            return {
+              id: live.category || live.id || def?.id || 'SEDAN',
+              category: cat,
+              name: live.name || def?.name || String(cat),
+              models: live.description || def?.models || '',
+              image:
+                live.imageUrl && typeof live.imageUrl === 'string' && !live.imageUrl.includes('placehold')
+                  ? live.imageUrl
+                  : def?.image || '/images/fleet-sedan.webp',
+              capacity,
+              luggage,
+              fuelBadge,
+              baseRatePerKm: def?.baseRatePerKm ?? 14,
+              minKm: def?.minKm ?? 60,
+              recommended: def?.recommended,
+              specialBadge: def?.specialBadge,
+              roofCarrierAvailable: Boolean(live.hasCarrier),
+              isContactOnly:
+                live.isContactOnly !== undefined ? Boolean(live.isContactOnly) : def?.isContactOnly,
+            };
+          });
+
+        if (merged.length === 0) return;
+
+        // Preserve familiar visual ordering from FLEET_LIST where applicable
+        const orderIndex = (id: string) => {
+          const idx = FLEET_LIST.findIndex((f) => f.id === id);
+          return idx === -1 ? 999 : idx;
+        };
+        merged.sort((a, b) => orderIndex(a.id) - orderIndex(b.id));
+
+        setFleetList(merged);
+        setSelectedFleet((prev) => {
+          const updated = merged.find((f) => f.id === prev.id || f.category === prev.category);
+          return updated || merged[0];
+        });
+      })
+      .catch((err) => console.warn('Could not fetch live fleets from API, using defaults:', err));
 
     return () => {
       isMounted = false;
@@ -453,8 +523,8 @@ export default function BookingFunnelPage() {
 
   const selectedPricing = calculateFare(selectedFleet);
 
-  // Show all fleets including Tempo Traveller and Force Urbania across all trip types
-  const displayedFleets = FLEET_LIST;
+  // Show all active fleets synced from Admin Panel (/api/fleets)
+  const displayedFleets = fleetList;
 
   // Formatter for Date display (e.g., "22 Nov 2026 (Sun)")
   const formatFriendlyDate = (dateStr: string) => {
