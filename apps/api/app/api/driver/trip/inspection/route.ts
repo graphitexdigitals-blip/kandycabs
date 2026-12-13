@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { bookingId, vehicleInspectionPhotos } = body;
+    const { bookingId, vehicleInspectionPhotos, photoLocations } = body;
 
     if (!bookingId || !Array.isArray(vehicleInspectionPhotos)) {
       const res = NextResponse.json(
@@ -80,6 +80,7 @@ export async function POST(req: NextRequest) {
         payloadJson: {
           driverId: session.driverId,
           photosCount: vehicleInspectionPhotos.length,
+          photoLocations: Array.isArray(photoLocations) ? photoLocations : null,
           timestamp: new Date().toISOString(),
         },
       },

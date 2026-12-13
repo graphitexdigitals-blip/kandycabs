@@ -391,6 +391,93 @@ export function getTripVerificationPhotos(booking: any): {
   };
 }
 
+export interface PhotoGpsLocation {
+  lat: number;
+  lng: number;
+  label: string;
+  time?: string | null;
+  address?: string | null;
+  mapsUrl: string;
+}
+
+function buildGpsLoc(
+  lat: any,
+  lng: any,
+  time?: string | null,
+  address?: string | null
+): PhotoGpsLocation | null {
+  const nLat = typeof lat === 'number' ? lat : parseFloat(String(lat));
+  const nLng = typeof lng === 'number' ? lng : parseFloat(String(lng));
+  if (!Number.isFinite(nLat) || !Number.isFinite(nLng) || (nLat === 0 && nLng === 0)) {
+    return null;
+  }
+  const latDir = nLat >= 0 ? 'N' : 'S';
+  const lngDir = nLng >= 0 ? 'E' : 'W';
+  return {
+    lat: nLat,
+    lng: nLng,
+    label: `${Math.abs(nLat).toFixed(4)}° ${latDir}, ${Math.abs(nLng).toFixed(4)}° ${lngDir}`,
+    time: time || null,
+    address: address || null,
+    mapsUrl: `https://www.google.com/maps?q=${nLat},${nLng}`,
+  };
+}
+
+/**
+ * Extracts exact driver GPS coordinates where each verification photo and odometer photo was clicked.
+ */
+export function getPhotoGpsLocations(booking: any): {
+  inspection: Array<PhotoGpsLocation | null>;
+  startOdometer: PhotoGpsLocation | null;
+  finalOdometer: PhotoGpsLocation | null;
+} {
+  if (!booking) {
+    return { inspection: [null, null, null, null], startOdometer: null, finalOdometer: null };
+  }
+
+  const events: any[] = Array.isArray(booking.tripEvents) ? booking.tripEvents : [];
+
+  const inspEvent = events.find((e) => e?.type === 'INSPECTION_SUBMITTED');
+  const odoEvent = events.find((e) => e?.type === 'ODOMETER_RECORDED');
+  const compEvent = events.find((e) => e?.type === 'TRIP_COMPLETED');
+
+  const pickupFallback = buildGpsLoc(
+    booking.actualPickupLat,
+    booking.actualPickupLng,
+    null,
+    booking.actualPickupAddress || null
+  );
+
+  const odoLocRaw = odoEvent?.payloadJson?.photoLocation;
+  const startOdometer =
+    buildGpsLoc(odoLocRaw?.lat, odoLocRaw?.lng, odoLocRaw?.time, booking.actualPickupAddress || null) ||
+    pickupFallback;
+
+  const compLocRaw = compEvent?.payloadJson?.photoLocation || compEvent?.payloadJson;
+  const finalOdometer =
+    buildGpsLoc(
+      booking.actualDropLat ?? compLocRaw?.actualDropLat ?? compLocRaw?.lat,
+      booking.actualDropLng ?? compLocRaw?.actualDropLng ?? compLocRaw?.lng,
+      compLocRaw?.time || null,
+      booking.actualDropAddress || compLocRaw?.actualDropAddress || null
+    ) || null;
+
+  const rawInspLocs = Array.isArray(inspEvent?.payloadJson?.photoLocations)
+    ? inspEvent.payloadJson.photoLocations
+    : [];
+
+  const inspection: Array<PhotoGpsLocation | null> = [0, 1, 2, 3].map((idx) => {
+    const raw = rawInspLocs[idx];
+    return buildGpsLoc(raw?.lat, raw?.lng, raw?.time, raw?.address || null) || startOdometer;
+  });
+
+  return {
+    inspection,
+    startOdometer,
+    finalOdometer,
+  };
+}
+
 export interface TripTimingMilestoneItem {
   id: 'photos_verified' | 'arrived_at_pickup' | 'customer_waiting' | 'trip_started' | 'trip_completed';
   label: string;

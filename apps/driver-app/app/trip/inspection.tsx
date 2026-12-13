@@ -121,6 +121,7 @@ export default function DriverVehicleInspectionScreen() {
   const [cameraModalIndex, setCameraModalIndex] = useState<number | null>(null);
   const uploadedKeysRef = useRef<Record<number, string>>({});
   const uploadPromisesRef = useRef<Record<number, Promise<string | null>>>({});
+  const photoLocationsRef = useRef<Array<{ lat: number; lng: number; time: string } | null>>([null, null, null, null]);
 
   const uploadInspectionPhotoToS3 = useCallback(async (index: number, uri: string, bId?: string): Promise<string | null> => {
     try {
@@ -407,16 +408,20 @@ export default function DriverVehicleInspectionScreen() {
       return next;
     });
 
+    const latest = locationTracker.getCurrentCoordinates();
+    const lat = latest.lat ?? currentCoords?.lat ?? null;
+    const lng = latest.lng ?? currentCoords?.lng ?? null;
+    let locStamp: { lat: number; lng: number; time: string } | null = null;
+    if (lat != null && lng != null) {
+      locStamp = {
+        lat,
+        lng,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      };
+      photoLocationsRef.current[index] = locStamp;
+    }
+
     if (index === 0 && bId) {
-      const latest = locationTracker.getCurrentCoordinates();
-      let locStamp = null;
-      if (latest.lat != null && latest.lng != null) {
-        locStamp = {
-          lat: latest.lat,
-          lng: latest.lng,
-          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-        };
-      }
       setVerifiedSelfie(bId, dataUri, locStamp);
       setTripStartDraft(bId, { driverSelfieUri: dataUri });
     }
@@ -546,6 +551,7 @@ export default function DriverVehicleInspectionScreen() {
           bookingId: bId,
           vehicleInspectionPhotos: resolvedPhotos, // 4 verification photos: [0: Selfie, 1: Front, 2: Front Door, 3: Back Door]
           driverSelfie: resolvedPhotos[0],
+          photoLocations: photoLocationsRef.current,
         }),
       }).catch((e) => console.warn('Vehicle inspection sync:', e));
 

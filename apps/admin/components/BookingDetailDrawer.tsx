@@ -7,6 +7,7 @@ import {
   parseIntermediateStops,
   getBookingMetadata,
   getTripVerificationPhotos,
+  getPhotoGpsLocations,
   getTripTimingMilestones,
   formatPickupDateTime,
   isBookingMissed,
@@ -386,6 +387,7 @@ Exclusions (If applicable):
   const assignedDriver = booking?.assignedDriver;
   const bookingMeta = getBookingMetadata(booking);
   const verificationData = getTripVerificationPhotos(booking);
+  const photoGps = getPhotoGpsLocations(booking);
   const timingData = getTripTimingMilestones(booking);
   const pickupTiming = formatPickupDateTime(booking?.scheduledAt || booking?.createdAt);
   const bookedTiming = formatPickupDateTime(booking?.createdAt);
@@ -1839,8 +1841,9 @@ Exclusions (If applicable):
                       Pre-Trip Verification Photos ({verificationData.totalCount} Photos):
                     </span>
                     <div className={`grid grid-cols-2 ${verificationData.photos.length === 5 ? 'sm:grid-cols-5' : 'sm:grid-cols-4'} gap-1.5 sm:gap-2`}>
-                      {verificationData.photos.map((item) => {
+                      {verificationData.photos.map((item, idx) => {
                         const photoUrl = item.url;
+                        const gps = photoGps.inspection[idx] || null;
                         return (
                           <div
                             key={item.key}
@@ -1849,19 +1852,32 @@ Exclusions (If applicable):
                             <span className="text-[11px] font-bold text-slate-800 leading-tight">{item.label}</span>
                             <span className="text-[9px] text-slate-500 mb-1 truncate max-w-full">{item.sub}</span>
                             {photoUrl ? (
-                              <div
-                                onClick={() => setPreviewImage({ url: resolveImageUrl(photoUrl), title: item.label })}
-                                className="w-full h-20 bg-slate-100 rounded border border-emerald-300 overflow-hidden cursor-pointer relative group"
-                              >
-                                <img
-                                  src={resolveImageUrl(photoUrl)}
-                                  alt={item.label}
-                                  className="w-full h-full object-cover group-hover:scale-105 transition"
-                                />
-                                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition text-white text-[10px] font-bold">
-                                  View Full
+                              <>
+                                <div
+                                  onClick={() => setPreviewImage({ url: resolveImageUrl(photoUrl), title: item.label })}
+                                  className="w-full h-20 bg-slate-100 rounded border border-emerald-300 overflow-hidden cursor-pointer relative group"
+                                >
+                                  <img
+                                    src={resolveImageUrl(photoUrl)}
+                                    alt={item.label}
+                                    className="w-full h-full object-cover group-hover:scale-105 transition"
+                                  />
+                                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition text-white text-[10px] font-bold">
+                                    View Full
+                                  </div>
                                 </div>
-                              </div>
+                                {gps && (
+                                  <a
+                                    href={gps.mapsUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="mt-1 w-full flex items-center justify-center gap-0.5 px-1 py-0.5 rounded bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[8.5px] font-semibold text-blue-700 truncate"
+                                  >
+                                    <span>📍</span>
+                                    <span className="truncate">{gps.label}</span>
+                                  </a>
+                                )}
+                              </>
                             ) : (
                               <div className="w-full h-20 bg-slate-100 rounded border border-dashed border-slate-300 flex flex-col items-center justify-center text-[10px] text-slate-400 p-1">
                                 <IconImage className="w-4 h-4 text-slate-300 mb-0.5" />

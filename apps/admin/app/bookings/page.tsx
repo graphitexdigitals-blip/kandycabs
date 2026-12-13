@@ -10,7 +10,7 @@ import { BookingDetailDrawer } from '@/components/BookingDetailDrawer';
 import { CreateBookingModal } from '@/components/CreateBookingModal';
 import { EditBookingModal } from '@/components/EditBookingModal';
 import { AdminNavbar } from '@/components/AdminNavbar';
-import { parseIntermediateStops, getBookingMetadata, getTripVerificationPhotos, getTripTimingMilestones, isBookingMissed } from '@/lib/bookingHelpers';
+import { parseIntermediateStops, getBookingMetadata, getTripVerificationPhotos, getPhotoGpsLocations, getTripTimingMilestones, isBookingMissed } from '@/lib/bookingHelpers';
 import { resolveImageUrl } from '@/lib/resolveImageUrl';
 import {
   IconMap,
@@ -1849,6 +1849,7 @@ export default function AdminBookingsPage() {
               {/* 1. Pre-Trip Verification & Vehicle Condition (4 Photos) */}
               {(() => {
                 const verificationData = getTripVerificationPhotos(galleryBooking);
+                const photoGps = getPhotoGpsLocations(galleryBooking);
                 return (
                   <div className="space-y-2 sm:space-y-3">
                     <div className="flex items-center justify-between">
@@ -1864,8 +1865,9 @@ export default function AdminBookingsPage() {
                     </div>
 
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
-                      {verificationData.photos.map((item) => {
+                      {verificationData.photos.map((item, idx) => {
                         const photoUrl = item.url;
+                        const gps = photoGps.inspection[idx] || null;
                         return (
                           <div
                             key={item.key}
@@ -1874,27 +1876,41 @@ export default function AdminBookingsPage() {
                             <span className="text-[11px] sm:text-xs font-bold text-slate-800 leading-tight">{item.label}</span>
                             <span className="text-[9px] sm:text-[10px] text-slate-500 mb-1.5 truncate max-w-full">{item.sub}</span>
                             {photoUrl ? (
-                              <div
-                                onClick={() =>
-                                  setPreviewImage({
-                                    url: resolveImageUrl(photoUrl),
-                                    title: `${galleryBooking.humanReadableRef} — ${item.label}`,
-                                  })
-                                }
-                                className="w-full h-24 sm:h-32 bg-slate-200 rounded-lg border border-emerald-300 overflow-hidden cursor-pointer relative group shadow-inner"
-                              >
-                                <img
-                                  src={resolveImageUrl(photoUrl)}
-                                  alt={item.label}
-                                  className="w-full h-full object-cover group-hover:scale-105 transition"
-                                />
-                                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition text-white text-[11px] font-bold">
-                                  Click to Zoom
+                              <>
+                                <div
+                                  onClick={() =>
+                                    setPreviewImage({
+                                      url: resolveImageUrl(photoUrl),
+                                      title: `${galleryBooking.humanReadableRef} — ${item.label}`,
+                                    })
+                                  }
+                                  className="w-full h-24 sm:h-32 bg-slate-200 rounded-lg border border-emerald-300 overflow-hidden cursor-pointer relative group shadow-inner"
+                                >
+                                  <img
+                                    src={resolveImageUrl(photoUrl)}
+                                    alt={item.label}
+                                    className="w-full h-full object-cover group-hover:scale-105 transition"
+                                  />
+                                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition text-white text-[11px] font-bold">
+                                    Click to Zoom
+                                  </div>
+                                  <div className="absolute bottom-1 right-1 bg-emerald-600/90 text-white text-[9px] font-bold px-1.5 py-0.5 rounded shadow-xs">
+                                    ✓ Verified
+                                  </div>
                                 </div>
-                                <div className="absolute bottom-1 right-1 bg-emerald-600/90 text-white text-[9px] font-bold px-1.5 py-0.5 rounded shadow-xs">
-                                  ✓ Verified
-                                </div>
-                              </div>
+                                {gps && (
+                                  <a
+                                    href={gps.mapsUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title={`Open exact GPS location on Google Maps${gps.address ? ` (${gps.address})` : ''}`}
+                                    className="mt-1.5 w-full flex items-center justify-center gap-1 px-1.5 py-1 rounded-md bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[9px] sm:text-[10px] font-semibold text-blue-700 transition truncate"
+                                  >
+                                    <span className="shrink-0">📍</span>
+                                    <span className="truncate">{gps.label}{gps.time ? ` • ${gps.time}` : ''}</span>
+                                  </a>
+                                )}
+                              </>
                             ) : (
                               <div className="w-full h-24 sm:h-32 bg-slate-100 rounded-lg border border-dashed border-slate-300 flex flex-col items-center justify-center text-[11px] text-slate-400 p-2">
                                 <IconImage className="w-5 h-5 text-slate-300 mb-1" />
@@ -1910,6 +1926,9 @@ export default function AdminBookingsPage() {
               })()}
 
               {/* 2. Odometer Readings & Verification */}
+              {(() => {
+                const photoGps = getPhotoGpsLocations(galleryBooking);
+                return (
               <div className="space-y-2.5 sm:space-y-3 pt-3 sm:pt-4 border-t border-slate-200">
                 <div className="flex items-center space-x-1.5">
                   <IconClock className="w-4 h-4 text-indigo-600 shrink-0" />
@@ -1928,24 +1947,41 @@ export default function AdminBookingsPage() {
                       </span>
                     </div>
                     {galleryBooking.startingOdometerImagePath ? (
-                      <div
-                        onClick={() =>
-                          setPreviewImage({
-                            url: resolveImageUrl(galleryBooking.startingOdometerImagePath),
-                            title: `${galleryBooking.humanReadableRef} — Starting Odometer (${galleryBooking.startingOdometer || 'N/A'} KM)`,
-                          })
-                        }
-                        className="w-full h-28 sm:h-40 bg-slate-200 rounded-lg border border-slate-300 overflow-hidden cursor-pointer relative group shadow-inner"
-                      >
-                        <img
-                          src={resolveImageUrl(galleryBooking.startingOdometerImagePath)}
-                          alt="Starting Odometer"
-                          className="w-full h-full object-cover group-hover:scale-105 transition"
-                        />
-                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition text-white text-xs font-bold">
-                          Click to Zoom
+                      <>
+                        <div
+                          onClick={() =>
+                            setPreviewImage({
+                              url: resolveImageUrl(galleryBooking.startingOdometerImagePath),
+                              title: `${galleryBooking.humanReadableRef} — Starting Odometer (${galleryBooking.startingOdometer || 'N/A'} KM)`,
+                            })
+                          }
+                          className="w-full h-28 sm:h-40 bg-slate-200 rounded-lg border border-slate-300 overflow-hidden cursor-pointer relative group shadow-inner"
+                        >
+                          <img
+                            src={resolveImageUrl(galleryBooking.startingOdometerImagePath)}
+                            alt="Starting Odometer"
+                            className="w-full h-full object-cover group-hover:scale-105 transition"
+                          />
+                          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition text-white text-xs font-bold">
+                            Click to Zoom
+                          </div>
                         </div>
-                      </div>
+                        {photoGps.startOdometer && (
+                          <a
+                            href={photoGps.startOdometer.mapsUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-2 flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-[10px] sm:text-[11px] font-semibold text-emerald-800 transition"
+                          >
+                            <span className="shrink-0">📍</span>
+                            <span className="truncate">
+                              {photoGps.startOdometer.address ? `${photoGps.startOdometer.address} • ` : ''}
+                              {photoGps.startOdometer.label}
+                              {photoGps.startOdometer.time ? ` • ${photoGps.startOdometer.time}` : ''}
+                            </span>
+                          </a>
+                        )}
+                      </>
                     ) : (
                       <div className="w-full h-20 sm:h-28 bg-slate-100 rounded-lg border border-dashed border-slate-300 flex items-center justify-center text-xs text-slate-400">
                         No Starting Photo Uploaded
@@ -1962,24 +1998,41 @@ export default function AdminBookingsPage() {
                       </span>
                     </div>
                     {galleryBooking.finalOdometerImagePath ? (
-                      <div
-                        onClick={() =>
-                          setPreviewImage({
-                            url: resolveImageUrl(galleryBooking.finalOdometerImagePath),
-                            title: `${galleryBooking.humanReadableRef} — Final Odometer (${galleryBooking.finalOdometer || 'N/A'} KM)`,
-                          })
-                        }
-                        className="w-full h-28 sm:h-40 bg-slate-200 rounded-lg border border-slate-300 overflow-hidden cursor-pointer relative group shadow-inner"
-                      >
-                        <img
-                          src={resolveImageUrl(galleryBooking.finalOdometerImagePath)}
-                          alt="Final Odometer"
-                          className="w-full h-full object-cover group-hover:scale-105 transition"
-                        />
-                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition text-white text-xs font-bold">
-                          Click to Zoom
+                      <>
+                        <div
+                          onClick={() =>
+                            setPreviewImage({
+                              url: resolveImageUrl(galleryBooking.finalOdometerImagePath),
+                              title: `${galleryBooking.humanReadableRef} — Final Odometer (${galleryBooking.finalOdometer || 'N/A'} KM)`,
+                            })
+                          }
+                          className="w-full h-28 sm:h-40 bg-slate-200 rounded-lg border border-slate-300 overflow-hidden cursor-pointer relative group shadow-inner"
+                        >
+                          <img
+                            src={resolveImageUrl(galleryBooking.finalOdometerImagePath)}
+                            alt="Final Odometer"
+                            className="w-full h-full object-cover group-hover:scale-105 transition"
+                          />
+                          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition text-white text-xs font-bold">
+                            Click to Zoom
+                          </div>
                         </div>
-                      </div>
+                        {photoGps.finalOdometer && (
+                          <a
+                            href={photoGps.finalOdometer.mapsUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-2 flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-[10px] sm:text-[11px] font-semibold text-indigo-800 transition"
+                          >
+                            <span className="shrink-0">📍</span>
+                            <span className="truncate">
+                              {photoGps.finalOdometer.address ? `${photoGps.finalOdometer.address} • ` : ''}
+                              {photoGps.finalOdometer.label}
+                              {photoGps.finalOdometer.time ? ` • ${photoGps.finalOdometer.time}` : ''}
+                            </span>
+                          </a>
+                        )}
+                      </>
                     ) : (
                       <div className="w-full h-20 sm:h-28 bg-slate-100 rounded-lg border border-dashed border-slate-300 flex items-center justify-center text-xs text-slate-400">
                         No Final Photo Uploaded
@@ -1988,6 +2041,8 @@ export default function AdminBookingsPage() {
                   </div>
                 </div>
               </div>
+                );
+              })()}
             </div>
 
             {/* Modal Footer - Arranged neatly below all content */}
