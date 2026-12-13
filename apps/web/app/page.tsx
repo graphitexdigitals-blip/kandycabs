@@ -765,7 +765,7 @@ export default function CustomerHomePage() {
       {/* ===================================================================== */}
       {/* DESKTOP / LAPTOP / TABLET HERO BANNER + BOOKING CARD + TRUST STRIP    */}
       {/* ===================================================================== */}
-      <div className="hidden md:block relative bg-[#0b1d36] overflow-hidden mb-5 md:mb-6">
+      <div className="hidden md:block relative z-30 bg-[#0b1d36] overflow-visible mb-5 md:mb-6">
         {/* Upper Hero Stage: Full Coastal Highway, Lighthouse & Fleet Scene + Hero Copy */}
         <div className="relative h-[265px] md:h-[290px] lg:h-[335px] xl:h-[365px] w-full overflow-hidden bg-[#0b1d36]">
           {/* Right-aligned scaled scene pinned to the right edge so lighthouse + all 4 cars stay 100% uncropped */}
@@ -843,7 +843,7 @@ export default function CustomerHomePage() {
         </div>
 
         {/* Overlapping Booking Widget (Starts on dark asphalt below the 4 cars) */}
-        <div className="relative z-10 max-w-6xl xl:max-w-7xl mx-auto px-4 md:px-6 -mt-8 lg:-mt-10 pb-6">
+        <div className="relative z-30 max-w-6xl xl:max-w-7xl mx-auto px-4 md:px-6 -mt-8 lg:-mt-10 pb-6">
           {/* ======================================================== */}
           {/* DESKTOP VIEW (Excluding Mobile): Unified 6-Tab Single Card */}
           {/* ======================================================== */}
@@ -1762,7 +1762,7 @@ export default function CustomerHomePage() {
         {/* ======================================================== */}
         {/* MOBILE VIEW (Excluding Desktop): Clean One Way / Round   */}
         {/* ======================================================== */}
-        <div className="md:hidden space-y-2.5 mb-9">
+        <div className="md:hidden relative z-30 space-y-2.5 mb-9">
           {/* Clean Compact Mobile Booking Card (Tabs Arranged Inside the Same Box Card) */}
           <div className="relative bg-white rounded-2xl border border-slate-100 shadow-sm p-3 pb-8 space-y-2.5">
             {/* Top Tabs (ONE WAY vs ROUND TRIP or LOCAL RENTAL or CORPORATE) */}
