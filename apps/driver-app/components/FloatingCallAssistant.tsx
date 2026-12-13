@@ -39,7 +39,7 @@ export function FloatingCallAssistant() {
     Linking.openURL(`tel:${TECH_SUPPORT_PHONE}`).catch(() => {});
   };
 
-  const bottomPad = Math.max(insets.bottom, 10);
+  const bottomPad = Platform.OS === 'android' ? 8 : Math.max(insets.bottom, 10);
 
   return (
     <View

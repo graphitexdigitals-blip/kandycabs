@@ -6,7 +6,7 @@ import { FloatingCallAssistant, FLOATING_FOOTER_HEIGHT } from '../../components/
 
 export default function TripLayout() {
   const insets = useSafeAreaInsets();
-  const reservedBottom = FLOATING_FOOTER_HEIGHT + Math.max(insets.bottom, 10);
+  const reservedBottom = FLOATING_FOOTER_HEIGHT + (Platform.OS === 'android' ? 8 : Math.max(insets.bottom, 10));
 
   useFocusEffect(
     useCallback(() => {

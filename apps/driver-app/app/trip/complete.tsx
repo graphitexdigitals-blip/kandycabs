@@ -1053,7 +1053,7 @@ export default function DriverTripCompleteScreen() {
       </ScrollView>
 
       {/* Pinned Bottom Complete CTA Bar */}
-      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+      <View style={styles.bottomBar}>
         <TouchableOpacity
           style={[
             styles.yellowPrimaryButton,
@@ -2926,8 +2926,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     paddingHorizontal: 16,
     paddingTop: 10,
+    paddingBottom: 10,
     borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
+    borderTopColor: '#e2e8f0',
+    elevation: 6,
   },
   yellowPrimaryButton: {
     backgroundColor: '#fbbf24',
