@@ -125,7 +125,7 @@ export async function POST(req: NextRequest) {
           phone: normalizedPhone,
           fullName: isMasterAdmin ? 'Master Admin' : (fullName?.trim() || (isDriverRole ? 'New Driver Partner' : '')),
           roles: isMasterAdmin ? [UserRole.ADMIN] : (isDriverRole ? [UserRole.DRIVER] : [UserRole.CUSTOMER]),
-          activeDeviceId: deviceId || null,
+          activeDeviceId: isDriverRole ? (deviceId || null) : null,
           sessionVersion: 1,
           customer: isMasterAdmin || isDriverRole
             ? undefined
@@ -235,16 +235,9 @@ export async function POST(req: NextRequest) {
             },
           });
         }
-        user = await prisma.user.update({
-          where: { id: user.id },
-          data: {
-            activeDeviceId: deviceId,
-          },
-          include: {
-            customer: true,
-            driver: true,
-          },
-        });
+        // NOTE: Do NOT touch user.activeDeviceId or user.sessionVersion here —
+        // those are reserved exclusively for Driver App single-device enforcement
+        // so logging into Customer App with the same phone never logs out Driver App.
       }
     }
 
