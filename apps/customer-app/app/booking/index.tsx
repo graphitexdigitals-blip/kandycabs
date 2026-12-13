@@ -5168,12 +5168,83 @@ function buildRazorpayCheckoutHtml(data: {
                 </View>
               </View>
             )}
+
+            {/* Travellers & Luggage Required Alert Overlay (Rendered IN FRONT inside the Requirements Modal) */}
+            {showTravellersRequiredModal && (
+              <View style={styles.sheetAlertOverlay}>
+                <TouchableOpacity
+                  style={StyleSheet.absoluteFill}
+                  activeOpacity={1}
+                  onPress={() => setShowTravellersRequiredModal(false)}
+                />
+                <View style={styles.travellersAlertCard}>
+                  <Text style={styles.travellersAlertTitle}>
+                    {passengerCount > 0 && !isLuggageOptionalTrip && totalLuggageBags <= 0
+                      ? t('additionalRequirements.luggageRequiredTitle', { defaultValue: 'Select Luggage' })
+                      : t('additionalRequirements.travellersRequiredTitle', { defaultValue: 'Select Travellers' })}
+                  </Text>
+
+                  {passengerCount > 0 && !isLuggageOptionalTrip && totalLuggageBags <= 0 ? (
+                    <Text style={styles.travellersAlertBody}>
+                      {t('additionalRequirements.luggageRequiredPrompt', {
+                        defaultValue: 'Please select at least one ',
+                      })}
+                      <Text style={styles.travellersAlertBold}>
+                        {t('additionalRequirements.luggageBoldWord', { defaultValue: 'luggage' })}
+                      </Text>
+                      {t('additionalRequirements.luggageRequiredPromptEnd', {
+                        defaultValue: ' option before saving.',
+                      })}
+                    </Text>
+                  ) : (
+                    <Text style={styles.travellersAlertBody}>
+                      {t('additionalRequirements.travellersRequiredPromptPart1', { defaultValue: 'Please select the number of ' })}
+                      <Text style={styles.travellersAlertBold}>
+                        {t('additionalRequirements.travellersBoldWord', { defaultValue: 'travellers' })}
+                      </Text>
+                      {t('additionalRequirements.andWord', { defaultValue: ' and ' })}
+                      <Text style={styles.travellersAlertBold}>
+                        {t('additionalRequirements.luggageBoldWord', { defaultValue: 'luggage' })}
+                      </Text>
+                      {t('additionalRequirements.travellersRequiredPromptPart2', { defaultValue: ' before continuing.' })}
+                    </Text>
+                  )}
+
+                  <View style={styles.travellersAlertActions}>
+                    <TouchableOpacity
+                      style={styles.travellersAlertCancelBtn}
+                      onPress={() => setShowTravellersRequiredModal(false)}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={styles.travellersAlertCancelText}>
+                        {t('common.cancel', { defaultValue: 'Cancel' })}
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={styles.travellersAlertSelectBtn}
+                      onPress={() => {
+                        setShowTravellersRequiredModal(false);
+                        if (passengerCount > 0 && !isLuggageOptionalTrip && totalLuggageBags <= 0) {
+                          setIsLuggageDropdownOpen(true);
+                        }
+                      }}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={styles.travellersAlertSelectText}>
+                        {t('additionalRequirements.selectBtn', { defaultValue: 'Select' })}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </View>
+            )}
           </View>
         </KeyboardAvoidingView>
       </Modal>
 
-      {/* Travellers & Luggage Required Alert Overlay (Non-Modal for 100% Android view tag safety) */}
-      {showTravellersRequiredModal && (
+      {/* Travellers & Luggage Required Alert Overlay (When triggered from main booking screen) */}
+      {showTravellersRequiredModal && !showRequirementsModal && (
         <View style={styles.sheetAlertOverlay}>
           <TouchableOpacity
             style={StyleSheet.absoluteFill}
