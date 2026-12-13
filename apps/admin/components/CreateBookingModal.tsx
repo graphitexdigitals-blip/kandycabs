@@ -327,6 +327,36 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
     }
   }, [isOpen]);
 
+  // Instant lightweight Haversine nearby-driver count around selected pickupPlace (zero extra API calls)
+  const nearbyDriversStats = useMemo(() => {
+    if (!pickupPlace || typeof pickupPlace.lat !== 'number' || typeof pickupPlace.lng !== 'number' || !pickupPlace.lat || !pickupPlace.lng) {
+      return null;
+    }
+    const FRESH_MS = 5 * 60 * 1000;
+    const now = Date.now();
+    const withDist = availableDrivers
+      .filter((d: any) => {
+        if (!d?.onlineStatus) return false;
+        if (typeof d.currentLat !== 'number' || typeof d.currentLng !== 'number') return false;
+        if (!d.lastPingAt) return false;
+        const ts = new Date(d.lastPingAt).getTime();
+        return !isNaN(ts) && now - ts <= FRESH_MS;
+      })
+      .map((d: any) => ({
+        driver: d,
+        km: Math.round(calculateGeoDistanceKm(pickupPlace.lat, pickupPlace.lng, d.currentLat, d.currentLng) * 10) / 10,
+      }))
+      .sort((a, b) => a.km - b.km);
+
+    return {
+      within5: withDist.filter((x) => x.km <= 5).length,
+      within15: withDist.filter((x) => x.km <= 15).length,
+      within30: withDist.filter((x) => x.km <= 30).length,
+      nearest: withDist.slice(0, 5),
+      totalActive: withDist.length,
+    };
+  }, [pickupPlace, availableDrivers]);
+
   const totalBags = smallBags + mediumBags + largeBags + extraLargeBags;
 
   const luggageSummary = useMemo(() => {
@@ -1546,6 +1576,55 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
               </div>
               )}
             </div>
+
+            {/* Instant Nearby Active Drivers around Pickup (pure Haversine, zero extra server load) */}
+            {nearbyDriversStats && (
+              <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl px-3 py-2 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-emerald-900 flex items-center space-x-1.5">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse inline-block" />
+                    <span>Nearby Live Drivers around Pickup:</span>
+                  </span>
+                  <div className="flex items-center gap-1.5 text-[10px] font-extrabold">
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white">
+                      {nearbyDriversStats.within5} within 5 km
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-sky-600 text-white">
+                      {nearbyDriversStats.within15} within 15 km
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-slate-700 text-white">
+                      {nearbyDriversStats.within30} within 30 km
+                    </span>
+                  </div>
+                </div>
+                {nearbyDriversStats.nearest.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] text-emerald-700 font-semibold">Nearest (click to assign):</span>
+                    {nearbyDriversStats.nearest.map(({ driver: d, km }) => {
+                      const isPicked = assignedDriverId === d.id;
+                      return (
+                        <button
+                          key={`near-drv-${d.id}`}
+                          type="button"
+                          onClick={() => setAssignedDriverId(isPicked ? '' : d.id)}
+                          className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                            isPicked
+                              ? 'bg-emerald-700 text-white border-emerald-800'
+                              : 'bg-white text-slate-800 border-emerald-300 hover:bg-emerald-100'
+                          }`}
+                        >
+                          🟢 {d.user?.fullName || 'Driver'} • {km} km
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="text-[10px] text-emerald-800/80">
+                    No active drivers with live GPS pinged near this pickup in the last 5 minutes.
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Local Rental Duration & Distance Packages */}
             {uiTripTab === 'LOCAL' && (

@@ -1,11 +1,13 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { BookingStatus, getSupabaseClient } from '@kandy-cabs/shared';
 import { AdminNavbar } from '@/components/AdminNavbar';
 import { reverseGeocodeLocation } from '@/lib/geocoding';
+import { ALL_LOCATIONS, PlaceLocation, calculateGeoDistanceKm } from '@/lib/locations';
+import { searchOlaPlacesAdmin, geocodeOlaAddressAdmin } from '@/lib/olaMaps';
 import { parseIntermediateStops } from '@/lib/bookingHelpers';
 import type { DriverMapMarker } from '@/components/LiveLeafletMap';
 import {
@@ -41,6 +43,58 @@ export default function AdminLiveMapPage() {
   const [driverLocations, setDriverLocations] = useState<Record<string, string>>({});
   const [isFleetDrawerOpen, setIsFleetDrawerOpen] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  // Option 2: Lightweight Area Search + Radius Filter (pure client-side Haversine on loaded drivers)
+  const [areaQuery, setAreaQuery] = useState('');
+  const [isAreaDropdownOpen, setIsAreaDropdownOpen] = useState(false);
+  const [areaSearchResults, setAreaSearchResults] = useState<PlaceLocation[]>([]);
+  const [areaRadiusKm, setAreaRadiusKm] = useState<number>(10);
+  const [selectedArea, setSelectedArea] = useState<{ lat: number; lng: number; label: string } | null>(null);
+
+  const areaPresetMatches = useMemo(() => {
+    const q = areaQuery.trim().toLowerCase();
+    if (!q) return ALL_LOCATIONS.slice(0, 8);
+    return ALL_LOCATIONS.filter(
+      (l) =>
+        l.label.toLowerCase().includes(q) ||
+        (l.sublabel && l.sublabel.toLowerCase().includes(q)) ||
+        (l.keywords && l.keywords.some((k) => k.toLowerCase().includes(q)))
+    ).slice(0, 6);
+  }, [areaQuery]);
+
+  useEffect(() => {
+    const q = areaQuery.trim();
+    if (q.length < 2) {
+      setAreaSearchResults([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      try {
+        const res = await searchOlaPlacesAdmin(q, { lat: 12.9141, lng: 74.856 });
+        setAreaSearchResults(res as any);
+      } catch {
+        setAreaSearchResults([]);
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [areaQuery]);
+
+  const handleSelectArea = async (loc: PlaceLocation) => {
+    setAreaQuery(loc.label);
+    setIsAreaDropdownOpen(false);
+    let lat = loc.lat;
+    let lng = loc.lng;
+    if (!lat || !lng) {
+      const geo = await geocodeOlaAddressAdmin(loc.sublabel || loc.label).catch(() => null);
+      if (geo) {
+        lat = geo.lat;
+        lng = geo.lng;
+      }
+    }
+    if (lat && lng) {
+      setSelectedArea({ lat, lng, label: loc.label });
+    }
+  };
 
   // Re-evaluate live GPS freshness every 15s so inactive/closed apps disappear from the map automatically
   useEffect(() => {
@@ -283,7 +337,22 @@ export default function AdminLiveMapPage() {
   });
 
   // Only plot drivers whose app is actively in use with a fresh live GPS ping (never show old/stale locations)
-  const liveMapDrivers: DriverMapMarker[] = filteredDrivers.filter((d) => isDriverLiveGpsActive(d));
+  const activeLiveDrivers: DriverMapMarker[] = filteredDrivers.filter((d) => isDriverLiveGpsActive(d));
+
+  // Apply optional Area + Radius filter purely in memory (zero extra DB calls)
+  const liveMapDrivers: DriverMapMarker[] = selectedArea
+    ? activeLiveDrivers.filter(
+        (d) =>
+          typeof d.currentLat === 'number' &&
+          typeof d.currentLng === 'number' &&
+          calculateGeoDistanceKm(selectedArea.lat, selectedArea.lng, d.currentLat, d.currentLng) <= areaRadiusKm
+      )
+    : activeLiveDrivers;
+
+  const activeAreaFilter = useMemo(
+    () => (selectedArea ? { ...selectedArea, radiusKm: areaRadiusKm } : null),
+    [selectedArea, areaRadiusKm]
+  );
 
   const availableCount = drivers.filter((d) => isDriverAvailable(d)).length;
   const idleCount = availableCount;
@@ -340,7 +409,99 @@ export default function AdminLiveMapPage() {
             }
           }}
           breadcrumbs={breadcrumbs}
+          areaFilter={activeAreaFilter}
         />
+
+        {/* Floating Lightweight Area + Radius Search Bar (Top-Left of Map) */}
+        <div className="absolute top-3.5 left-3.5 sm:top-4 sm:left-4 z-20 w-[calc(100%-130px)] sm:w-80 space-y-1.5">
+          <div className="bg-white/95 backdrop-blur-md border border-slate-200 rounded-xl shadow-lg p-2 space-y-1.5">
+            <div className="relative">
+              <input
+                type="text"
+                value={areaQuery}
+                onFocus={() => setIsAreaDropdownOpen(true)}
+                onChange={(e) => {
+                  setAreaQuery(e.target.value);
+                  setIsAreaDropdownOpen(true);
+                  if (!e.target.value.trim()) setSelectedArea(null);
+                }}
+                placeholder="Check drivers near area (e.g. Kadri, Airport)..."
+                className="w-full pl-2.5 pr-7 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-800 focus:ring-2 focus:ring-indigo-500 focus:bg-white focus:outline-hidden"
+              />
+              {(areaQuery || selectedArea) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAreaQuery('');
+                    setSelectedArea(null);
+                    setIsAreaDropdownOpen(false);
+                  }}
+                  className="absolute right-1.5 top-1.5 text-slate-400 hover:text-slate-700 p-0.5 cursor-pointer"
+                  title="Clear area filter"
+                >
+                  <IconX className="w-3.5 h-3.5" />
+                </button>
+              )}
+
+              {isAreaDropdownOpen && (areaPresetMatches.length > 0 || areaSearchResults.length > 0) && (
+                <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-2xl max-h-56 overflow-y-auto z-50 divide-y divide-slate-100">
+                  {areaPresetMatches.map((loc, idx) => (
+                    <button
+                      key={`area-pre-${idx}-${loc.label}`}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        handleSelectArea(loc);
+                      }}
+                      className="w-full text-left px-2.5 py-1.5 hover:bg-indigo-50 transition cursor-pointer"
+                    >
+                      <div className="text-xs font-semibold text-slate-800 truncate">{loc.label}</div>
+                      {loc.sublabel && <div className="text-[10px] text-slate-400 truncate">{loc.sublabel}</div>}
+                    </button>
+                  ))}
+                  {areaSearchResults.map((loc, idx) => (
+                    <button
+                      key={`area-ola-${idx}-${loc.label}`}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        handleSelectArea(loc);
+                      }}
+                      className="w-full text-left px-2.5 py-1.5 hover:bg-indigo-50 transition cursor-pointer"
+                    >
+                      <div className="text-xs font-semibold text-slate-800 truncate">{loc.label}</div>
+                      {loc.sublabel && <div className="text-[10px] text-slate-400 truncate">{loc.sublabel}</div>}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="flex items-center gap-1">
+                {[5, 10, 25, 50].map((km) => (
+                  <button
+                    key={`rad-${km}`}
+                    type="button"
+                    onClick={() => setAreaRadiusKm(km)}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer ${
+                      areaRadiusKm === km
+                        ? 'bg-indigo-600 text-white shadow-2xs'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    {km} km
+                  </button>
+                ))}
+              </div>
+              {selectedArea && (
+                <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold whitespace-nowrap">
+                  {liveMapDrivers.length} nearby
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
 
         {/* Floating Quick Drawer Button at Top of Map */}
         {!isFleetDrawerOpen && (

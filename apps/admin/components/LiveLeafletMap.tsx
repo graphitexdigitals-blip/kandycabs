@@ -31,6 +31,7 @@ interface LiveLeafletMapProps {
   selectedDriver: DriverMapMarker | null;
   onSelectDriver: (driver: DriverMapMarker | null) => void;
   breadcrumbs: { id?: string; lat: number; lng: number; recordedAt: string }[];
+  areaFilter?: { lat: number; lng: number; radiusKm: number; label: string } | null;
 }
 
 export default function LiveLeafletMap({
@@ -38,11 +39,13 @@ export default function LiveLeafletMap({
   selectedDriver,
   onSelectDriver,
   breadcrumbs,
+  areaFilter = null,
 }: LiveLeafletMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
   const markersLayerRef = useRef<any>(null);
   const polylineLayerRef = useRef<any>(null);
+  const areaLayerRef = useRef<any>(null);
   const [mapTheme, setMapTheme] = useState<'osm' | 'hot'>('osm');
   const tileLayerRef = useRef<any>(null);
   const hasFittedInitialBounds = useRef(false);
@@ -90,6 +93,7 @@ export default function LiveLeafletMap({
         tileLayerRef.current = initialTile;
         markersLayerRef.current = L.layerGroup().addTo(map);
         polylineLayerRef.current = L.layerGroup().addTo(map);
+        areaLayerRef.current = L.layerGroup().addTo(map);
 
         mapInstanceRef.current = map;
 
@@ -337,6 +341,39 @@ export default function LiveLeafletMap({
       }
     });
   }, [drivers, selectedDriver, onSelectDriver]);
+
+  // Render Area Search Radius Circle when an area filter is active (pure Leaflet overlay, zero extra API load)
+  useEffect(() => {
+    if (!mapInstanceRef.current || !areaLayerRef.current) return;
+
+    import('leaflet').then((L) => {
+      const layer = areaLayerRef.current;
+      layer.clearLayers();
+
+      if (areaFilter && typeof areaFilter.lat === 'number' && typeof areaFilter.lng === 'number') {
+        const circle = L.circle([areaFilter.lat, areaFilter.lng], {
+          radius: areaFilter.radiusKm * 1000,
+          color: '#2563eb',
+          fillColor: '#3b82f6',
+          fillOpacity: 0.12,
+          weight: 2,
+          dashArray: '6, 6',
+        }).addTo(layer);
+
+        L.circleMarker([areaFilter.lat, areaFilter.lng], {
+          radius: 7,
+          color: '#ffffff',
+          weight: 2,
+          fillColor: '#2563eb',
+          fillOpacity: 1,
+        })
+          .bindTooltip(`${areaFilter.label} (${areaFilter.radiusKm} km radius)`, { direction: 'top' })
+          .addTo(layer);
+
+        mapInstanceRef.current.fitBounds(circle.getBounds(), { padding: [40, 40], maxZoom: 14 });
+      }
+    });
+  }, [areaFilter]);
 
   // Render GPS Breadcrumbs Trail for Selected Driver's Active Trip (Polyline only, no forced fitBounds)
   useEffect(() => {

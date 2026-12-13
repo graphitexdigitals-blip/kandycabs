@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { BookingStatus, PaymentStatus, calculateTripChauffeurAllowance } from '@kandy-cabs/shared';
 import { reverseGeocodeLocation } from '@/lib/geocoding';
+import { calculateGeoDistanceKm } from '@/lib/locations';
 import {
   parseIntermediateStops,
   getBookingMetadata,
@@ -388,6 +389,61 @@ Exclusions (If applicable):
   const bookingMeta = getBookingMetadata(booking);
   const verificationData = getTripVerificationPhotos(booking);
   const photoGps = getPhotoGpsLocations(booking);
+  const [nearbyActiveDrivers, setNearbyActiveDrivers] = useState<any[]>([]);
+
+  // On-demand single fetch of online drivers when opening a non-completed booking (zero polling)
+  useEffect(() => {
+    if (!booking?.id) {
+      setNearbyActiveDrivers([]);
+      return;
+    }
+    const isTerminal =
+      booking.status === BookingStatus.TRIP_COMPLETED || booking.status === BookingStatus.CANCELLED;
+    if (isTerminal || typeof booking.pickupLat !== 'number' || typeof booking.pickupLng !== 'number') {
+      setNearbyActiveDrivers([]);
+      return;
+    }
+    let cancelled = false;
+    fetch('/api/admin/drivers/online?onlineOnly=true')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (!cancelled && json && Array.isArray(json.drivers)) {
+          setNearbyActiveDrivers(json.drivers);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [booking?.id, booking?.status, booking?.pickupLat, booking?.pickupLng]);
+
+  const drawerNearbyStats = useMemo(() => {
+    if (typeof booking?.pickupLat !== 'number' || typeof booking?.pickupLng !== 'number') return null;
+    const isTerminal =
+      booking.status === BookingStatus.TRIP_COMPLETED || booking.status === BookingStatus.CANCELLED;
+    if (isTerminal) return null;
+    const FRESH_MS = 5 * 60 * 1000;
+    const now = Date.now();
+    const list = nearbyActiveDrivers
+      .filter((d: any) => {
+        if (!d?.onlineStatus) return false;
+        if (typeof d.currentLat !== 'number' || typeof d.currentLng !== 'number') return false;
+        if (!d.lastPingAt) return false;
+        const ts = new Date(d.lastPingAt).getTime();
+        return !isNaN(ts) && now - ts <= FRESH_MS;
+      })
+      .map((d: any) => ({
+        driver: d,
+        km: Math.round(calculateGeoDistanceKm(booking.pickupLat, booking.pickupLng, d.currentLat, d.currentLng) * 10) / 10,
+      }))
+      .sort((a, b) => a.km - b.km);
+    return {
+      within5: list.filter((x) => x.km <= 5).length,
+      within15: list.filter((x) => x.km <= 15).length,
+      within30: list.filter((x) => x.km <= 30).length,
+      nearest: list.slice(0, 4),
+    };
+  }, [booking?.pickupLat, booking?.pickupLng, booking?.status, nearbyActiveDrivers]);
   const timingData = getTripTimingMilestones(booking);
   const pickupTiming = formatPickupDateTime(booking?.scheduledAt || booking?.createdAt);
   const bookedTiming = formatPickupDateTime(booking?.createdAt);
@@ -734,6 +790,45 @@ Exclusions (If applicable):
           <div className="p-8 text-center text-xs text-slate-500">Booking details not available.</div>
         ) : (
           <div className="p-3 sm:p-5 space-y-3 sm:space-y-4 flex-1">
+            {/* Nearby Live Drivers at Pickup (Lightweight on-demand Haversine check) */}
+            {drawerNearbyStats && (
+              <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-2.5 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <span className="text-[11px] font-bold text-emerald-900 flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse inline-block" />
+                    <span>Nearby Live Drivers (Pickup Area)</span>
+                  </span>
+                  <div className="flex items-center gap-1 text-[10px] font-extrabold">
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white">
+                      {drawerNearbyStats.within5} ≤ 5 km
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-sky-600 text-white">
+                      {drawerNearbyStats.within15} ≤ 15 km
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-slate-700 text-white">
+                      {drawerNearbyStats.within30} ≤ 30 km
+                    </span>
+                  </div>
+                </div>
+                {drawerNearbyStats.nearest.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {drawerNearbyStats.nearest.map(({ driver: d, km }) => (
+                      <span
+                        key={`drawer-near-${d.id}`}
+                        className="px-2 py-0.5 rounded-md bg-white border border-emerald-200 text-[10px] font-bold text-slate-800"
+                      >
+                        🟢 {d.user?.fullName || 'Driver'} • {km} km
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[10px] text-emerald-800/80">
+                    No active drivers with live GPS pinged near pickup in the last 5 minutes.
+                  </p>
+                )}
+              </div>
+            )}
+
             {/* Quick Action Toolbar */}
             <div className="flex flex-wrap gap-1.5 p-2 sm:p-2.5 bg-slate-50 rounded-xl border border-slate-200">
               {booking.status === BookingStatus.PENDING_ADMIN && (
