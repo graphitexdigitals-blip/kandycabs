@@ -23,6 +23,10 @@ export async function POST(req: NextRequest) {
         token = authHeader.substring(7).trim();
       }
     }
+    const isDriverAppLogout =
+      req.headers.get('x-kandy-app') === 'driver' ||
+      String(body?.role || '').toUpperCase() === 'DRIVER';
+
     if (token || reqPhone) {
       const payload = await resolveCustomerSession(token, reqPhone);
       if (payload?.userId) {
@@ -32,32 +36,36 @@ export async function POST(req: NextRequest) {
         });
         if (userRecord) {
           const deviceToRemove = reqDeviceId || payload.activeDeviceId;
-          let nextActiveDeviceId: string | null = null;
 
-          if (userRecord.customer) {
-            const saved = (userRecord.customer.savedAddresses as any) || {};
-            const prevDevices: string[] = Array.isArray(saved.activeDevices)
-              ? saved.activeDevices
-              : [];
-            const nextDevices = deviceToRemove
-              ? prevDevices.filter((d) => d !== deviceToRemove)
-              : [];
-            await prisma.customer.update({
-              where: { id: userRecord.customer.id },
-              data: {
-                savedAddresses: {
-                  ...saved,
-                  activeDevices: nextDevices,
-                },
-              },
+          if (isDriverAppLogout) {
+            // Driver App logout: clear driver's activeDeviceId so re-login never shows "already in use",
+            // and never touch Customer App's savedAddresses.activeDevices.
+            await prisma.user.update({
+              where: { id: payload.userId },
+              data: { activeDeviceId: null },
             });
-            nextActiveDeviceId = nextDevices.length > 0 ? nextDevices[nextDevices.length - 1] : null;
+          } else {
+            // Customer App logout: remove only this customer device from customer.savedAddresses.activeDevices,
+            // and never overwrite user.activeDeviceId (reserved for Driver App).
+            if (userRecord.customer) {
+              const saved = (userRecord.customer.savedAddresses as any) || {};
+              const prevDevices: string[] = Array.isArray(saved.activeDevices)
+                ? saved.activeDevices
+                : [];
+              const nextDevices = deviceToRemove
+                ? prevDevices.filter((d) => d !== deviceToRemove)
+                : [];
+              await prisma.customer.update({
+                where: { id: userRecord.customer.id },
+                data: {
+                  savedAddresses: {
+                    ...saved,
+                    activeDevices: nextDevices,
+                  },
+                },
+              });
+            }
           }
-
-          await prisma.user.update({
-            where: { id: payload.userId },
-            data: { activeDeviceId: nextActiveDeviceId },
-          });
         }
       }
     }
