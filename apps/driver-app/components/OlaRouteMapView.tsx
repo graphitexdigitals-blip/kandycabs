@@ -665,6 +665,25 @@ export function OlaRouteMapView({
                     </TouchableOpacity>
                   </View>
                 )}
+                ListFooterComponent={
+                  activeDestAddress ? (
+                    <TouchableOpacity
+                      style={[styles.multiStopChip, { borderColor: '#fecaca', backgroundColor: '#fef2f2' }]}
+                      activeOpacity={0.8}
+                      onPress={() => {
+                        setFocusStopIndex(-1);
+                        setFocusDestSeq((n) => n + 1);
+                      }}
+                    >
+                      <View style={[styles.multiStopNumCircle, { backgroundColor: '#ef4444' }]}>
+                        <Ionicons name="flag" size={9} color="#ffffff" />
+                      </View>
+                      <Text style={[styles.multiStopChipText, { color: '#991b1b' }]} numberOfLines={1}>
+                        {activeDestAddress}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : null
+                }
               />
             </View>
           )}
@@ -902,8 +921,8 @@ export function OlaRouteMapView({
               <FlatList
                 data={stopDrafts}
                 keyExtractor={(_, idx) => `draft-stop-${idx}`}
-                keyboardShouldPersistTaps="handled"
-                style={{ maxHeight: 240 }}
+                keyboardShouldPersistTaps="always"
+                style={{ maxHeight: 165 }}
                 renderItem={({ item, index }) => (
                   <View style={styles.draftStopBlock}>
                     <View style={styles.draftStopRow}>
@@ -1001,8 +1020,11 @@ export function OlaRouteMapView({
                 </Text>
               </TouchableOpacity>
 
-              {/* Final Drop Location at bottom */}
-              <View style={[styles.draftStopBlock, { marginTop: 10 }]}>
+              {/* Final Drop Location pinned below stops */}
+              <View style={[styles.draftStopBlock, { marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.22)' }]}>
+                <Text style={{ fontSize: 10, fontWeight: '800', color: '#fee2e2', letterSpacing: 0.6, marginBottom: 4 }}>
+                  FINAL DROP DESTINATION
+                </Text>
                 <View style={styles.draftStopRow}>
                   <View style={[styles.draftStopNumBadge, { backgroundColor: '#ef4444', borderColor: '#fecaca' }]}>
                     <Ionicons name="flag" size={11} color="#ffffff" />
@@ -1676,6 +1698,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#3b82f6',
     borderBottomLeftRadius: 18,
     borderBottomRightRadius: 18,
+    maxHeight: '90%',
     overflow: 'hidden',
     elevation: 8,
     shadowColor: '#000',

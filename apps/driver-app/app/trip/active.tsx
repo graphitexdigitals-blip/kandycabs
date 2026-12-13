@@ -102,7 +102,7 @@ export default function DriverTripActiveScreen() {
   const { height: windowHeight } = useWindowDimensions();
   const { t } = useTranslation();
   const topInset = Math.max(insets.top, Platform.OS === 'android' ? (StatusBar.currentHeight || 24) : 0);
-  const mapViewportHeight = Math.max(420, windowHeight - topInset - 134);
+  const mapViewportHeight = Math.max(360, windowHeight - topInset - 204);
   const { bookingId } = useLocalSearchParams<{ bookingId: string }>();
   const initialCached = bookingId ? activeBookingCache.get(bookingId) : undefined;
   const [booking, setBooking] = useState<any>(initialCached || null);
@@ -822,6 +822,16 @@ export default function DriverTripActiveScreen() {
       {/* 6-Step Flow Header: 1. Verify (✓) -> 2. Start (✓) -> 3. Odometer (✓) -> 4. OTP (✓) -> 5. On Trip (Active) -> 6. Drop */}
       <TripFlowHeader currentStep={5} />
 
+      {/* Dedicated Non-Overlapping Top Bar: REACHED DESTINATION Slider (never overlaps map touches) */}
+      <View style={styles.topSliderBar}>
+        <SlideToAccept
+          key={sliderKey}
+          onAccept={handleProceedToComplete}
+          title={t('active_trip.reached_destination', 'REACHED DESTINATION')}
+          acceptingTitle={t('active_trip.reached_destination', 'REACHED DESTINATION')}
+        />
+      </View>
+
       <ScrollView
         ref={scrollViewRef}
         style={styles.scrollArea}
@@ -856,20 +866,10 @@ export default function DriverTripActiveScreen() {
               fillHeight
               borderRadius={0}
               viaStops={booking ? parseViaStops(booking) : []}
-              topControlsOffset={78}
+              topControlsOffset={12}
               bottomControlsOffset={64}
               onOpenNavigation={openDropNavigation}
             />
-
-            {/* Floating inside map at top: REACHED DESTINATION Slider */}
-            <View style={styles.mapTopSliderOverlay} pointerEvents="box-none">
-              <SlideToAccept
-                key={sliderKey}
-                onAccept={handleProceedToComplete}
-                title={t('active_trip.reached_destination', 'REACHED DESTINATION')}
-                acceptingTitle={t('active_trip.reached_destination', 'REACHED DESTINATION')}
-              />
-            </View>
 
             {/* Scroll to bottom / back to top button above Start */}
             {(waitingSessions.length > 0 || parseViaStops(booking).length > 0) && (
@@ -1410,6 +1410,15 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 5,
     zIndex: 30,
+  },
+  topSliderBar: {
+    backgroundColor: '#ffffff',
+    paddingHorizontal: 10,
+    paddingTop: 6,
+    paddingBottom: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0',
+    zIndex: 20,
   },
   mapTopSliderOverlay: {
     position: 'absolute',

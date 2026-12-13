@@ -1,7 +1,9 @@
-import React from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, Linking } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { StyleSheet, View, Text, TouchableOpacity, Linking, Keyboard, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+export const FLOATING_FOOTER_HEIGHT = 60;
 
 const WHATSAPP_NUMBER = '919008890090';
 const HELPLINE_PHONE = '+919900887777';
@@ -9,6 +11,18 @@ const TECH_SUPPORT_PHONE = '+919187336058';
 
 export function FloatingCallAssistant() {
   const insets = useSafeAreaInsets();
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, () => setKeyboardOpen(true));
+    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardOpen(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   const handleWhatsApp = () => {
     const msg = encodeURIComponent(
@@ -25,11 +39,19 @@ export function FloatingCallAssistant() {
     Linking.openURL(`tel:${TECH_SUPPORT_PHONE}`).catch(() => {});
   };
 
+  const bottomPad = Math.max(insets.bottom, 10);
+
   return (
     <View
+      pointerEvents={keyboardOpen ? 'none' : 'auto'}
       style={[
         styles.footerBar,
-        { paddingBottom: Math.max(insets.bottom, 12) },
+        {
+          height: FLOATING_FOOTER_HEIGHT + bottomPad,
+          paddingBottom: bottomPad,
+          opacity: keyboardOpen ? 0 : 1,
+          transform: [{ translateY: keyboardOpen ? 140 : 0 }],
+        },
       ]}
     >
       <TouchableOpacity
@@ -39,7 +61,7 @@ export function FloatingCallAssistant() {
         accessibilityRole="button"
         accessibilityLabel="WhatsApp"
       >
-        <Ionicons name="logo-whatsapp" size={28} color="#25D366" />
+        <Ionicons name="logo-whatsapp" size={24} color="#25D366" />
         <Text style={styles.footerLabel} numberOfLines={1}>
           WhatsApp
         </Text>
@@ -54,7 +76,7 @@ export function FloatingCallAssistant() {
         accessibilityRole="button"
         accessibilityLabel="Call"
       >
-        <Ionicons name="call" size={26} color="#4ade80" />
+        <Ionicons name="call" size={23} color="#4ade80" />
         <Text style={styles.footerLabel} numberOfLines={1}>
           Call
         </Text>
@@ -69,7 +91,7 @@ export function FloatingCallAssistant() {
         accessibilityRole="button"
         accessibilityLabel="App Support"
       >
-        <Ionicons name="headset" size={28} color="#60a5fa" />
+        <Ionicons name="headset" size={24} color="#60a5fa" />
         <Text style={styles.footerLabel} numberOfLines={1}>
           App Support
         </Text>
@@ -80,31 +102,39 @@ export function FloatingCallAssistant() {
 
 const styles = StyleSheet.create({
   footerBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 40,
+    elevation: 10,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     backgroundColor: '#152232',
     borderTopWidth: 1,
     borderTopColor: '#24354a',
-    paddingTop: 12,
-    paddingHorizontal: 10,
+    paddingTop: 8,
+    paddingHorizontal: 8,
   },
   footerItem: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
-    paddingVertical: 4,
-    paddingHorizontal: 6,
+    gap: 4,
+    paddingVertical: 2,
+    paddingHorizontal: 4,
   },
   footerLabel: {
     fontSize: 11.5,
     fontWeight: '700',
     color: '#ffffff',
     textAlign: 'center',
+    letterSpacing: 0.1,
   },
   footerDivider: {
     width: 1,
-    height: 32,
+    height: 30,
     backgroundColor: 'rgba(255, 255, 255, 0.16)',
   },
 });
