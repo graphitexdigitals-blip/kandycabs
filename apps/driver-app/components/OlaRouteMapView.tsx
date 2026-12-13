@@ -959,66 +959,33 @@ export function OlaRouteMapView({
                         </TouchableOpacity>
                       </View>
                     </View>
-
-                    {activeDraftIdx === index && draftSuggestions.length > 0 && (
-                      <View style={styles.draftSuggestionsBox}>
-                        {draftSuggestions.slice(0, 4).map((sug, sIdx) => (
-                          <TouchableOpacity
-                            key={`sug-${sIdx}`}
-                            style={styles.draftSuggestionItem}
-                            onPress={async () => {
-                              let lat = sug.lat;
-                              let lng = sug.lng;
-                              if (!lat || !lng) {
-                                const geo = await geocodeOlaAddress(sug.sublabel || sug.label);
-                                if (geo) {
-                                  lat = geo.lat;
-                                  lng = geo.lng;
-                                }
-                              }
-                              setStopDrafts((prev) =>
-                                prev.map((d, i) =>
-                                  i === index ? { text: sug.label, lat, lng } : d
-                                )
-                              );
-                              setDraftSuggestions([]);
-                              setActiveDraftIdx(null);
-                            }}
-                          >
-                            <Ionicons name="location-outline" size={14} color="#2563eb" />
-                            <View style={{ flex: 1 }}>
-                              <Text style={styles.inlineSearchMain} numberOfLines={1}>
-                                {sug.label}
-                              </Text>
-                              {sug.sublabel ? (
-                                <Text style={styles.inlineSearchSub} numberOfLines={1}>
-                                  {sug.sublabel}
-                                </Text>
-                              ) : null}
-                            </View>
-                          </TouchableOpacity>
-                        ))}
-                      </View>
-                    )}
                   </View>
                 )}
               />
 
-              <TouchableOpacity
-                style={styles.addAnotherLocBtn}
-                onPress={() => {
-                  const nextIdx = stopDrafts.length;
-                  setStopDrafts((prev) => [...prev, { text: '' }]);
-                  setActiveDraftIdx(nextIdx);
-                  setDraftSuggestions([]);
-                }}
-                activeOpacity={0.85}
-              >
-                <Ionicons name="add-circle-outline" size={20} color="#ffffff" />
-                <Text style={styles.addAnotherLocText}>
-                  Add destination {stopDrafts.length + 1}
-                </Text>
-              </TouchableOpacity>
+              {(() => {
+                const lastStopFilled =
+                  stopDrafts.length === 0 || Boolean(stopDrafts[stopDrafts.length - 1]?.text?.trim());
+                return (
+                  <TouchableOpacity
+                    style={[styles.addAnotherLocBtn, !lastStopFilled && { opacity: 0.45 }]}
+                    disabled={!lastStopFilled}
+                    onPress={() => {
+                      if (!lastStopFilled) return;
+                      const nextIdx = stopDrafts.length;
+                      setStopDrafts((prev) => [...prev, { text: '' }]);
+                      setActiveDraftIdx(nextIdx);
+                      setDraftSuggestions([]);
+                    }}
+                    activeOpacity={0.85}
+                  >
+                    <Ionicons name="add-circle-outline" size={20} color="#ffffff" />
+                    <Text style={styles.addAnotherLocText}>
+                      Add destination {stopDrafts.length + 1}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })()}
 
               {/* Final Drop Location pinned below stops */}
               <View style={[styles.draftStopBlock, { marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.22)' }]}>
@@ -1055,43 +1022,6 @@ export function OlaRouteMapView({
                     )}
                   </View>
                 </View>
-
-                {activeDraftIdx === -1 && draftSuggestions.length > 0 && (
-                  <View style={styles.draftSuggestionsBox}>
-                    {draftSuggestions.slice(0, 4).map((sug, sIdx) => (
-                      <TouchableOpacity
-                        key={`dest-sug-${sIdx}`}
-                        style={styles.draftSuggestionItem}
-                        onPress={async () => {
-                          let lat = sug.lat;
-                          let lng = sug.lng;
-                          if (!lat || !lng) {
-                            const geo = await geocodeOlaAddress(sug.sublabel || sug.label);
-                            if (geo) {
-                              lat = geo.lat;
-                              lng = geo.lng;
-                            }
-                          }
-                          setDestDraft({ text: sug.label, lat, lng });
-                          setDraftSuggestions([]);
-                          setActiveDraftIdx(null);
-                        }}
-                      >
-                        <Ionicons name="location-outline" size={14} color="#2563eb" />
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.inlineSearchMain} numberOfLines={1}>
-                            {sug.label}
-                          </Text>
-                          {sug.sublabel ? (
-                            <Text style={styles.inlineSearchSub} numberOfLines={1}>
-                              {sug.sublabel}
-                            </Text>
-                          ) : null}
-                        </View>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                )}
               </View>
             </View>
 
@@ -1113,6 +1043,74 @@ export function OlaRouteMapView({
               </TouchableOpacity>
             </View>
           </View>
+
+          {/* High-zIndex Unclipped Autocomplete Suggestions Dropdown (works for any stop or Final Drop) */}
+          {activeDraftIdx !== null && draftSuggestions.length > 0 && (
+            <View style={styles.floatingDraftSuggestionsCard}>
+              <View style={styles.floatingSuggestionsHeader}>
+                <Text style={styles.floatingSuggestionsHeaderText}>
+                  {activeDraftIdx === -1
+                    ? 'Select Final Drop Location'
+                    : `Select Stop ${activeDraftIdx + 1}`}
+                </Text>
+                <TouchableOpacity
+                  onPress={() => {
+                    setDraftSuggestions([]);
+                    setActiveDraftIdx(null);
+                  }}
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                >
+                  <Ionicons name="close-circle" size={16} color="#94a3b8" />
+                </TouchableOpacity>
+              </View>
+              <FlatList
+                data={draftSuggestions.slice(0, 5)}
+                keyExtractor={(sug, sIdx) => `float-sug-${sug.label}-${sIdx}`}
+                keyboardShouldPersistTaps="always"
+                style={{ maxHeight: 200 }}
+                renderItem={({ item: sug }) => (
+                  <TouchableOpacity
+                    style={styles.draftSuggestionItem}
+                    onPress={async () => {
+                      const targetIdx = activeDraftIdx;
+                      let lat = sug.lat;
+                      let lng = sug.lng;
+                      if (!lat || !lng) {
+                        const geo = await geocodeOlaAddress(sug.sublabel || sug.label);
+                        if (geo) {
+                          lat = geo.lat;
+                          lng = geo.lng;
+                        }
+                      }
+                      if (targetIdx === -1) {
+                        setDestDraft({ text: sug.label, lat, lng });
+                      } else if (targetIdx !== null && targetIdx >= 0) {
+                        setStopDrafts((prev) =>
+                          prev.map((d, i) =>
+                            i === targetIdx ? { text: sug.label, lat, lng } : d
+                          )
+                        );
+                      }
+                      setDraftSuggestions([]);
+                      setActiveDraftIdx(null);
+                    }}
+                  >
+                    <Ionicons name="location-outline" size={15} color="#2563eb" />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.inlineSearchMain} numberOfLines={1}>
+                        {sug.label}
+                      </Text>
+                      {sug.sublabel ? (
+                        <Text style={styles.inlineSearchSub} numberOfLines={1}>
+                          {sug.sublabel}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </TouchableOpacity>
+                )}
+              />
+            </View>
+          )}
         </View>
       </Modal>
     </>
@@ -1849,5 +1847,36 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#ffffff',
     letterSpacing: 0.5,
+  },
+  floatingDraftSuggestionsCard: {
+    marginHorizontal: 12,
+    marginTop: 6,
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
+    zIndex: 999,
+    elevation: 24,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.28,
+    shadowRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    overflow: 'hidden',
+  },
+  floatingSuggestionsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    backgroundColor: '#f8fafc',
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0',
+  },
+  floatingSuggestionsHeaderText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#1d4ed8',
+    letterSpacing: 0.3,
   },
 });
