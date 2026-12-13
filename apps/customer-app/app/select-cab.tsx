@@ -184,7 +184,7 @@ const DEFAULT_FLEET_DATA: FleetItem[] = [
     purpose: 'Budget city & short outstation trips',
     passengers: 4,
     luggage: 2,
-    fuelTypes: ['CNG', 'PETROL'],
+    fuelTypes: ['PETROL'],
     hasCarrier: false,
     carrierCapacityText: '',
     carrierExcludedCars: '',
@@ -256,7 +256,7 @@ const DEFAULT_FLEET_DATA: FleetItem[] = [
     purpose: 'Spacious 6-seater for ghats & family vacations',
     passengers: 6,
     luggage: 4,
-    fuelTypes: ['CNG', 'PETROL'],
+    fuelTypes: ['PETROL'],
     hasCarrier: true,
     carrierCapacityText: 'Roof Carrier Available',
     carrierExcludedCars: '',
@@ -470,10 +470,26 @@ const formatSummaryTime = (timeStr: string) => {
   return timeStr;
 };
 
+const normalizeFuelChoices = (fuels: string[]): string[] => {
+  const result: string[] = [];
+  let hasCngOrPetrol = false;
+  for (const raw of fuels) {
+    const upper = (raw || '').toUpperCase();
+    if (upper === 'CNG' || upper === 'PETROL') {
+      if (!hasCngOrPetrol) {
+        hasCngOrPetrol = true;
+        result.push('PETROL');
+      }
+    } else if (upper && !result.includes(upper)) {
+      result.push(upper);
+    }
+  }
+  return result;
+};
+
 const getFuelDisplayLabel = (fuel: string) => {
   const upper = (fuel || '').toUpperCase();
-  if (upper === 'CNG') return 'CNG';
-  if (upper === 'PETROL') return 'Petrol';
+  if (upper === 'CNG' || upper === 'PETROL') return 'CNG / Petrol';
   if (upper === 'DIESEL') return 'Diesel';
   if (upper === 'ELECTRIC' || upper === 'EV') return 'Electric';
   return fuel;
@@ -609,9 +625,11 @@ export default function SelectCabScreen() {
               if (live.dieselEnabled) enabledFuels.push('DIESEL');
             }
 
+            const normalizedFuels = normalizeFuelChoices(enabledFuels);
+
             return {
               ...def,
-              fuelTypes: enabledFuels.length > 0 ? enabledFuels : def.fuelTypes,
+              fuelTypes: normalizedFuels.length > 0 ? normalizedFuels : normalizeFuelChoices(def.fuelTypes),
               hasCarrier: live.hasCarrier !== undefined ? Boolean(live.hasCarrier) : def.hasCarrier,
               carrierCapacityText: live.carrierCapacityText || def.carrierCapacityText,
               carrierExcludedCars: live.carrierExcludedCars || '',
@@ -661,7 +679,9 @@ export default function SelectCabScreen() {
               const q = data.quotesByCategory[item.id] ||
                 data.quotesByCategory[item.id === 'SWIFT_DZIRE' ? 'SEDAN' : item.id === 'SUV_ERTIGA' ? 'SUV' : item.id];
               if (q && Array.isArray(q.fuelOptions) && q.fuelOptions.length > 0) {
-                const quoteFuels = q.fuelOptions.map((fo: any) => String(fo.fuelType).toUpperCase());
+                const quoteFuels = normalizeFuelChoices(
+                  q.fuelOptions.map((fo: any) => String(fo.fuelType).toUpperCase())
+                );
                 return {
                   ...item,
                   fuelTypes: quoteFuels,
@@ -1590,7 +1610,9 @@ export default function SelectCabScreen() {
                                 borderColor: '#e2e8f0',
                               }}
                             >
-                              <Text style={{ fontSize: 10, fontWeight: '800', color: '#334155' }}>{fuel}</Text>
+                              <Text style={{ fontSize: 10, fontWeight: '800', color: '#334155' }}>
+                                {getFuelDisplayLabel(fuel)}
+                              </Text>
                             </View>
                           ))}
                         </View>

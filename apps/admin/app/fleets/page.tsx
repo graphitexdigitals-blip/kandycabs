@@ -186,34 +186,25 @@ export default function AdminFleetsPage() {
                     <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2">
                       Supported Fuel Types:
                     </div>
-                    <div className="grid grid-cols-3 gap-2 text-center text-xs">
-                      {/* CNG */}
-                      <div
-                        className={`p-2 rounded-xl border flex flex-col items-center justify-center ${
-                          fleet.cngEnabled
-                            ? 'bg-slate-50 border-slate-200 text-slate-900'
-                            : 'bg-white border-slate-200 text-slate-400 opacity-60'
-                        }`}
-                      >
-                        <span className="font-bold text-xs">CNG</span>
-                        <span className={`text-[10px] font-black mt-0.5 ${fleet.cngEnabled ? 'text-slate-900' : 'text-slate-400'}`}>
-                          {fleet.cngEnabled ? 'ENABLED' : 'DISABLED'}
-                        </span>
-                      </div>
-
-                      {/* Petrol */}
-                      <div
-                        className={`p-2 rounded-xl border flex flex-col items-center justify-center ${
-                          fleet.petrolEnabled
-                            ? 'bg-slate-50 border-slate-200 text-slate-900'
-                            : 'bg-white border-slate-200 text-slate-400 opacity-60'
-                        }`}
-                      >
-                        <span className="font-bold text-xs">PETROL</span>
-                        <span className={`text-[10px] font-black mt-0.5 ${fleet.petrolEnabled ? 'text-slate-900' : 'text-slate-400'}`}>
-                          {fleet.petrolEnabled ? 'ENABLED' : 'DISABLED'}
-                        </span>
-                      </div>
+                    <div className="grid grid-cols-2 gap-2 text-center text-xs">
+                      {/* CNG / Petrol (Combined) */}
+                      {(() => {
+                        const cngPetrolEnabled = Boolean(fleet.cngEnabled || fleet.petrolEnabled);
+                        return (
+                          <div
+                            className={`p-2 rounded-xl border flex flex-col items-center justify-center ${
+                              cngPetrolEnabled
+                                ? 'bg-slate-50 border-slate-200 text-slate-900'
+                                : 'bg-white border-slate-200 text-slate-400 opacity-60'
+                            }`}
+                          >
+                            <span className="font-bold text-xs">CNG / PETROL</span>
+                            <span className={`text-[10px] font-black mt-0.5 ${cngPetrolEnabled ? 'text-slate-900' : 'text-slate-400'}`}>
+                              {cngPetrolEnabled ? 'ENABLED' : 'DISABLED'}
+                            </span>
+                          </div>
+                        );
+                      })()}
 
                       {/* Diesel */}
                       <div
@@ -392,28 +383,23 @@ export default function AdminFleetsPage() {
                 {/* Fuel Type Enablement */}
                 <div className="p-2.5 sm:p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-1.5 sm:space-y-2">
                   <div className="font-bold text-slate-800 uppercase text-xs">Supported Fuel Types</div>
-                  <p className="text-[11px] text-slate-500">Enable or disable specific fuels for this category. Disabled fuels will not be shown to customers.</p>
-                  <div className="grid grid-cols-3 gap-2 sm:gap-2.5 pt-1">
-                    {/* CNG */}
-                    <label className={`p-2 sm:p-2.5 rounded-xl border flex items-center gap-1.5 sm:gap-2 cursor-pointer transition ${editingFleet.cngEnabled ? 'bg-slate-100 border-slate-300 text-slate-900 font-bold' : 'bg-white border-slate-300 text-slate-500'}`}>
+                  <p className="text-[11px] text-slate-500">Enable or disable fuel options for this category. CNG &amp; Petrol are combined into one option.</p>
+                  <div className="grid grid-cols-2 gap-2 sm:gap-2.5 pt-1">
+                    {/* CNG / Petrol */}
+                    <label className={`p-2 sm:p-2.5 rounded-xl border flex items-center gap-1.5 sm:gap-2 cursor-pointer transition ${(editingFleet.cngEnabled || editingFleet.petrolEnabled) ? 'bg-slate-100 border-slate-300 text-slate-900 font-bold' : 'bg-white border-slate-300 text-slate-500'}`}>
                       <input
                         type="checkbox"
-                        checked={editingFleet.cngEnabled}
-                        onChange={(e) => setEditingFleet({ ...editingFleet, cngEnabled: e.target.checked })}
+                        checked={Boolean(editingFleet.cngEnabled || editingFleet.petrolEnabled)}
+                        onChange={(e) =>
+                          setEditingFleet({
+                            ...editingFleet,
+                            cngEnabled: e.target.checked,
+                            petrolEnabled: e.target.checked,
+                          })
+                        }
                         className="w-4 h-4 accent-slate-900 rounded"
                       />
-                      <span className="font-bold text-xs">CNG</span>
-                    </label>
-
-                    {/* Petrol */}
-                    <label className={`p-2 sm:p-2.5 rounded-xl border flex items-center gap-1.5 sm:gap-2 cursor-pointer transition ${editingFleet.petrolEnabled ? 'bg-slate-100 border-slate-300 text-slate-900 font-bold' : 'bg-white border-slate-300 text-slate-500'}`}>
-                      <input
-                        type="checkbox"
-                        checked={editingFleet.petrolEnabled}
-                        onChange={(e) => setEditingFleet({ ...editingFleet, petrolEnabled: e.target.checked })}
-                        className="w-4 h-4 accent-slate-900 rounded"
-                      />
-                      <span className="font-bold text-xs">Petrol</span>
+                      <span className="font-bold text-xs">CNG / Petrol</span>
                     </label>
 
                     {/* Diesel */}

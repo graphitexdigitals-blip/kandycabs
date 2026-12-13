@@ -110,7 +110,7 @@ const FUEL_TYPES_LIST = [
   },
   {
     id: 'PETROL',
-    label: 'Petrol',
+    label: 'CNG / Petrol',
     icon: (
       <svg className="w-3.5 h-3.5 text-current" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M3 22h12" />
@@ -120,17 +120,13 @@ const FUEL_TYPES_LIST = [
       </svg>
     ),
   },
-  {
-    id: 'CNG',
-    label: 'CNG',
-    icon: (
-      <svg className="w-3.5 h-3.5 text-current" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
-        <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
-      </svg>
-    ),
-  },
 ];
+
+const formatFuelLabel = (fuelType?: string | null) => {
+  const upper = String(fuelType || '').toUpperCase();
+  if (upper === 'PETROL' || upper === 'CNG') return 'CNG / PETROL';
+  return upper || 'DIESEL';
+};
 
 const FLEET_CATEGORIES_LIST = [
   { id: 'ALL', label: 'All Fleets' },
@@ -594,8 +590,11 @@ export default function AdminPricingPage() {
     fetchRules();
   }, [fetchRules]);
 
-  // Filter rules by Fleet Category, Fuel Type & Search
+  // Filter rules by Fleet Category, Fuel Type & Search (CNG is unified with PETROL as CNG / Petrol)
   const filteredRules = rules.filter((r) => {
+    if (r.fuelType === 'CNG') {
+      return false;
+    }
     if (hideLegacy && activeFleetCategory === 'ALL' && ['SEDAN', 'SUV', 'SUV_PREMIUM'].includes(r.category)) {
       return false;
     }
@@ -608,7 +607,7 @@ export default function AdminPricingPage() {
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       const matchCat = r.category.toLowerCase().includes(q);
-      const matchFuel = r.fuelType.toLowerCase().includes(q);
+      const matchFuel = formatFuelLabel(r.fuelType).toLowerCase().includes(q);
       const matchTrip = r.tripType.toLowerCase().includes(q);
       if (!matchCat && !matchFuel && !matchTrip) return false;
     }
@@ -630,7 +629,7 @@ export default function AdminPricingPage() {
       if (res.ok) {
         const saved = editingRule;
         setEditingRule(null);
-        setSuccessToast(`Saved pricing for ${saved.category} • ${saved.tripType} • ${saved.fuelType}`);
+        setSuccessToast(`Saved pricing for ${saved.category} • ${saved.tripType} • ${formatFuelLabel(saved.fuelType)} (Customer base rate synced across all fuels)`);
         setTimeout(() => setSuccessToast(null), 3500);
         await fetchRules();
       } else {
@@ -1512,7 +1511,7 @@ export default function AdminPricingPage() {
 
                     <div className="flex items-center gap-1.5 text-right shrink-0">
                       <span className="text-[10px] sm:text-[11px] font-black text-slate-900 uppercase tracking-wider">
-                        {rule.fuelType}
+                        {formatFuelLabel(rule.fuelType)}
                       </span>
                       <span className="text-slate-300 font-normal select-none">|</span>
                       <span className="text-[9.5px] sm:text-[10.5px] font-bold text-slate-500 uppercase tracking-wider">
@@ -1708,7 +1707,7 @@ export default function AdminPricingPage() {
                 </div>
                 <div className="flex items-center gap-1.5 mt-1 text-[11px] font-bold">
                   <span className="text-slate-900 font-black uppercase tracking-wider">
-                    {editingRule.fuelType}
+                    {formatFuelLabel(editingRule.fuelType)}
                   </span>
                   <span className="text-slate-300 font-normal select-none">|</span>
                   <span className="text-slate-500 uppercase tracking-wider">

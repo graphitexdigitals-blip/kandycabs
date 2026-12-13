@@ -264,8 +264,15 @@ export default function BookingFunnelPage() {
         if (!isMounted || !data?.success || !Array.isArray(data.fleets) || data.fleets.length === 0) {
           return;
         }
-        const fuelLabel = (code: string) =>
-          code === 'CNG' ? 'CNG' : code === 'PETROL' ? 'Petrol' : code === 'DIESEL' ? 'Diesel' : code;
+        const buildFuelBadge = (fuels: string[], cng?: boolean, petrol?: boolean, diesel?: boolean, fallback?: string) => {
+          const upper = fuels.map((f) => String(f || '').toUpperCase());
+          const hasCngPetrol = Boolean(cng || petrol || upper.includes('CNG') || upper.includes('PETROL'));
+          const hasDiesel = Boolean(diesel || upper.includes('DIESEL'));
+          const parts: string[] = [];
+          if (hasCngPetrol) parts.push('CNG / Petrol');
+          if (hasDiesel) parts.push('Diesel');
+          return parts.length > 0 ? parts.join(' • ') : fallback || 'CNG / Petrol';
+        };
 
         const merged: FleetOption[] = data.fleets
           .filter((live: any) => live.isActive !== false)
@@ -273,8 +280,13 @@ export default function BookingFunnelPage() {
             const cat = (live.category || live.id) as VehicleCategory;
             const def = FLEET_LIST.find((f) => f.id === cat || f.category === cat);
             const fuels: string[] = Array.isArray(live.fuelTypes) ? live.fuelTypes : [];
-            const fuelBadge =
-              fuels.length > 0 ? fuels.map(fuelLabel).join(' / ') : def?.fuelBadge || 'Petrol';
+            const fuelBadge = buildFuelBadge(
+              fuels,
+              live.cngEnabled,
+              live.petrolEnabled,
+              live.dieselEnabled,
+              def?.fuelBadge
+            );
             const seatCount = typeof live.seatCount === 'number' ? live.seatCount : null;
             const capacity =
               seatCount !== null

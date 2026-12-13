@@ -188,6 +188,29 @@ export async function POST(req: NextRequest) {
       ? Number(extraKmThreshold)
       : null;
 
+    const sharedCustomerFields = {
+      baseRatePerKm,
+      extraKmRate: Number(extraKmRate || localPackage8hrExtraKmRate || 13),
+      extraKmThreshold: parsedThreshold,
+      driverAllowance,
+      nightCharge,
+      gstRatePercent,
+      nightWindowStartHour: Number(nightWindowStartHour),
+      nightWindowEndHour: Number(nightWindowEndHour),
+      localPackage4hrBase: localPackage4hrBase !== undefined && localPackage4hrBase !== null && localPackage4hrBase !== '' ? Number(localPackage4hrBase) : null,
+      localPackage4hrKm: localPackage4hrKm !== undefined && localPackage4hrKm !== null && localPackage4hrKm !== '' ? Number(localPackage4hrKm) : null,
+      localPackage4hrExtraKmRate: localPackage4hrExtraKmRate !== undefined && localPackage4hrExtraKmRate !== null && localPackage4hrExtraKmRate !== '' ? Number(localPackage4hrExtraKmRate) : null,
+      localPackage8hrBase: localPackage8hrBase !== undefined && localPackage8hrBase !== null && localPackage8hrBase !== '' ? Number(localPackage8hrBase) : null,
+      localPackage8hrKm: localPackage8hrKm !== undefined && localPackage8hrKm !== null && localPackage8hrKm !== '' ? Number(localPackage8hrKm) : null,
+      localPackage8hrExtraKmRate: localPackage8hrExtraKmRate !== undefined && localPackage8hrExtraKmRate !== null && localPackage8hrExtraKmRate !== '' ? Number(localPackage8hrExtraKmRate) : null,
+      localPackage12hrBase: localPackage12hrBase !== undefined && localPackage12hrBase !== null && localPackage12hrBase !== '' ? Number(localPackage12hrBase) : null,
+      localPackage12hrKm: localPackage12hrKm !== undefined && localPackage12hrKm !== null && localPackage12hrKm !== '' ? Number(localPackage12hrKm) : null,
+      localPackage12hrExtraKmRate: localPackage12hrExtraKmRate !== undefined && localPackage12hrExtraKmRate !== null && localPackage12hrExtraKmRate !== '' ? Number(localPackage12hrExtraKmRate) : null,
+      extraHourRate: extraHourRate !== undefined && extraHourRate !== null && extraHourRate !== '' ? Number(extraHourRate) : null,
+      inclusions,
+      exclusions,
+    };
+
     const rule = await prisma.pricingRule.upsert({
       where: {
         category_tripType_fuelType: {
@@ -197,57 +220,48 @@ export async function POST(req: NextRequest) {
         },
       },
       update: {
-        baseRatePerKm,
-        extraKmRate: Number(extraKmRate || localPackage8hrExtraKmRate || 13),
-        extraKmThreshold: parsedThreshold,
-        driverAllowance,
-        nightCharge,
-        gstRatePercent,
-        nightWindowStartHour: Number(nightWindowStartHour),
-        nightWindowEndHour: Number(nightWindowEndHour),
-        localPackage4hrBase: localPackage4hrBase !== undefined && localPackage4hrBase !== null && localPackage4hrBase !== '' ? Number(localPackage4hrBase) : null,
-        localPackage4hrKm: localPackage4hrKm !== undefined && localPackage4hrKm !== null && localPackage4hrKm !== '' ? Number(localPackage4hrKm) : null,
-        localPackage4hrExtraKmRate: localPackage4hrExtraKmRate !== undefined && localPackage4hrExtraKmRate !== null && localPackage4hrExtraKmRate !== '' ? Number(localPackage4hrExtraKmRate) : null,
-        localPackage8hrBase: localPackage8hrBase !== undefined && localPackage8hrBase !== null && localPackage8hrBase !== '' ? Number(localPackage8hrBase) : null,
-        localPackage8hrKm: localPackage8hrKm !== undefined && localPackage8hrKm !== null && localPackage8hrKm !== '' ? Number(localPackage8hrKm) : null,
-        localPackage8hrExtraKmRate: localPackage8hrExtraKmRate !== undefined && localPackage8hrExtraKmRate !== null && localPackage8hrExtraKmRate !== '' ? Number(localPackage8hrExtraKmRate) : null,
-        localPackage12hrBase: localPackage12hrBase !== undefined && localPackage12hrBase !== null && localPackage12hrBase !== '' ? Number(localPackage12hrBase) : null,
-        localPackage12hrKm: localPackage12hrKm !== undefined && localPackage12hrKm !== null && localPackage12hrKm !== '' ? Number(localPackage12hrKm) : null,
-        localPackage12hrExtraKmRate: localPackage12hrExtraKmRate !== undefined && localPackage12hrExtraKmRate !== null && localPackage12hrExtraKmRate !== '' ? Number(localPackage12hrExtraKmRate) : null,
-        extraHourRate: extraHourRate !== undefined && extraHourRate !== null && extraHourRate !== '' ? Number(extraHourRate) : null,
-        inclusions,
-        exclusions,
+        ...sharedCustomerFields,
         isActive,
       },
       create: {
         category,
         tripType,
         fuelType,
-        baseRatePerKm,
-        extraKmRate: Number(extraKmRate || localPackage8hrExtraKmRate || 13),
-        extraKmThreshold: parsedThreshold,
-        driverAllowance,
-        nightCharge,
-        gstRatePercent,
-        nightWindowStartHour: Number(nightWindowStartHour),
-        nightWindowEndHour: Number(nightWindowEndHour),
-        localPackage4hrBase: localPackage4hrBase !== undefined && localPackage4hrBase !== null && localPackage4hrBase !== '' ? Number(localPackage4hrBase) : null,
-        localPackage4hrKm: localPackage4hrKm !== undefined && localPackage4hrKm !== null && localPackage4hrKm !== '' ? Number(localPackage4hrKm) : null,
-        localPackage4hrExtraKmRate: localPackage4hrExtraKmRate !== undefined && localPackage4hrExtraKmRate !== null && localPackage4hrExtraKmRate !== '' ? Number(localPackage4hrExtraKmRate) : null,
-        localPackage8hrBase: localPackage8hrBase !== undefined && localPackage8hrBase !== null && localPackage8hrBase !== '' ? Number(localPackage8hrBase) : null,
-        localPackage8hrKm: localPackage8hrKm !== undefined && localPackage8hrKm !== null && localPackage8hrKm !== '' ? Number(localPackage8hrKm) : null,
-        localPackage8hrExtraKmRate: localPackage8hrExtraKmRate !== undefined && localPackage8hrExtraKmRate !== null && localPackage8hrExtraKmRate !== '' ? Number(localPackage8hrExtraKmRate) : null,
-        localPackage12hrBase: localPackage12hrBase !== undefined && localPackage12hrBase !== null && localPackage12hrBase !== '' ? Number(localPackage12hrBase) : null,
-        localPackage12hrKm: localPackage12hrKm !== undefined && localPackage12hrKm !== null && localPackage12hrKm !== '' ? Number(localPackage12hrKm) : null,
-        localPackage12hrExtraKmRate: localPackage12hrExtraKmRate !== undefined && localPackage12hrExtraKmRate !== null && localPackage12hrExtraKmRate !== '' ? Number(localPackage12hrExtraKmRate) : null,
-        extraHourRate: extraHourRate !== undefined && extraHourRate !== null && extraHourRate !== '' ? Number(extraHourRate) : null,
-        inclusions,
-        exclusions,
+        ...sharedCustomerFields,
         isActive,
       },
     });
 
-    // Upsert driver pricing rule into SystemSetting
+    // Keep Customer Base Rate & customer tariff fields identical across DIESEL, PETROL, and CNG for this (category, tripType)
+    const siblingFuelTypes = [FuelType.DIESEL, FuelType.PETROL, FuelType.CNG].filter((ft) => ft !== fuelType);
+    for (const siblingFuel of siblingFuelTypes) {
+      await prisma.pricingRule.upsert({
+        where: {
+          category_tripType_fuelType: {
+            category,
+            tripType,
+            fuelType: siblingFuel,
+          },
+        },
+        update: {
+          ...sharedCustomerFields,
+          // Also keep CNG and PETROL active state mirrored
+          ...((fuelType === FuelType.PETROL && siblingFuel === FuelType.CNG) ||
+          (fuelType === FuelType.CNG && siblingFuel === FuelType.PETROL)
+            ? { isActive }
+            : {}),
+        },
+        create: {
+          category,
+          tripType,
+          fuelType: siblingFuel,
+          ...sharedCustomerFields,
+          isActive,
+        },
+      });
+    }
+
+    // Upsert driver pricing rule into SystemSetting (mirroring PETROL <-> CNG)
     const ruleKey = `${category}_${tripType}_${fuelType}`;
     let savedDriverRule: any = {};
     try {
@@ -267,6 +281,14 @@ export async function POST(req: NextRequest) {
         ...(driverRulesMap[ruleKey] || {}),
         ...savedDriverRule,
       };
+      if (fuelType === FuelType.PETROL || fuelType === FuelType.CNG) {
+        const pairedFuel = fuelType === FuelType.PETROL ? FuelType.CNG : FuelType.PETROL;
+        const pairedKey = `${category}_${tripType}_${pairedFuel}`;
+        driverRulesMap[pairedKey] = {
+          ...(driverRulesMap[pairedKey] || {}),
+          ...savedDriverRule,
+        };
+      }
 
       await prisma.systemSetting.upsert({
         where: { key: 'driver_pricing_rules' },
