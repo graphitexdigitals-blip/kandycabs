@@ -233,7 +233,14 @@ export default function DriverTripStartScreen() {
             setInspectionPhotos(['demo_front', 'demo_rear', 'demo_inside_front', 'demo_inside_back']);
           }
           if (!driverSelfieUri) {
-            setDriverSelfieUri(res.activeBooking?.driverSelfie || 'demo_selfie');
+            const realSelfie =
+              res.activeBooking?.driverSelfie ||
+              (Array.isArray(res.activeBooking?.vehicleInspectionPhotos)
+                ? res.activeBooking.vehicleInspectionPhotos[0]
+                : null);
+            if (realSelfie) {
+              setDriverSelfieUri(realSelfie);
+            }
           }
         }
       }

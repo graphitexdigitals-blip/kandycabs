@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
     }
 
     let storedDriverSelfie: string | null = null;
-    if (driverSelfie) {
+    if (driverSelfie && typeof driverSelfie === 'string' && !driverSelfie.startsWith('demo_')) {
       storedDriverSelfie = await uploadTripPhoto({
         bookingId,
         category: 'start',
@@ -105,10 +105,23 @@ export async function POST(req: NextRequest) {
 
     let storedInspectionPhotos: string[] = [];
     if (Array.isArray(vehicleInspectionPhotos) && vehicleInspectionPhotos.length > 0) {
-      storedInspectionPhotos = await uploadInspectionPhotos(bookingId, vehicleInspectionPhotos);
+      const cleanedInputs = vehicleInspectionPhotos.filter(
+        (p: any) => typeof p === 'string' && p.trim().length > 0 && !p.startsWith('demo_')
+      );
+      if (cleanedInputs.length > 0) {
+        storedInspectionPhotos = await uploadInspectionPhotos(bookingId, cleanedInputs);
+      }
     }
-    if (storedDriverSelfie && !storedInspectionPhotos.includes(storedDriverSelfie)) {
+    if (storedInspectionPhotos.length === 0 && Array.isArray(booking.vehicleInspectionPhotos) && booking.vehicleInspectionPhotos.length > 0) {
+      storedInspectionPhotos = booking.vehicleInspectionPhotos.filter(
+        (p: any) => typeof p === 'string' && p.trim().length > 0 && !p.startsWith('demo_')
+      );
+    }
+    if (storedDriverSelfie && storedInspectionPhotos.length === 3 && !storedInspectionPhotos.includes(storedDriverSelfie)) {
       storedInspectionPhotos.unshift(storedDriverSelfie);
+    }
+    if (storedInspectionPhotos.length > 4) {
+      storedInspectionPhotos = storedInspectionPhotos.slice(0, 4);
     }
 
     // If trip was already authorized/started by Admin override

@@ -304,6 +304,7 @@ function isRenderableWebPhotoUrl(val: any): val is string {
   if (!s) return false;
   const lower = s.toLowerCase();
   if (
+    lower.startsWith('demo_') ||
     lower.startsWith('file://') ||
     lower.startsWith('content://') ||
     lower.startsWith('ph://') ||

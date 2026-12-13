@@ -116,7 +116,7 @@ export async function POST(req: NextRequest) {
     }
 
     let storedDriverSelfie: string | null = null;
-    if (driverSelfie) {
+    if (driverSelfie && typeof driverSelfie === 'string' && !driverSelfie.startsWith('demo_')) {
       storedDriverSelfie = await uploadTripPhoto({
         bookingId,
         category: 'start',
@@ -127,15 +127,26 @@ export async function POST(req: NextRequest) {
 
     let storedInspectionPhotos: string[] = [];
     if (Array.isArray(vehicleInspectionPhotos) && vehicleInspectionPhotos.length > 0) {
-      storedInspectionPhotos = await uploadInspectionPhotos(bookingId, vehicleInspectionPhotos);
+      const cleanedInputs = vehicleInspectionPhotos.filter(
+        (p: any) => typeof p === 'string' && p.trim().length > 0 && !p.startsWith('demo_')
+      );
+      if (cleanedInputs.length > 0) {
+        storedInspectionPhotos = await uploadInspectionPhotos(bookingId, cleanedInputs);
+      }
     }
-    // Only prepend storedDriverSelfie if vehicleInspectionPhotos did not already include the selfie (e.g. length is 4)
-    if (storedDriverSelfie && storedInspectionPhotos.length === 4) {
+    // Preserve already-uploaded real DB inspection photos if client didn't send real ones
+    if (storedInspectionPhotos.length === 0 && Array.isArray(booking.vehicleInspectionPhotos) && booking.vehicleInspectionPhotos.length > 0) {
+      storedInspectionPhotos = booking.vehicleInspectionPhotos.filter(
+        (p: any) => typeof p === 'string' && p.trim().length > 0 && !p.startsWith('demo_')
+      );
+    }
+    // Only prepend storedDriverSelfie when the array has 3 vehicle angles (missing selfie at index 0)
+    if (storedDriverSelfie && storedInspectionPhotos.length === 3 && !storedInspectionPhotos.includes(storedDriverSelfie)) {
       storedInspectionPhotos.unshift(storedDriverSelfie);
     }
-    // Cap at exactly 5 verification photos: [Selfie, Front, Rear, Front Door, Back Door]
-    if (storedInspectionPhotos.length > 5) {
-      storedInspectionPhotos = storedInspectionPhotos.slice(0, 5);
+    // Cap at 4 verification photos: [Selfie, Front, Front Door, Back Door]
+    if (storedInspectionPhotos.length > 4) {
+      storedInspectionPhotos = storedInspectionPhotos.slice(0, 4);
     }
 
     // If trip was already authorized/started by Admin override
