@@ -799,8 +799,11 @@ export default function DriverTripCompleteScreen() {
 
       <ScrollView
         style={styles.scrollArea}
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: keyboardOpen ? 16 : 88 },
+        ]}
+        keyboardShouldPersistTaps="always"
         showsVerticalScrollIndicator={false}
       >
         {error ? (
