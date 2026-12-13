@@ -65,7 +65,6 @@ try {
   (TextInput as any).defaultProps.style = [{ fontFamily: 'Roboto-Regular' }, (TextInput as any).defaultProps.style];
 
   patchRobotoRender(Text);
-  patchRobotoRender(TextInput);
 } catch (_) {}
 
 // Keep splash screen visible until fonts are loaded

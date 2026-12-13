@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   StyleSheet,
   Text,
@@ -60,6 +60,16 @@ export default function DriverOdometerScreen() {
   const [startingOdometer, setStartingOdometer] = useState<string>('');
   const [photoLocation, setPhotoLocation] = useState<{ lat: number; lng: number; time: string } | null>(null);
   const [error, setError] = useState<string>(paramError ? String(paramError) : '');
+  const scrollViewRef = useRef<ScrollView>(null);
+  const draftSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (draftSaveTimerRef.current) {
+        clearTimeout(draftSaveTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (paramError) {
@@ -437,8 +447,6 @@ export default function DriverOdometerScreen() {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" translucent={false} />
-
       {/* 6-Step Flow Header: 1. Verify (✓) -> 2. Start (✓) -> 3. Odometer (Active) -> 4. OTP -> 5. On Trip -> 6. Drop */}
       <TripFlowHeader currentStep={3} />
 
@@ -447,6 +455,7 @@ export default function DriverOdometerScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
+          ref={scrollViewRef}
           style={styles.scrollArea}
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="always"
@@ -658,8 +667,18 @@ export default function DriverOdometerScreen() {
                         value={startingOdometer}
                         onChangeText={(val) => {
                           setStartingOdometer(val);
-                          setError('');
-                          if (bookingId) setTripStartDraft(bookingId, { startingOdometer: val });
+                          if (error) setError('');
+                          if (bookingId) {
+                            if (draftSaveTimerRef.current) clearTimeout(draftSaveTimerRef.current);
+                            draftSaveTimerRef.current = setTimeout(() => {
+                              setTripStartDraft(bookingId, { startingOdometer: val });
+                            }, 400);
+                          }
+                        }}
+                        onFocus={() => {
+                          setTimeout(() => {
+                            scrollViewRef.current?.scrollToEnd({ animated: true });
+                          }, 120);
                         }}
                         keyboardType="decimal-pad"
                         placeholder={t('start_odometer.km_placeholder', 'Enter starting km (e.g. 42850 KM)')}

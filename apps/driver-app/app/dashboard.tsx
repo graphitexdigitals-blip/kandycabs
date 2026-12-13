@@ -1053,9 +1053,18 @@ export default function DriverDashboardScreen() {
     }
   }, [handleSessionExpired]);
 
+  const [isDashboardFocused, setIsDashboardFocused] = useState(true);
+  const isDashboardFocusedRef = useRef(true);
+
   useFocusEffect(
     useCallback(() => {
+      isDashboardFocusedRef.current = true;
+      setIsDashboardFocused(true);
       fetchDriverData();
+      return () => {
+        isDashboardFocusedRef.current = false;
+        setIsDashboardFocused(false);
+      };
     }, [fetchDriverData])
   );
 
@@ -1215,8 +1224,9 @@ export default function DriverDashboardScreen() {
       }
     });
 
-    // 15-second active trip & phone release sync interval (avoids hammering DB)
+    // 15-second active trip & phone release sync interval (only when dashboard is focused)
     const interval = setInterval(() => {
+      if (!isDashboardFocusedRef.current) return;
       triggerDebouncedFetch(0);
     }, 15000);
 
@@ -1224,7 +1234,9 @@ export default function DriverDashboardScreen() {
     const appStateSubscription = AppState.addEventListener('change', (nextAppState: AppStateStatus) => {
       if (nextAppState === 'active') {
         driverRealtimeClient.start();
-        triggerDebouncedFetch(500);
+        if (isDashboardFocusedRef.current) {
+          triggerDebouncedFetch(500);
+        }
       }
     });
 
@@ -1877,11 +1889,13 @@ export default function DriverDashboardScreen() {
 
   return (
     <View style={[styles.container, activeBottomTab === 'PROFILE' && { backgroundColor: '#ffffff' }]}>
-      <StatusBar
-        barStyle="light-content"
-        backgroundColor="#162636"
-        translucent={false}
-      />
+      {isDashboardFocused && (
+        <StatusBar
+          barStyle="light-content"
+          backgroundColor="#162636"
+          translucent={false}
+        />
+      )}
 
       {/* TOP APP BAR IN BRAND DARK BLUE (#162636) */}
       <View style={[styles.mainHeaderWhite, { paddingTop: Platform.OS === 'android' ? 8 : Math.max(insets.top, 8) }]}>
