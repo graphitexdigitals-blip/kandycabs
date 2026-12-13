@@ -174,8 +174,14 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
   const [existingCustomerInfo, setExistingCustomerInfo] = useState<any | null>(null);
   const [isLookingUpPhone, setIsLookingUpPhone] = useState(false);
 
-  // Trip Config
+  // Trip Config (matches all 6 Customer Website & Customer App tabs)
+  type AdminTripTab = 'ONEWAY' | 'ROUND' | 'LOCAL' | 'AIRPORT' | 'CORPORATE' | 'TOUR';
+  const [uiTripTab, setUiTripTab] = useState<AdminTripTab>('ONEWAY');
   const [tripType, setTripType] = useState<TripType>(TripType.ONEWAY);
+  const [localRentalHours, setLocalRentalHours] = useState<4 | 8 | 12>(8);
+  const [corporateMode, setCorporateMode] = useState<'ONCE' | 'DAILY'>('ONCE');
+  const [corporateExtraTimes, setCorporateExtraTimes] = useState<string[]>([]);
+  const [routeOneWayKm, setRouteOneWayKm] = useState<number | null>(null);
   const [selectedFleetId, setSelectedFleetId] = useState<string>('TOYOTA_ETIOS');
   const selectedFleet = useMemo(
     () => REGISTERED_FLEETS.find((f) => f.id === selectedFleetId) || REGISTERED_FLEETS[2],
@@ -210,8 +216,15 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
     d.setDate(d.getDate() + 1);
     return d.toISOString().split('T')[0];
   }, []);
+  const dayAfterStr = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 2);
+    return d.toISOString().split('T')[0];
+  }, []);
   const [pickupDate, setPickupDate] = useState(tomorrowStr);
   const [pickupTime, setPickupTime] = useState('09:00');
+  const [returnDate, setReturnDate] = useState(dayAfterStr);
+  const [returnTime, setReturnTime] = useState('18:00');
 
   // Pricing & Advance
   const [distanceKm, setDistanceKm] = useState<string>('');
@@ -263,6 +276,16 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
       setDropAddress('');
       setPickupPlace(null);
       setDropPlace(null);
+      setViaStops([]);
+      setActiveStopIdx(null);
+      setUiTripTab('ONEWAY');
+      setTripType(TripType.ONEWAY);
+      setLocalRentalHours(8);
+      setCorporateMode('ONCE');
+      setCorporateExtraTimes([]);
+      setRouteOneWayKm(null);
+      setReturnDate(dayAfterStr);
+      setReturnTime('18:00');
       setDistanceKm('');
       setEstimatedFare('');
       setAdvanceAmount('');
@@ -308,6 +331,18 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
 
   const compiledSpecialRequirements = useMemo(() => {
     const items: string[] = [];
+    if (uiTripTab === 'LOCAL') {
+      items.push(`Local Rental Package: ${localRentalHours} Hours / ${localRentalHours * 10} km`);
+    }
+    if (uiTripTab === 'ROUND' || uiTripTab === 'TOUR') {
+      items.push(`${uiTripTab === 'TOUR' ? 'Tour Package' : 'Round Trip'} Return: ${returnDate} ${returnTime}`);
+    }
+    if (uiTripTab === 'CORPORATE') {
+      const timesText = [pickupTime, ...corporateExtraTimes.filter(Boolean)].join(', ');
+      items.push(
+        `Corporate (${corporateMode === 'DAILY' ? 'Daily Rides' : 'Book Once'})${timesText ? ` • Times: ${timesText}` : ''}`
+      );
+    }
     if (isSeniorCitizen) items.push('Senior Citizens (Above 60)');
     if (isBabyOnBoard) items.push('Baby on Board');
     if (isPregnancyFriendly) items.push('Pregnancy Friendly');
@@ -320,6 +355,13 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
     if (notes.trim()) items.push(`Note: ${notes.trim()}`);
     return items.join(' • ');
   }, [
+    uiTripTab,
+    localRentalHours,
+    returnDate,
+    returnTime,
+    corporateMode,
+    pickupTime,
+    corporateExtraTimes,
     isSeniorCitizen,
     isBabyOnBoard,
     isPregnancyFriendly,
@@ -370,17 +412,61 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
     }
   };
 
-  const handleTripTypeChange = (newType: TripType) => {
-    setTripType(newType);
-    if (newType === TripType.AIRPORT) {
+  const applyLocalPackage = (hours: 4 | 8 | 12) => {
+    setLocalRentalHours(hours);
+    const pkgKm = hours * 10;
+    setDistanceKm(String(pkgKm));
+    setDistanceSource('AUTO');
+    setRouteOneWayKm(null);
+    const calculatedTotal = calculateFleetFare(selectedFleet, pkgKm, TripType.LOCAL);
+    setEstimatedFare(String(calculatedTotal));
+    setAdvanceAmount(String(Math.round(calculatedTotal * 0.3)));
+    setDriverPayeeAmount(String(Math.round(calculatedTotal * 0.77)));
+  };
+
+  const handleUiTripTabChange = (tab: AdminTripTab) => {
+    setUiTripTab(tab);
+    const mappedType: TripType =
+      tab === 'ROUND' || tab === 'TOUR'
+        ? TripType.ROUND
+        : tab === 'LOCAL'
+        ? TripType.LOCAL
+        : tab === 'AIRPORT'
+        ? TripType.AIRPORT
+        : TripType.ONEWAY;
+    setTripType(mappedType);
+
+    if (tab === 'AIRPORT') {
       setNeedAirportDrop(true);
     }
-    const km = parseFloat(distanceKm) || 0;
-    if (km > 0) {
-      const calculatedTotal = calculateFleetFare(selectedFleet, km, newType);
-      setEstimatedFare(String(calculatedTotal));
-      setAdvanceAmount(String(Math.round(calculatedTotal * 0.3)));
-      setDriverPayeeAmount(String(Math.round(calculatedTotal * 0.77)));
+    if (tab === 'LOCAL') {
+      applyLocalPackage(localRentalHours);
+      return;
+    }
+    if (pickupPlace && dropPlace && pickupPlace.lat && dropPlace.lat) {
+      recalcDistance(pickupPlace, dropPlace, viaStops, tab);
+    } else {
+      const km = parseFloat(distanceKm) || 0;
+      if (km > 0) {
+        const calculatedTotal = calculateFleetFare(selectedFleet, km, mappedType);
+        setEstimatedFare(String(calculatedTotal));
+        setAdvanceAmount(String(Math.round(calculatedTotal * 0.3)));
+        setDriverPayeeAmount(String(Math.round(calculatedTotal * 0.77)));
+      }
+    }
+  };
+
+  const handleSwapLocations = () => {
+    const nextPickupAddr = dropAddress;
+    const nextDropAddr = pickupAddress;
+    const nextPickupPlace = dropPlace;
+    const nextDropPlace = pickupPlace;
+    setPickupAddress(nextPickupAddr);
+    setDropAddress(nextDropAddr);
+    setPickupPlace(nextPickupPlace);
+    setDropPlace(nextDropPlace);
+    if (nextPickupPlace && nextDropPlace && nextPickupPlace.lat && nextDropPlace.lat) {
+      recalcDistance(nextPickupPlace, nextDropPlace, viaStops, uiTripTab);
     }
   };
 
@@ -607,30 +693,53 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
     return () => clearTimeout(timer);
   }, [viaStops, activeStopIdx]);
 
-  // Driving distance recalculation (Ola Maps Directions primary, OSRM fallback)
+  // Exact driving distance recalculation (Ola Maps Directions primary, OSRM segment fallback)
+  // Auto-geocodes any unpinned stops and calculates full loop for Round Trip & Tour
   const recalcDistance = useCallback(
     async (
       p: PlaceLocation,
       d: PlaceLocation,
-      stopsOverride?: Array<{ label: string; lat?: number; lng?: number }>
+      stopsOverride?: Array<{ label: string; lat?: number; lng?: number }>,
+      tabOverride?: AdminTripTab
     ) => {
+      const effectiveTab = tabOverride ?? uiTripTab;
+      if (effectiveTab === 'LOCAL') {
+        const pkgKm = localRentalHours * 10;
+        setDistanceKm(String(pkgKm));
+        setDistanceSource('AUTO');
+        setRouteOneWayKm(null);
+        return;
+      }
+
       setIsCalculatingDistance(true);
       try {
-        const activeStops = (stopsOverride ?? viaStops).filter(
-          (s) => typeof s.lat === 'number' && typeof s.lng === 'number' && s.lat !== 0 && s.lng !== 0
-        ) as Array<{ label: string; lat: number; lng: number }>;
+        const rawStops = (stopsOverride ?? viaStops).filter((s) => s.label && s.label.trim().length > 0);
+        const resolvedStops: Array<{ label: string; lat: number; lng: number }> = [];
+        for (const s of rawStops) {
+          if (typeof s.lat === 'number' && typeof s.lng === 'number' && s.lat !== 0 && s.lng !== 0) {
+            resolvedStops.push({ label: s.label, lat: s.lat, lng: s.lng });
+          } else {
+            const geo = await geocodeOlaAddressAdmin(s.label).catch(() => null);
+            if (geo && geo.lat && geo.lng) {
+              resolvedStops.push({ label: s.label, lat: geo.lat, lng: geo.lng });
+            }
+          }
+        }
 
-        const olaKm = await getOlaDirectionsDistanceAdmin(
-          { lat: p.lat, lng: p.lng },
-          { lat: d.lat, lng: d.lng },
-          activeStops.map((s) => ({ lat: s.lat, lng: s.lng }))
-        );
+        const isRoundLoop = effectiveTab === 'ROUND' || effectiveTab === 'TOUR';
 
-        let totalKm = olaKm ?? 0;
-        if (!olaKm) {
+        // 1. One-way leg: Pickup -> Stops -> Drop
+        let oneWayKm =
+          (await getOlaDirectionsDistanceAdmin(
+            { lat: p.lat, lng: p.lng },
+            { lat: d.lat, lng: d.lng },
+            resolvedStops.map((s) => ({ lat: s.lat, lng: s.lng }))
+          )) ?? 0;
+
+        if (!oneWayKm) {
           const waypoints = [
             { lat: p.lat, lng: p.lng },
-            ...activeStops.map((s) => ({ lat: s.lat, lng: s.lng })),
+            ...resolvedStops.map((s) => ({ lat: s.lat, lng: s.lng })),
             { lat: d.lat, lng: d.lng },
           ];
           for (let i = 0; i < waypoints.length - 1; i++) {
@@ -640,16 +749,44 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
               waypoints[i + 1].lat,
               waypoints[i + 1].lng
             );
-            totalKm += seg.distanceKm;
+            oneWayKm += seg.distanceKm;
           }
         }
-        const dist = Math.max(Math.round(totalKm * 10) / 10, 1);
-        setDistanceKm(String(dist));
+
+        const cleanOneWay = Math.max(Math.round(oneWayKm * 10) / 10, 1);
+        let totalKm = cleanOneWay;
+
+        if (isRoundLoop) {
+          // Return leg: Drop -> Pickup (or exact loop if stops exist)
+          const returnLegKm =
+            resolvedStops.length > 0
+              ? (await getOlaDirectionsDistanceAdmin(
+                  { lat: d.lat, lng: d.lng },
+                  { lat: p.lat, lng: p.lng }
+                )) ?? cleanOneWay
+              : cleanOneWay;
+          totalKm = Math.max(Math.round((cleanOneWay + returnLegKm) * 10) / 10, 2);
+          setRouteOneWayKm(cleanOneWay);
+        } else {
+          setRouteOneWayKm(null);
+        }
+
+        const effectiveType: TripType = isRoundLoop
+          ? TripType.ROUND
+          : effectiveTab === 'AIRPORT'
+          ? TripType.AIRPORT
+          : TripType.ONEWAY;
+
+        setDistanceKm(String(totalKm));
         setDistanceSource('AUTO');
-        handleDistanceChange(String(dist));
+        const calculatedTotal = calculateFleetFare(selectedFleet, totalKm, effectiveType);
+        setEstimatedFare(String(calculatedTotal));
+        setAdvanceAmount(String(Math.round(calculatedTotal * 0.3)));
+        setDriverPayeeAmount(String(Math.round(calculatedTotal * 0.77)));
       } catch {
         const geo = calculateGeoDistanceKm(p.lat, p.lng, d.lat, d.lng);
-        const est = Math.max(Math.round(geo * 1.25 * 10) / 10, 5);
+        const mult = (tabOverride ?? uiTripTab) === 'ROUND' || (tabOverride ?? uiTripTab) === 'TOUR' ? 2.5 : 1.25;
+        const est = Math.max(Math.round(geo * mult * 10) / 10, 5);
         setDistanceKm(String(est));
         setDistanceSource('AUTO');
         handleDistanceChange(String(est));
@@ -657,7 +794,7 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
         setIsCalculatingDistance(false);
       }
     },
-    [selectedFleetId, tripType, viaStops]
+    [selectedFleet, uiTripTab, localRentalHours, viaStops]
   );
 
   const handleSelectPickup = async (place: PlaceLocation) => {
@@ -707,10 +844,15 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
       return;
     }
 
-    if (!dropAddress.trim()) {
+    if (uiTripTab !== 'LOCAL' && !dropAddress.trim()) {
       setErrorMessage('Please specify the drop address/location.');
       return;
     }
+
+    const effectiveDropAddress =
+      uiTripTab === 'LOCAL'
+        ? dropAddress.trim() || `Local Rental (${localRentalHours} Hours / ${localRentalHours * 10} km)`
+        : dropAddress.trim();
 
     const parsedDistance = parseFloat(distanceKm) || 0;
     if (parsedDistance <= 0) {
@@ -737,8 +879,17 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
         fleetId: selectedFleet.id,
         fleetName: selectedFleet.name,
         pickupAddress: pickupAddress.trim(),
-        dropAddress: dropAddress.trim(),
+        dropAddress: effectiveDropAddress,
+        pickupLat: pickupPlace?.lat || undefined,
+        pickupLng: pickupPlace?.lng || undefined,
+        dropLat: dropPlace?.lat || undefined,
+        dropLng: dropPlace?.lng || undefined,
         scheduledAt: scheduledDateTime,
+        returnDate: uiTripTab === 'ROUND' || uiTripTab === 'TOUR' ? returnDate : undefined,
+        returnTime: uiTripTab === 'ROUND' || uiTripTab === 'TOUR' ? returnTime : undefined,
+        localRentalHours: uiTripTab === 'LOCAL' ? localRentalHours : undefined,
+        corporateMode: uiTripTab === 'CORPORATE' ? corporateMode : undefined,
+        bookingMode: uiTripTab,
         distanceKm: parsedDistance,
         estimatedFare: parsedFare,
         advanceAmount: parseFloat(advanceAmount) || 0,
@@ -907,26 +1058,32 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
 
           {/* 2. ROUTE & TRIP TYPE */}
           <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-bold text-slate-800 uppercase tracking-wider text-[11px] flex items-center space-x-1.5">
                 <IconMapPin className="w-3.5 h-3.5 text-slate-500" />
                 <span>2. Trip Route & Schedule</span>
               </span>
 
-              {/* Trip Type Selector */}
-              <div className="flex items-center bg-slate-200 p-0.5 rounded-lg text-[10px] font-bold">
-                {[
-                  { id: TripType.ONEWAY, label: 'One Way' },
-                  { id: TripType.ROUND, label: 'Round Trip' },
-                  { id: TripType.AIRPORT, label: 'Airport' },
-                  { id: TripType.LOCAL, label: 'Local Rental' },
-                ].map((t) => (
+              {/* All 6 Customer Trip Type Tabs */}
+              <div className="flex flex-wrap items-center bg-slate-200 p-0.5 rounded-lg text-[10px] font-bold gap-0.5">
+                {(
+                  [
+                    { id: 'ONEWAY', label: 'ONE WAY' },
+                    { id: 'ROUND', label: 'ROUND TRIP' },
+                    { id: 'LOCAL', label: 'LOCAL RENTAL' },
+                    { id: 'AIRPORT', label: 'AIRPORT' },
+                    { id: 'CORPORATE', label: 'CORPORATE' },
+                    { id: 'TOUR', label: 'TOUR' },
+                  ] as Array<{ id: AdminTripTab; label: string }>
+                ).map((t) => (
                   <button
                     key={t.id}
                     type="button"
-                    onClick={() => handleTripTypeChange(t.id)}
-                    className={`px-2 py-1 rounded-md transition cursor-pointer ${
-                      tripType === t.id ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                    onClick={() => handleUiTripTabChange(t.id)}
+                    className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
+                      uiTripTab === t.id
+                        ? 'bg-orange-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
                     }`}
                   >
                     {t.label}
@@ -935,7 +1092,55 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Corporate Mode Selector: Book Once vs Daily Rides */}
+            {uiTripTab === 'CORPORATE' && (
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setCorporateMode('ONCE')}
+                  className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center space-x-2.5 ${
+                    corporateMode === 'ONCE'
+                      ? 'bg-slate-900/5 border-slate-900 ring-1 ring-slate-900'
+                      : 'bg-white border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <span
+                    className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                      corporateMode === 'ONCE' ? 'bg-slate-900 text-white' : 'border border-slate-300'
+                    }`}
+                  >
+                    {corporateMode === 'ONCE' ? '✓' : ''}
+                  </span>
+                  <div>
+                    <div className="text-xs font-bold text-slate-900">Book Once</div>
+                    <div className="text-[10px] text-slate-500">Single day ride</div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCorporateMode('DAILY')}
+                  className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center space-x-2.5 ${
+                    corporateMode === 'DAILY'
+                      ? 'bg-slate-900/5 border-slate-900 ring-1 ring-slate-900'
+                      : 'bg-white border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <span
+                    className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                      corporateMode === 'DAILY' ? 'bg-slate-900 text-white' : 'border border-slate-300'
+                    }`}
+                  >
+                    {corporateMode === 'DAILY' ? '✓' : ''}
+                  </span>
+                  <div>
+                    <div className="text-xs font-bold text-slate-900">Daily Rides</div>
+                    <div className="text-[10px] text-slate-500">Daily commute</div>
+                  </div>
+                </button>
+              </div>
+            )}
+
+            <div className={`grid grid-cols-1 ${uiTripTab === 'LOCAL' ? '' : 'sm:grid-cols-[1fr_auto_1fr]'} gap-2.5 items-end`}>
               {/* Pickup Address Autocomplete */}
               <div className="relative" ref={pickupContainerRef}>
                 <div className="flex items-center justify-between mb-1">
@@ -1079,7 +1284,22 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                 )}
               </div>
 
-              {/* Drop Address Autocomplete */}
+              {/* Swap Pickup <-> Drop button */}
+              {uiTripTab !== 'LOCAL' && (
+                <div className="flex justify-center sm:pb-1">
+                  <button
+                    type="button"
+                    onClick={handleSwapLocations}
+                    title="Swap Pickup and Drop"
+                    className="w-8 h-8 rounded-full bg-white border border-slate-300 hover:border-orange-500 hover:text-orange-600 text-slate-600 flex items-center justify-center shadow-2xs transition cursor-pointer text-xs font-bold"
+                  >
+                    ⇄
+                  </button>
+                </div>
+              )}
+
+              {/* Drop Address Autocomplete (hidden for Local Rental) */}
+              {uiTripTab !== 'LOCAL' && (
               <div className="relative" ref={dropContainerRef}>
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-[11px] font-semibold text-slate-600">
@@ -1221,9 +1441,40 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                   </div>
                 )}
               </div>
+              )}
             </div>
 
-            {/* Multiple Stops (Via Stops) */}
+            {/* Local Rental Duration & Distance Packages */}
+            {uiTripTab === 'LOCAL' && (
+              <div className="space-y-1.5">
+                <span className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider">
+                  Rental Duration & Distance
+                </span>
+                <div className="grid grid-cols-3 gap-2.5">
+                  {([4, 8, 12] as const).map((hrs) => {
+                    const active = localRentalHours === hrs;
+                    return (
+                      <button
+                        key={hrs}
+                        type="button"
+                        onClick={() => applyLocalPackage(hrs)}
+                        className={`p-2.5 rounded-xl border text-center transition cursor-pointer ${
+                          active
+                            ? 'bg-white border-slate-900 ring-1 ring-slate-900 shadow-xs'
+                            : 'bg-white border-slate-200 hover:border-slate-300'
+                        }`}
+                      >
+                        <div className="text-xs font-extrabold text-slate-900">{hrs} Hours</div>
+                        <div className="text-[10px] text-slate-500">{hrs * 10} km included</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Multiple Stops (Via Stops — available for One Way, Round Trip, Airport, Corporate, Tour) */}
+            {uiTripTab !== 'LOCAL' && (
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold text-slate-600">
@@ -1231,15 +1482,17 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                 </span>
                 <button
                   type="button"
+                  disabled={viaStops.length > 0 && !viaStops[viaStops.length - 1]?.label?.trim()}
                   onClick={() => {
+                    if (viaStops.length > 0 && !viaStops[viaStops.length - 1]?.label?.trim()) return;
                     const nextIdx = viaStops.length;
                     setViaStops((prev) => [...prev, { label: '' }]);
                     setActiveStopIdx(nextIdx);
                     setOsmStopResults([]);
                   }}
-                  className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-[11px] font-bold transition cursor-pointer"
+                  className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 disabled:opacity-45 disabled:cursor-not-allowed text-amber-700 border border-amber-200 text-[11px] font-bold transition cursor-pointer"
                 >
-                  <span>+ Add Stop</span>
+                  <span>+ Add a Stop</span>
                 </button>
               </div>
 
@@ -1348,11 +1601,13 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                 </div>
               )}
             </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Pickup Date <span className="text-rose-500">*</span>
+                  {uiTripTab === 'ROUND' || uiTripTab === 'TOUR' ? 'Departure Date' : 'Pickup Date'}{' '}
+                  <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="date"
@@ -1364,9 +1619,21 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Pickup Time <span className="text-rose-500">*</span>
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-600">
+                    {uiTripTab === 'ROUND' || uiTripTab === 'TOUR' ? 'Departure Time' : 'Pickup Time'}{' '}
+                    <span className="text-rose-500">*</span>
+                  </label>
+                  {uiTripTab === 'CORPORATE' && (
+                    <button
+                      type="button"
+                      onClick={() => setCorporateExtraTimes((prev) => [...prev, '18:00'])}
+                      className="text-[10px] font-bold text-slate-700 hover:text-orange-600 cursor-pointer"
+                    >
+                      + Add Time
+                    </button>
+                  )}
+                </div>
                 <input
                   type="time"
                   required
@@ -1379,19 +1646,25 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-[11px] font-semibold text-slate-600">
-                    Distance (KM)
+                    Exact Distance (KM)
                   </label>
                   {isCalculatingDistance ? (
                     <span className="text-[10px] text-amber-600 font-semibold animate-pulse flex items-center space-x-1">
                       <span className="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block animate-ping" />
                       <span>Calculating...</span>
                     </span>
-                  ) : distanceSource === 'AUTO' && pickupPlace && dropPlace ? (
+                  ) : distanceSource === 'AUTO' && (uiTripTab === 'LOCAL' || (pickupPlace && dropPlace)) ? (
                     <span
-                      className="text-[9px] font-bold text-emerald-700 bg-emerald-50 px-1 py-0.2 rounded border border-emerald-200"
-                      title="Calculated from real road route"
+                      className="text-[9px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200"
+                      title="Calculated from exact road route including stops"
                     >
-                      Auto Route
+                      {uiTripTab === 'LOCAL'
+                        ? `${localRentalHours}h Pkg`
+                        : routeOneWayKm
+                        ? `Round (${routeOneWayKm} km/way)`
+                        : viaStops.filter((s) => s.label.trim()).length > 0
+                        ? `Via ${viaStops.filter((s) => s.label.trim()).length} Stop${viaStops.filter((s) => s.label.trim()).length > 1 ? 's' : ''}`
+                        : 'Exact Route'}
                     </span>
                   ) : null}
                 </div>
@@ -1409,6 +1682,63 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                 />
               </div>
             </div>
+
+            {/* Return Schedule for Round Trip & Tour */}
+            {(uiTripTab === 'ROUND' || uiTripTab === 'TOUR') && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-slate-200/80">
+                <div>
+                  <label className="block text-[11px] font-semibold text-amber-700 mb-1">
+                    Return Date <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    min={pickupDate}
+                    value={returnDate}
+                    onChange={(e) => setReturnDate(e.target.value)}
+                    className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium focus:ring-2 focus:ring-amber-500 focus:outline-hidden"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-amber-700 mb-1">
+                    Return Time <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="time"
+                    required
+                    value={returnTime}
+                    onChange={(e) => setReturnTime(e.target.value)}
+                    className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium focus:ring-2 focus:ring-amber-500 focus:outline-hidden"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Extra Pickup Times for Corporate */}
+            {uiTripTab === 'CORPORATE' && corporateExtraTimes.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-200/80">
+                <span className="text-[10px] font-bold text-slate-600 uppercase">Extra Pickup Times:</span>
+                {corporateExtraTimes.map((tm, tIdx) => (
+                  <div key={`corp-tm-${tIdx}`} className="inline-flex items-center space-x-1 bg-white border border-slate-300 rounded-lg px-2 py-0.5">
+                    <input
+                      type="time"
+                      value={tm}
+                      onChange={(e) =>
+                        setCorporateExtraTimes((prev) => prev.map((v, i) => (i === tIdx ? e.target.value : v)))
+                      }
+                      className="text-xs font-medium focus:outline-hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setCorporateExtraTimes((prev) => prev.filter((_, i) => i !== tIdx))}
+                      className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                    >
+                      <IconX className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* 3. REGISTERED FLEET SELECTION */}
