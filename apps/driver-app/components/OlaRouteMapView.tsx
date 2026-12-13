@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -158,6 +158,29 @@ export function OlaRouteMapView({
   const [activeDraftIdx, setActiveDraftIdx] = useState<number | null>(null);
   const [draftSuggestions, setDraftSuggestions] = useState<PlaceLocation[]>([]);
   const [pickingStopIdxForMap, setPickingStopIdxForMap] = useState<number | null>(null);
+  const [dropdownTop, setDropdownTop] = useState<number>(110);
+  const backdropRef = useRef<View>(null);
+  const draftRowRefs = useRef<Record<number, View | null>>({});
+  const destRowRef = useRef<View>(null);
+
+  const measureActiveRow = useCallback((idx: number | null) => {
+    if (idx === null) return;
+    const targetNode = idx === -1 ? destRowRef.current : draftRowRefs.current[idx];
+    if (!targetNode || !backdropRef.current) return;
+    backdropRef.current.measureInWindow((_bx: number, by: number) => {
+      targetNode.measureInWindow((_rx: number, ry: number, _rw: number, rh: number) => {
+        if (typeof ry === 'number' && typeof rh === 'number' && rh > 0) {
+          setDropdownTop(Math.max(56, ry - by + rh + 2));
+        }
+      });
+    });
+  }, []);
+
+  useEffect(() => {
+    if (activeDraftIdx !== null && draftSuggestions.length > 0) {
+      measureActiveRow(activeDraftIdx);
+    }
+  }, [activeDraftIdx, draftSuggestions.length, measureActiveRow]);
 
   useEffect(() => {
     if (activeDraftIdx === null || !multiStopModalOpen) {
@@ -905,7 +928,7 @@ export function OlaRouteMapView({
         transparent
         onRequestClose={() => setMultiStopModalOpen(false)}
       >
-        <View style={styles.multiStopModalBackdrop}>
+        <View ref={backdropRef} collapsable={false} style={styles.multiStopModalBackdrop}>
           <View style={styles.multiStopModalCard}>
             <View style={styles.multiStopTopBlue}>
               <View style={styles.multiStopModalHeader}>
@@ -923,8 +946,20 @@ export function OlaRouteMapView({
                 keyExtractor={(_, idx) => `draft-stop-${idx}`}
                 keyboardShouldPersistTaps="always"
                 style={{ maxHeight: 165 }}
+                onScroll={() => {
+                  if (activeDraftIdx !== null && activeDraftIdx >= 0) {
+                    measureActiveRow(activeDraftIdx);
+                  }
+                }}
+                scrollEventThrottle={32}
                 renderItem={({ item, index }) => (
-                  <View style={styles.draftStopBlock}>
+                  <View
+                    ref={(el) => {
+                      draftRowRefs.current[index] = el;
+                    }}
+                    collapsable={false}
+                    style={styles.draftStopBlock}
+                  >
                     <View style={styles.draftStopRow}>
                       <View style={styles.draftStopNumBadge}>
                         <Text style={styles.draftStopNumText}>{index + 1}</Text>
@@ -933,9 +968,13 @@ export function OlaRouteMapView({
                         <TextInput
                           style={styles.draftStopInput}
                           value={item.text}
-                          onFocus={() => setActiveDraftIdx(index)}
+                          onFocus={() => {
+                            setActiveDraftIdx(index);
+                            requestAnimationFrame(() => measureActiveRow(index));
+                          }}
                           onChangeText={(txt) => {
                             setActiveDraftIdx(index);
+                            requestAnimationFrame(() => measureActiveRow(index));
                             setStopDrafts((prev) =>
                               prev.map((d, i) => (i === index ? { text: txt } : d))
                             );
@@ -988,7 +1027,11 @@ export function OlaRouteMapView({
               })()}
 
               {/* Final Drop Location pinned below stops */}
-              <View style={[styles.draftStopBlock, { marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.22)' }]}>
+              <View
+                ref={destRowRef}
+                collapsable={false}
+                style={[styles.draftStopBlock, { marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.22)' }]}
+              >
                 <Text style={{ fontSize: 10, fontWeight: '800', color: '#fee2e2', letterSpacing: 0.6, marginBottom: 4 }}>
                   FINAL DROP DESTINATION
                 </Text>
@@ -1000,9 +1043,13 @@ export function OlaRouteMapView({
                     <TextInput
                       style={styles.draftStopInput}
                       value={destDraft.text}
-                      onFocus={() => setActiveDraftIdx(-1)}
+                      onFocus={() => {
+                        setActiveDraftIdx(-1);
+                        requestAnimationFrame(() => measureActiveRow(-1));
+                      }}
                       onChangeText={(txt) => {
                         setActiveDraftIdx(-1);
+                        requestAnimationFrame(() => measureActiveRow(-1));
                         setDestDraft({ text: txt });
                       }}
                       placeholder="Final Drop Location"
@@ -1044,9 +1091,9 @@ export function OlaRouteMapView({
             </View>
           </View>
 
-          {/* High-zIndex Unclipped Autocomplete Suggestions Dropdown (works for any stop or Final Drop) */}
+          {/* High-zIndex Unclipped Autocomplete Suggestions Dropdown anchored directly below the active typing input */}
           {activeDraftIdx !== null && draftSuggestions.length > 0 && (
-            <View style={styles.floatingDraftSuggestionsCard}>
+            <View style={[styles.floatingDraftSuggestionsCard, { top: dropdownTop }]}>
               <View style={styles.floatingSuggestionsHeader}>
                 <Text style={styles.floatingSuggestionsHeaderText}>
                   {activeDraftIdx === -1
@@ -1849,8 +1896,9 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   floatingDraftSuggestionsCard: {
-    marginHorizontal: 12,
-    marginTop: 6,
+    position: 'absolute',
+    left: 12,
+    right: 12,
     backgroundColor: '#ffffff',
     borderRadius: 14,
     zIndex: 999,
