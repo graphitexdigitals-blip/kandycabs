@@ -162,12 +162,16 @@ async function handleUpdateProfile(req: NextRequest) {
     };
 
     const profileTag = `[ProfileExtra: ${JSON.stringify(mergedProfileExtra)}]`;
-    notesToUpdate = notesToUpdate.replace(/\[ProfileExtra:[^\]]+\]/g, '').trim();
+    notesToUpdate = notesToUpdate
+      .replace(/\[ProfileExtra:\s*\{[\s\S]*?\}\]/g, '')
+      .replace(/,?\s*"(?:altPhone|emergencyContact|email|experienceYears|city|address|languages)"\s*:[\s\S]*?\}\]/g, '')
+      .replace(/(?:^|\s)[\]\}\[,]{2,}(?=\s|$)/g, ' ')
+      .trim();
     notesToUpdate = notesToUpdate ? `${notesToUpdate} ${profileTag}` : profileTag;
 
     if (Array.isArray(languages)) {
       const langTag = `[Languages: ${JSON.stringify(languages)}]`;
-      notesToUpdate = notesToUpdate.replace(/\[Languages:[\s\S]*?\]/g, '').trim();
+      notesToUpdate = notesToUpdate.replace(/\[Languages:\s*\[[\s\S]*?\]\]/g, '').replace(/\[Languages:[^\]]*\]/g, '').trim();
       notesToUpdate = notesToUpdate ? `${notesToUpdate} ${langTag}` : langTag;
     }
     driverUpdateData.adminNotes = notesToUpdate;

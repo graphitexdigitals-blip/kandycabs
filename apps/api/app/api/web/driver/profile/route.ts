@@ -159,7 +159,11 @@ async function handleUpdateProfile(req: NextRequest) {
     };
 
     const profileTag = `[ProfileExtra: ${JSON.stringify(mergedProfileExtra)}]`;
-    notesToUpdate = notesToUpdate.replace(/\[ProfileExtra:[^\]]+\]/g, '').trim();
+    notesToUpdate = notesToUpdate
+      .replace(/\[ProfileExtra:\s*\{[\s\S]*?\}\]/g, '')
+      .replace(/,?\s*"(?:altPhone|emergencyContact|email|experienceYears|city|address|languages)"\s*:[\s\S]*?\}\]/g, '')
+      .replace(/(?:^|\s)[\]\}\[,]{2,}(?=\s|$)/g, ' ')
+      .trim();
     notesToUpdate = notesToUpdate ? `${notesToUpdate} ${profileTag}` : profileTag;
     driverUpdateData.adminNotes = notesToUpdate;
 

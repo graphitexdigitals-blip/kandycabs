@@ -321,7 +321,7 @@ export async function POST(req: NextRequest) {
     const reqLanguages = Array.isArray(body.languages) && body.languages.length > 0 ? body.languages : null;
     if (reqLanguages) {
       const langTag = `[Languages: ${JSON.stringify(reqLanguages)}]`;
-      notesToUpdate = notesToUpdate.replace(/\[Languages:[\s\S]*?\]/g, '').trim();
+      notesToUpdate = notesToUpdate.replace(/\[Languages:\s*\[[\s\S]*?\]\]/g, '').replace(/\[Languages:[^\]]*\]/g, '').trim();
       notesToUpdate = notesToUpdate ? `${notesToUpdate} ${langTag}` : langTag;
 
       // Also sync into ProfileExtra
@@ -332,7 +332,11 @@ export async function POST(req: NextRequest) {
       }
       peObj.languages = reqLanguages;
       const peTag = `[ProfileExtra: ${JSON.stringify(peObj)}]`;
-      notesToUpdate = notesToUpdate.replace(/\[ProfileExtra:[^\]]+\]/g, '').trim();
+      notesToUpdate = notesToUpdate
+        .replace(/\[ProfileExtra:\s*\{[\s\S]*?\}\]/g, '')
+        .replace(/,?\s*"(?:altPhone|emergencyContact|email|experienceYears|city|address|languages)"\s*:[\s\S]*?\}\]/g, '')
+        .replace(/(?:^|\s)[\]\}\[,]{2,}(?=\s|$)/g, ' ')
+        .trim();
       notesToUpdate = notesToUpdate ? `${notesToUpdate} ${peTag}` : peTag;
       dataToUpdate.adminNotes = notesToUpdate;
     }

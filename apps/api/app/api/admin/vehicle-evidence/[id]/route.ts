@@ -115,7 +115,7 @@ export async function PATCH(
     }
     if (languages !== undefined && Array.isArray(languages)) {
       const currentNotes = driverData.adminNotes !== undefined ? driverData.adminNotes : (notesToUpdate || driver.adminNotes || '');
-      let cleaned = currentNotes.replace(/\[Languages:[\s\S]*?\]/g, '').trim();
+      let cleaned = currentNotes.replace(/\[Languages:\s*\[[\s\S]*?\]\]/g, '').replace(/\[Languages:[^\]]*\]/g, '').trim();
       if (languages.length > 0) {
         const langTag = `[Languages: ${JSON.stringify(languages)}]`;
         cleaned = cleaned ? `${cleaned} ${langTag}` : langTag;

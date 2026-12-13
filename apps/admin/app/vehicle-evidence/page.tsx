@@ -460,9 +460,19 @@ function AdminVehicleEvidenceContent() {
       ? driver.adminNotes
           .replace(/\[Car Model:[^\]]+\]/g, '')
           .replace(/\[Luggage\/Carriage:[^\]]+\]/g, '')
+          .replace(/\[ExtraDocs:\s*\{[\s\S]*?\}\]/g, '')
           .replace(/\[ExtraDocs:[\s\S]*?\]/g, '')
+          .replace(/\[DocDates:\s*\{[\s\S]*?\}\]/g, '')
           .replace(/\[DocDates:[\s\S]*?\]/g, '')
+          .replace(/\[MultiVehicles:\s*\[[\s\S]*?\]\]/g, '')
           .replace(/\[MultiVehicles:[\s\S]*?\]/g, '')
+          .replace(/\[ProfileExtra:\s*\{[\s\S]*?\}\]/g, '')
+          .replace(/\[Languages:\s*\[[\s\S]*?\]\]/g, '')
+          .replace(/\[Languages:[^\]]*\]/g, '')
+          // Clean up any legacy corrupted ProfileExtra JSON fragments from older saves
+          .replace(/,?\s*"(?:altPhone|emergencyContact|email|experienceYears|city|address|languages)"\s*:[\s\S]*?\}\]/g, '')
+          .replace(/^[\s\]\}\[,]+$/g, '')
+          .replace(/(?:^|\s)[\]\}\[,]{2,}(?=\s|$)/g, ' ')
           .trim()
       : '';
     const hasPlate = currentVeh?.plateNumber
