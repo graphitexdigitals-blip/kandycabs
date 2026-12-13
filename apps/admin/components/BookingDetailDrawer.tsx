@@ -382,18 +382,11 @@ Exclusions (If applicable):
     return false;
   }, [booking]);
 
-  if (!isOpen || !bookingId) return null;
-
-  const auditLogs = data?.auditLogs || [];
-  const assignedDriver = booking?.assignedDriver;
-  const bookingMeta = getBookingMetadata(booking);
-  const verificationData = getTripVerificationPhotos(booking);
-  const photoGps = getPhotoGpsLocations(booking);
   const [nearbyActiveDrivers, setNearbyActiveDrivers] = useState<any[]>([]);
 
   // On-demand single fetch of online drivers when opening a non-completed booking (zero polling)
   useEffect(() => {
-    if (!booking?.id) {
+    if (!isOpen || !booking?.id) {
       setNearbyActiveDrivers([]);
       return;
     }
@@ -415,10 +408,10 @@ Exclusions (If applicable):
     return () => {
       cancelled = true;
     };
-  }, [booking?.id, booking?.status, booking?.pickupLat, booking?.pickupLng]);
+  }, [isOpen, booking?.id, booking?.status, booking?.pickupLat, booking?.pickupLng]);
 
   const drawerNearbyStats = useMemo(() => {
-    if (typeof booking?.pickupLat !== 'number' || typeof booking?.pickupLng !== 'number') return null;
+    if (!isOpen || typeof booking?.pickupLat !== 'number' || typeof booking?.pickupLng !== 'number') return null;
     const isTerminal =
       booking.status === BookingStatus.TRIP_COMPLETED || booking.status === BookingStatus.CANCELLED;
     if (isTerminal) return null;
@@ -443,7 +436,15 @@ Exclusions (If applicable):
       within30: list.filter((x) => x.km <= 30).length,
       nearest: list.slice(0, 4),
     };
-  }, [booking?.pickupLat, booking?.pickupLng, booking?.status, nearbyActiveDrivers]);
+  }, [isOpen, booking?.pickupLat, booking?.pickupLng, booking?.status, nearbyActiveDrivers]);
+
+  if (!isOpen || !bookingId) return null;
+
+  const auditLogs = data?.auditLogs || [];
+  const assignedDriver = booking?.assignedDriver;
+  const bookingMeta = getBookingMetadata(booking);
+  const verificationData = getTripVerificationPhotos(booking);
+  const photoGps = getPhotoGpsLocations(booking);
   const timingData = getTripTimingMilestones(booking);
   const pickupTiming = formatPickupDateTime(booking?.scheduledAt || booking?.createdAt);
   const bookedTiming = formatPickupDateTime(booking?.createdAt);
