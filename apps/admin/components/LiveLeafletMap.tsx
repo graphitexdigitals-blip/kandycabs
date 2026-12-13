@@ -153,7 +153,7 @@ export default function LiveLeafletMap({
       const validDriverLatLngs: [number, number][] = [];
       const activeIds = new Set<string>();
 
-      const LIVE_GPS_STALE_MS = 2 * 60 * 1000;
+      const LIVE_GPS_STALE_MS = 5 * 60 * 1000;
       const now = Date.now();
 
       drivers.forEach((driver) => {
@@ -167,8 +167,8 @@ export default function LiveLeafletMap({
         );
         const pingTs = driver.lastPingAt ? new Date(driver.lastPingAt).getTime() : NaN;
         const isFreshLivePing = !isNaN(pingTs) && now - pingTs <= LIVE_GPS_STALE_MS;
-        // Strictly hide offline or stale/previous driver locations when app is not actively in use
-        if ((!driver.onlineStatus && !hasActiveTrip) || !isFreshLivePing) return;
+        // Always show active trip / en-route drivers; for idle drivers require online + fresh GPS ping
+        if (!hasActiveTrip && (!driver.onlineStatus || !isFreshLivePing)) return;
         // Normalize Android emulator default coordinates (Googleplex 37.42, -122.08) or negative longitudes to Karnataka hub
         if ((Math.abs(lat - 37.42) < 1.0 && Math.abs(lng - (-122.08)) < 1.0) || lng < 0) {
           lat = 12.9716;

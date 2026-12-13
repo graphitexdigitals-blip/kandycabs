@@ -274,7 +274,7 @@ export default function AdminLiveMapPage() {
   }, [selectedDriver]);
 
   // Helper checks for true trip in progress vs idle vs offline vs pending review
-  const LIVE_GPS_STALE_MS = 2 * 60 * 1000; // 2 minutes freshness window
+  const LIVE_GPS_STALE_MS = 5 * 60 * 1000; // 5 minutes freshness window for idle online drivers
   const isDriverApproved = (d: DriverMapMarker) => d.verificationStatus === 'APPROVED';
   const isDriverOnline = (d: DriverMapMarker) => Boolean(d.onlineStatus);
   const isDriverOnTrip = (d: DriverMapMarker) => d.assignedBookings.some((b) => b.status === 'TRIP_STARTED');
@@ -282,7 +282,10 @@ export default function AdminLiveMapPage() {
     !isDriverOnTrip(d) && d.assignedBookings.some((b) => b.status === 'DRIVER_EN_ROUTE');
   const isDriverLiveGpsActive = (d: DriverMapMarker) => {
     if (typeof d.currentLat !== 'number' || typeof d.currentLng !== 'number') return false;
-    if (!isDriverOnline(d) && !isDriverOnTrip(d) && !isDriverEnRoute(d)) return false;
+    // Always show drivers currently on an active trip or en-route to pickup
+    if (isDriverOnTrip(d) || isDriverEnRoute(d)) return true;
+    // For idle online drivers, only show if app is actively pinging within the last 5 minutes
+    if (!isDriverOnline(d)) return false;
     if (!d.lastPingAt) return false;
     const pingTs = new Date(d.lastPingAt).getTime();
     if (isNaN(pingTs)) return false;
