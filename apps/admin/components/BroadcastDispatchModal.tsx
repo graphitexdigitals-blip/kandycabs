@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { parseIntermediateStops, getBookingMetadata } from '@/lib/bookingHelpers';
+import { calculateGeoDistanceKm } from '@/lib/locations';
+import { geocodeOlaAddressAdmin } from '@/lib/olaMaps';
 import { IconMapPin } from '@/components/Icons';
 
 interface DriverOption {
@@ -19,6 +21,7 @@ interface DriverOption {
   vehicles: { category: string; plateNumber: string }[];
   currentLat?: number | null;
   currentLng?: number | null;
+  lastPingAt?: string | null;
   assignedBookings?: any[];
   languages?: string[];
 }
@@ -43,6 +46,8 @@ export function BroadcastDispatchModal({
   const [selectedDriverIds, setSelectedDriverIds] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ONLINE' | 'OFFLINE'>('ALL');
+  const [radiusFilterKm, setRadiusFilterKm] = useState<number | null>(null);
+  const [resolvedPickupCoords, setResolvedPickupCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -56,6 +61,8 @@ export function BroadcastDispatchModal({
       setSelectedDriverIds([]);
       setSearchQuery('');
       setStatusFilter('ALL');
+      setRadiusFilterKm(null);
+      setResolvedPickupCoords(null);
       setKycWarningDrivers(null);
       setBookingData(null);
 
@@ -105,8 +112,70 @@ export function BroadcastDispatchModal({
     return false;
   };
 
-  // Filtered drivers based on search query and status filter
-  const filteredDrivers = useMemo(() => {
+  // Resolve pickup coordinates from bookingData (or geocode pickupAddress once as fallback)
+  useEffect(() => {
+    if (!bookingData) {
+      setResolvedPickupCoords(null);
+      return;
+    }
+    if (
+      typeof bookingData.pickupLat === 'number' &&
+      typeof bookingData.pickupLng === 'number' &&
+      bookingData.pickupLat !== 0 &&
+      bookingData.pickupLng !== 0
+    ) {
+      setResolvedPickupCoords({ lat: bookingData.pickupLat, lng: bookingData.pickupLng });
+      return;
+    }
+    if (!bookingData.pickupAddress) {
+      setResolvedPickupCoords(null);
+      return;
+    }
+    let cancelled = false;
+    geocodeOlaAddressAdmin(bookingData.pickupAddress)
+      .then((geo) => {
+        if (!cancelled && geo && typeof geo.lat === 'number' && typeof geo.lng === 'number') {
+          setResolvedPickupCoords({ lat: geo.lat, lng: geo.lng });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [bookingData]);
+
+  // Lightweight client-side Haversine distance from booking pickup to each active driver
+  const driverDistanceMap = useMemo(() => {
+    const map = new Map<string, number>();
+    if (!resolvedPickupCoords) return map;
+    for (const d of onlineDrivers) {
+      const hasLiveTrip = (d.assignedBookings || []).some(
+        (b: any) =>
+          b.status === 'TRIP_STARTED' ||
+          b.status === 'IN_PROGRESS' ||
+          b.status === 'DRIVER_EN_ROUTE'
+      );
+      if (!d.onlineStatus && !hasLiveTrip) continue;
+      if (
+        typeof d.currentLat === 'number' &&
+        typeof d.currentLng === 'number' &&
+        d.currentLat !== 0 &&
+        d.currentLng !== 0
+      ) {
+        const dist = calculateGeoDistanceKm(
+          resolvedPickupCoords.lat,
+          resolvedPickupCoords.lng,
+          d.currentLat,
+          d.currentLng
+        );
+        map.set(d.id, Math.round(dist * 10) / 10);
+      }
+    }
+    return map;
+  }, [onlineDrivers, resolvedPickupCoords]);
+
+  // Drivers matching status + search (before radius filter) so radius pill counts stay accurate
+  const baseFilteredDrivers = useMemo(() => {
     return onlineDrivers.filter((driver) => {
       // Status filter
       if (statusFilter === 'ONLINE' && !driver.onlineStatus) return false;
@@ -122,6 +191,39 @@ export function BroadcastDispatchModal({
       return nameMatch || phoneMatch || plateMatch || catMatch;
     });
   }, [onlineDrivers, statusFilter, searchQuery]);
+
+  const radiusCounts = useMemo(() => {
+    const counts = { r5: 0, r10: 0, r25: 0, r50: 0 };
+    for (const d of baseFilteredDrivers) {
+      const dist = driverDistanceMap.get(d.id);
+      if (dist === undefined) continue;
+      if (dist <= 5) counts.r5 += 1;
+      if (dist <= 10) counts.r10 += 1;
+      if (dist <= 25) counts.r25 += 1;
+      if (dist <= 50) counts.r50 += 1;
+    }
+    return counts;
+  }, [baseFilteredDrivers, driverDistanceMap]);
+
+  // Filtered drivers based on search, status, and nearby radius — sorted nearest-first
+  const filteredDrivers = useMemo(() => {
+    const list =
+      radiusFilterKm === null
+        ? [...baseFilteredDrivers]
+        : baseFilteredDrivers.filter((d) => {
+            const dist = driverDistanceMap.get(d.id);
+            return dist !== undefined && dist <= radiusFilterKm;
+          });
+
+    return list.sort((a, b) => {
+      const da = driverDistanceMap.get(a.id);
+      const db = driverDistanceMap.get(b.id);
+      if (da !== undefined && db !== undefined) return da - db;
+      if (da !== undefined) return -1;
+      if (db !== undefined) return 1;
+      return Number(b.onlineStatus) - Number(a.onlineStatus);
+    });
+  }, [baseFilteredDrivers, radiusFilterKm, driverDistanceMap]);
 
   if (!isOpen) return null;
 
@@ -503,6 +605,40 @@ export function BroadcastDispatchModal({
               {isAllFilteredSelected ? 'Deselect All' : 'Select All'}
             </button>
           </div>
+
+          {/* Nearby Radius Filter Row */}
+          {resolvedPickupCoords && (
+            <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+              <span className="text-[11px] font-bold text-slate-500 flex items-center gap-1 mr-0.5">
+                <IconMapPin className="w-3.5 h-3.5 text-emerald-600" />
+                Nearby:
+              </span>
+              {[
+                { label: 'Any', value: null, count: null },
+                { label: '≤ 5 km', value: 5, count: radiusCounts.r5 },
+                { label: '≤ 10 km', value: 10, count: radiusCounts.r10 },
+                { label: '≤ 25 km', value: 25, count: radiusCounts.r25 },
+                { label: '≤ 50 km', value: 50, count: radiusCounts.r50 },
+              ].map((opt) => {
+                const active = radiusFilterKm === opt.value;
+                return (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() => setRadiusFilterKm(opt.value)}
+                    className={`px-2 py-0.5 rounded-lg font-semibold text-[11px] border transition ${
+                      active
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                        : 'bg-white text-slate-600 border-slate-200 hover:border-emerald-300 hover:text-emerald-700'
+                    }`}
+                  >
+                    {opt.label}
+                    {opt.count !== null ? ` (${opt.count})` : ''}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Drivers List */}
@@ -514,12 +650,17 @@ export function BroadcastDispatchModal({
             </div>
           ) : filteredDrivers.length === 0 ? (
             <div className="py-12 text-center text-xs text-slate-500">
-              {searchQuery ? 'No drivers matching search query.' : 'No drivers found.'}
+              {radiusFilterKm !== null
+                ? `No drivers found within ${radiusFilterKm} km of pickup.`
+                : searchQuery
+                ? 'No drivers matching search query.'
+                : 'No drivers found.'}
             </div>
           ) : (
             filteredDrivers.map((driver) => {
               const isSelected = selectedDriverIds.includes(driver.id);
               const vehicle = driver.vehicles[0];
+              const distanceKm = driverDistanceMap.get(driver.id);
 
               const targetScheduledAt = bookingData?.scheduledAt;
               const isSameCalendarDay = (d1?: string | Date | null, d2?: string | Date | null) => {
@@ -604,7 +745,7 @@ export function BroadcastDispatchModal({
                       )}
                     </div>
                     <div className="min-w-0">
-                      <div className="flex items-center space-x-2">
+                      <div className="flex items-center flex-wrap gap-1.5">
                         <span className="text-sm font-bold text-slate-900 truncate">
                           {driver.user.fullName}
                         </span>
@@ -637,6 +778,20 @@ export function BroadcastDispatchModal({
                         {isDriverKycIncomplete(driver) && (
                           <span className="text-[10px] bg-amber-50 text-amber-700 border border-amber-200 px-1.5 py-0.5 rounded font-semibold">
                             {driver.verificationStatus === 'PENDING' ? 'Pending Review' : 'KYC Incomplete'}
+                          </span>
+                        )}
+                        {distanceKm !== undefined && (
+                          <span
+                            className={`text-[10px] px-1.5 py-0.5 rounded font-bold border inline-flex items-center gap-0.5 shrink-0 ${
+                              distanceKm <= 5
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : distanceKm <= 15
+                                ? 'bg-sky-50 text-sky-700 border-sky-200'
+                                : 'bg-slate-100 text-slate-600 border-slate-200'
+                            }`}
+                          >
+                            <IconMapPin className="w-2.5 h-2.5" />
+                            {distanceKm} km
                           </span>
                         )}
                       </div>
