@@ -508,7 +508,7 @@ export default function AdminOdometerEvidencePage() {
                 );
               })()}
 
-              {/* Trip Start Verification & Vehicle Inspection Photos (5 Photos) */}
+              {/* Trip Start Verification & Vehicle Inspection Photos (4 Photos) */}
               {(() => {
                 const verificationData = getTripVerificationPhotos(lightboxItem);
                 return (
@@ -516,15 +516,15 @@ export default function AdminOdometerEvidencePage() {
                     <div className="flex items-center justify-between mb-3">
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-bold text-sky-950 uppercase tracking-wider">
-                          Trip Start Verification & Inspection (5 Photos)
+                          Trip Start Verification & Inspection ({verificationData.totalCount} Photos)
                         </span>
                       </div>
                       <span className="text-[10px] bg-sky-100 text-sky-800 font-bold px-2 py-0.5 rounded-md border border-sky-200">
-                        {verificationData.uploadedCount}/5 Attached
+                        {verificationData.uploadedCount}/{verificationData.totalCount} Attached
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                       {verificationData.photos.map((item) => {
                         const photoUrl = item.url ? resolveImageUrl(item.url) : null;
                         return (
