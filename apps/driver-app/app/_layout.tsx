@@ -34,7 +34,7 @@ import { useFonts } from 'expo-font';
 import '../lib/location-tracker';
 import '../lib/i18n';
 import { ErrorBoundary } from '../components/ErrorBoundary';
-import { resolveRobotoStyle } from '../constants/typography';
+import { APP_FONT, resolveRobotoStyle } from '../constants/typography';
 import { driverApiClient, driverTokenStorage } from '../lib/api';
 
 // Enforce global Roboto font family so custom phone themes/fonts do not override app typography
@@ -59,12 +59,13 @@ function patchRobotoRender(Component: any) {
 
 try {
   if ((Text as any).defaultProps == null) (Text as any).defaultProps = {};
-  (Text as any).defaultProps.style = [{ fontFamily: 'Roboto-Regular' }, (Text as any).defaultProps.style];
+  (Text as any).defaultProps.style = [{ fontFamily: APP_FONT }, (Text as any).defaultProps.style];
 
   if ((TextInput as any).defaultProps == null) (TextInput as any).defaultProps = {};
-  (TextInput as any).defaultProps.style = [{ fontFamily: 'Roboto-Regular' }, (TextInput as any).defaultProps.style];
+  (TextInput as any).defaultProps.style = [{ fontFamily: APP_FONT }, (TextInput as any).defaultProps.style];
 
   patchRobotoRender(Text);
+  patchRobotoRender(TextInput);
 } catch (_) {}
 
 // Keep splash screen visible until fonts are loaded
@@ -77,10 +78,14 @@ export default function RootLayout() {
   const router = useRouter();
 
   const [fontsLoaded, fontError] = useFonts({
-    'Roboto': require('../assets/fonts/Roboto-Regular.ttf'),
+    'KandyRoboto-Regular': require('../assets/fonts/Roboto-Regular.ttf'),
+    'KandyRoboto-Medium': require('../assets/fonts/Roboto-Medium.ttf'),
+    'KandyRoboto-Bold': require('../assets/fonts/Roboto-Bold.ttf'),
+    'KandyRoboto-Black': require('../assets/fonts/Roboto-Black.ttf'),
     'Roboto-Regular': require('../assets/fonts/Roboto-Regular.ttf'),
     'Roboto-Medium': require('../assets/fonts/Roboto-Medium.ttf'),
     'Roboto-Bold': require('../assets/fonts/Roboto-Bold.ttf'),
+    'Roboto-Black': require('../assets/fonts/Roboto-Black.ttf'),
   });
 
   useEffect(() => {

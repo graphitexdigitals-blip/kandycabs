@@ -9,29 +9,37 @@ import { useFonts } from 'expo-font';
 import { GlobalTripReviewWatcher } from '../components/GlobalTripReviewWatcher';
 import { QuickBookingFab } from '../components/QuickBookingFab';
 import { customerApiClient, customerTokenStorage } from '../lib/api';
+import { APP_FONT, resolveRobotoStyle } from '../constants/typography';
 
-// Enforce global Roboto font family so custom phone themes/fonts do not override app typography
-try {
-  if ((Text as any).defaultProps == null) (Text as any).defaultProps = {};
-  (Text as any).defaultProps.style = [{ fontFamily: 'Roboto' }, (Text as any).defaultProps.style];
-
-  if ((TextInput as any).defaultProps == null) (TextInput as any).defaultProps = {};
-  (TextInput as any).defaultProps.style = [{ fontFamily: 'Roboto' }, (TextInput as any).defaultProps.style];
-
-  const OrigText = Text as any;
-  if (OrigText && OrigText.render && !OrigText.render.__robotoPatched) {
-    const origTextRender = OrigText.render;
-    OrigText.render = function (...args: any[]) {
-      const element = origTextRender.apply(this, args);
+// Enforce locked bundled Roboto ('KandyRoboto-*') so OEM phone themes/fonts never override app typography
+function patchRobotoRender(Component: any) {
+  if (Component && Component.render && !Component.render.__robotoPatched) {
+    const origRender = Component.render;
+    Component.render = function (...args: any[]) {
+      const element = origRender.apply(this, args);
       if (element && element.props) {
-        return React.cloneElement(element, {
-          style: [{ fontFamily: 'Roboto' }, element.props.style],
-        });
+        const resolved = resolveRobotoStyle(element.props.style);
+        if (resolved) {
+          return React.cloneElement(element, {
+            style: [element.props.style, resolved],
+          });
+        }
       }
       return element;
     };
-    OrigText.render.__robotoPatched = true;
+    Component.render.__robotoPatched = true;
   }
+}
+
+try {
+  if ((Text as any).defaultProps == null) (Text as any).defaultProps = {};
+  (Text as any).defaultProps.style = [{ fontFamily: APP_FONT }, (Text as any).defaultProps.style];
+
+  if ((TextInput as any).defaultProps == null) (TextInput as any).defaultProps = {};
+  (TextInput as any).defaultProps.style = [{ fontFamily: APP_FONT }, (TextInput as any).defaultProps.style];
+
+  patchRobotoRender(Text);
+  patchRobotoRender(TextInput);
 } catch (_) {}
 
 // Keep splash screen visible until custom Roboto fonts are loaded
@@ -43,11 +51,15 @@ LogBox.ignoreAllLogs(true);
 export default function RootLayout() {
   const router = useRouter();
   const [authReady, setAuthReady] = useState(false);
-  const [fontsLoaded] = useFonts({
-    'Roboto': require('../assets/fonts/Roboto-Regular.ttf'),
+  const [fontsLoaded, fontError] = useFonts({
+    'KandyRoboto-Regular': require('../assets/fonts/Roboto-Regular.ttf'),
+    'KandyRoboto-Medium': require('../assets/fonts/Roboto-Medium.ttf'),
+    'KandyRoboto-Bold': require('../assets/fonts/Roboto-Bold.ttf'),
+    'KandyRoboto-Black': require('../assets/fonts/Roboto-Black.ttf'),
     'Roboto-Regular': require('../assets/fonts/Roboto-Regular.ttf'),
     'Roboto-Medium': require('../assets/fonts/Roboto-Medium.ttf'),
     'Roboto-Bold': require('../assets/fonts/Roboto-Bold.ttf'),
+    'Roboto-Black': require('../assets/fonts/Roboto-Black.ttf'),
   });
 
   useEffect(() => {
@@ -91,12 +103,12 @@ export default function RootLayout() {
   }, [router]);
 
   useEffect(() => {
-    if (!fontsLoaded || !authReady) return;
+    if ((!fontsLoaded && !fontError) || !authReady) return;
     const timer = setTimeout(() => {
       SplashScreen.hideAsync().catch(() => {});
     }, 80);
     return () => clearTimeout(timer);
-  }, [fontsLoaded, authReady]);
+  }, [fontsLoaded, fontError, authReady]);
 
   return (
     <View style={{ flex: 1, backgroundColor: '#f8fafc' }}>
