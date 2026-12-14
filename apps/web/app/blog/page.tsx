@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CustomerHeader } from '@/components/CustomerHeader';
 import { BlogListClient } from '@/components/BlogListClient';
+import { fetchBlogJson } from '@/lib/blogApi';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,24 +48,15 @@ interface BlogPostItem {
 }
 
 async function getBlogPosts(): Promise<{ posts: BlogPostItem[]; categories: { name: string; count: number }[] }> {
-  try {
-    const apiBase = (
-      process.env.API_URL ||
-      process.env.NEXT_PUBLIC_API_URL ||
-      (process.env.NODE_ENV === 'production' ? 'https://api.kandycabs.com' : 'http://localhost:3001')
-    ).replace(/\/+$/, '');
-    const res = await fetch(`${apiBase}/api/blog?limit=50`, {
-      cache: 'no-store',
-    });
-    if (res.ok) {
-      const data = await res.json();
-      return {
-        posts: data.posts || [],
-        categories: data.categories || [],
-      };
-    }
-  } catch (err) {
-    console.error('Error fetching blog posts in BlogPage:', err);
+  const data = await fetchBlogJson<{ posts?: BlogPostItem[]; categories?: { name: string; count: number }[] }>(
+    '/api/blog?limit=50',
+    { cache: 'no-store' }
+  );
+  if (data) {
+    return {
+      posts: data.posts || [],
+      categories: data.categories || [],
+    };
   }
   return { posts: [], categories: [] };
 }

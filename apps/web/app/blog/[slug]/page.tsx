@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { CustomerHeader } from '@/components/CustomerHeader';
 import { AppRatingsBanner } from '@/components/AppRatingsBanner';
+import { fetchBlogJson } from '@/lib/blogApi';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,24 +42,15 @@ interface RelatedPost {
 }
 
 async function getBlogPost(slug: string): Promise<{ post: BlogPost | null; relatedPosts: RelatedPost[] }> {
-  try {
-    const apiBase = (
-      process.env.API_URL ||
-      process.env.NEXT_PUBLIC_API_URL ||
-      (process.env.NODE_ENV === 'production' ? 'https://api.kandycabs.com' : 'http://localhost:3001')
-    ).replace(/\/+$/, '');
-    const res = await fetch(`${apiBase}/api/blog/${slug}`, {
-      cache: 'no-store',
-    });
-    if (res.ok) {
-      const data = await res.json();
-      return {
-        post: data.post || null,
-        relatedPosts: data.relatedPosts || [],
-      };
-    }
-  } catch (err) {
-    console.error('Error fetching blog post by slug:', err);
+  const data = await fetchBlogJson<{ post?: BlogPost; relatedPosts?: RelatedPost[] }>(
+    `/api/blog/${encodeURIComponent(slug)}`,
+    { cache: 'no-store' }
+  );
+  if (data) {
+    return {
+      post: data.post || null,
+      relatedPosts: data.relatedPosts || [],
+    };
   }
   return { post: null, relatedPosts: [] };
 }

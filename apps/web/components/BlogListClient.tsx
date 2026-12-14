@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 
 interface BlogPostItem {
@@ -23,12 +23,33 @@ interface BlogListClientProps {
   categories: { name: string; count: number }[];
 }
 
-export function BlogListClient({ initialPosts, categories }: BlogListClientProps) {
+export function BlogListClient({ initialPosts, categories: initialCategories }: BlogListClientProps) {
+  const [posts, setPosts] = useState<BlogPostItem[]>(initialPosts);
+  const [categories, setCategories] = useState<{ name: string; count: number }[]>(initialCategories);
   const [activeCategory, setActiveCategory] = useState<string>('ALL');
   const [search, setSearch] = useState<string>('');
 
+  // Client-side fallback if SSR received empty posts
+  useEffect(() => {
+    if (initialPosts.length > 0) return;
+    let active = true;
+    fetch('/api/blog?limit=50', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        if (Array.isArray(data.posts) && data.posts.length > 0) {
+          setPosts(data.posts);
+          setCategories(data.categories || []);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [initialPosts.length]);
+
   const filteredPosts = useMemo(() => {
-    return initialPosts.filter((post) => {
+    return posts.filter((post) => {
       const matchesCategory =
         activeCategory === 'ALL' || post.category.toLowerCase() === activeCategory.toLowerCase();
 
@@ -41,14 +62,14 @@ export function BlogListClient({ initialPosts, categories }: BlogListClientProps
 
       return matchesCategory && matchesSearch;
     });
-  }, [initialPosts, activeCategory, search]);
+  }, [posts, activeCategory, search]);
 
   const featuredPost = useMemo(() => {
-    if (activeCategory === 'ALL' && !search && initialPosts.length > 0) {
-      return initialPosts[0];
+    if (activeCategory === 'ALL' && !search && posts.length > 0) {
+      return posts[0];
     }
     return null;
-  }, [activeCategory, search, initialPosts]);
+  }, [activeCategory, search, posts]);
 
   const gridPosts = useMemo(() => {
     if (featuredPost) {
@@ -58,12 +79,12 @@ export function BlogListClient({ initialPosts, categories }: BlogListClientProps
   }, [featuredPost, filteredPosts]);
 
   const allCategories = useMemo(() => {
-    const list = [{ name: 'ALL', count: initialPosts.length }];
+    const list = [{ name: 'ALL', count: posts.length }];
     categories.forEach((cat) => {
       list.push({ name: cat.name, count: cat.count });
     });
     return list;
-  }, [categories, initialPosts.length]);
+  }, [categories, posts.length]);
 
   const formatDate = (dateStr?: string | null) => {
     if (!dateStr) return '';
