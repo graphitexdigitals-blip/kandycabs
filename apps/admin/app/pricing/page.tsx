@@ -1897,7 +1897,7 @@ export default function AdminPricingPage() {
                         Extra Hour Rate (₹ / hr)
                       </label>
                       <span className="text-[10px] text-slate-500 block">
-                        Auto-billed per extra hour when a Local trip exceeds its booked package duration (4h / 8h / 12h, after 15-min grace).
+                        When a Local trip exceeds its booked package time (4h / 8h / 12h, after 15-min grace), only Extra Hour Rate is charged (Extra KM is not added). Within package time, Extra KM Rate applies beyond included KM.
                       </span>
                     </div>
                     <div className="sm:w-36 shrink-0">

@@ -559,15 +559,6 @@ export default function DriverTripCompleteScreen() {
     let extraKmCharge = 0;
     let calculatedTripFare = baseBookedFare;
 
-    // Minimum guaranteed base fare rule:
-    // If actualDistanceKm <= bookedDistanceKm, keep full baseBookedFare (e.g. ₹2,565 for 171 km).
-    // If actualDistanceKm > bookedDistanceKm, bill extra km charge.
-    if (hasValidEndOdo && bookedDistanceKm > 0 && actualDistanceKm > bookedDistanceKm) {
-      extraKm = Math.round((actualDistanceKm - bookedDistanceKm) * 10) / 10;
-      extraKmCharge = Math.round(extraKm * extraKmRate);
-      calculatedTripFare = baseBookedFare + extraKmCharge;
-    }
-
     // Local Rental extra hour calculation (matches backend /api/driver/trip/complete)
     const isLocalTrip = String(booking?.tripType || '').toUpperCase() === 'LOCAL';
     let packageHours = 0;
@@ -604,8 +595,18 @@ export default function DriverTripCompleteScreen() {
       }
     }
 
-    if (extraHourCharge > 0) {
-      calculatedTripFare += extraHourCharge;
+    if (isLocalTrip && extraHours > 0) {
+      // Local Rental rule: when time exceeds package duration (+15 min grace),
+      // bill Extra Hour Rate ONLY (do not include Extra KM Rate).
+      extraKm = 0;
+      extraKmCharge = 0;
+      calculatedTripFare = baseBookedFare + extraHourCharge;
+    } else if (hasValidEndOdo && bookedDistanceKm > 0 && actualDistanceKm > bookedDistanceKm) {
+      // Minimum guaranteed base fare rule (or Local Rental within package time):
+      // If actualDistanceKm > bookedDistanceKm, bill extra km charge.
+      extraKm = Math.round((actualDistanceKm - bookedDistanceKm) * 10) / 10;
+      extraKmCharge = Math.round(extraKm * extraKmRate);
+      calculatedTripFare = baseBookedFare + extraKmCharge;
     }
 
     const baseBalance = Math.max(0, Math.round(calculatedTripFare - advancePaid));
@@ -1030,7 +1031,7 @@ export default function DriverTripCompleteScreen() {
                   </Text>
                 </View>
               </View>
-            ) : odometerPricing.bookedDistanceKm > 0 ? (
+            ) : odometerPricing.bookedDistanceKm > 0 && !(odometerPricing.isLocalTrip && odometerPricing.extraHours > 0) ? (
               <View style={styles.withinKmBox}>
                 <Ionicons name="checkmark-circle" size={15} color="#16a34a" />
                 <Text style={styles.withinKmText}>
@@ -1050,7 +1051,7 @@ export default function DriverTripCompleteScreen() {
                     </Text>
                   </View>
                   <Text style={styles.extraKmSubdetail}>
-                    Package: {odometerPricing.packageHours} Hrs • Rate: ₹{odometerPricing.extraHourRate}/Hr
+                    Package: {odometerPricing.packageHours} Hrs • Rate: ₹{odometerPricing.extraHourRate}/Hr (Extra KM not added)
                   </Text>
                 </View>
                 <View style={styles.extraKmPriceRight}>

@@ -176,17 +176,18 @@ export async function POST(req: NextRequest) {
     let extraKmCharge = 0;
     let finalTripFare = baseBookedFare;
 
-    // Minimum guaranteed distance rule:
-    // If actualDistanceKm <= bookedDistanceKm, keep full booked base fare (do not decrease).
-    // If actualDistanceKm > bookedDistanceKm, calculate extra km charge.
-    if (bookedDistanceKm > 0 && actualDistanceKm > bookedDistanceKm) {
+    if (isLocalTrip && extraHours > 0) {
+      // Local Rental rule: once package duration (+15 min grace) is exceeded,
+      // bill Extra Hour Rate ONLY (do not stack Extra KM Rate).
+      extraKm = 0;
+      extraKmCharge = 0;
+      finalTripFare = baseBookedFare + extraHourCharge;
+    } else if (bookedDistanceKm > 0 && actualDistanceKm > bookedDistanceKm) {
+      // Minimum guaranteed distance rule (or Local Rental within package time):
+      // If actualDistanceKm > bookedDistanceKm, calculate extra km charge.
       extraKm = Math.round((actualDistanceKm - bookedDistanceKm) * 10) / 10;
       extraKmCharge = Math.round(extraKm * extraKmRate);
       finalTripFare = baseBookedFare + extraKmCharge;
-    }
-
-    if (extraHourCharge > 0) {
-      finalTripFare += extraHourCharge;
     }
 
     const isAdvancePaid = booking.advancePaymentStatus === PaymentStatus.PAID;
