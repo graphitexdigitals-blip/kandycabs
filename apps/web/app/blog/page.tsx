@@ -106,15 +106,15 @@ export default async function BlogIndexPage() {
 
       {/* Bottom Booking CTA Banner */}
       <section className="bg-white border-t border-slate-200 py-6 sm:py-8 px-4">
-        <div className="max-w-4xl mx-auto bg-gradient-to-r from-orange-500 via-orange-600 to-amber-600 rounded-2xl py-3.5 px-4 sm:py-4 sm:px-6 md:py-4.5 md:px-7 text-white shadow-md flex flex-col md:flex-row items-center justify-between gap-4 md:gap-6">
-          <div className="text-center md:text-left">
-            <h3 className="text-lg sm:text-xl md:text-2xl font-bold tracking-tight">
+        <div className="max-w-4xl mx-auto bg-gradient-to-r from-orange-500 via-orange-600 to-amber-600 rounded-2xl py-3.5 px-4 sm:py-4 sm:px-6 md:py-4.5 md:px-7 text-white shadow-md flex flex-row items-center justify-between gap-3 sm:gap-6">
+          <div className="text-left min-w-0">
+            <h3 className="text-sm sm:text-xl md:text-2xl font-bold tracking-tight leading-snug">
               Ready to Book Your Ride with Kandy Cabs?
             </h3>
           </div>
           <Link
             href="/"
-            className="px-5 py-2.5 bg-white text-slate-900 font-bold text-xs sm:text-sm rounded-xl shadow-xs hover:bg-slate-50 transition active:scale-95 flex-shrink-0 whitespace-nowrap"
+            className="px-3.5 py-2 sm:px-5 sm:py-2.5 bg-white text-slate-900 font-bold text-xs sm:text-sm rounded-xl shadow-xs hover:bg-slate-50 transition active:scale-95 flex-shrink-0 whitespace-nowrap"
           >
             Book a Ride Now →
           </Link>
