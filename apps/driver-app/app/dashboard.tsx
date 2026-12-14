@@ -2017,12 +2017,14 @@ export default function DriverDashboardScreen() {
             {/* 1. HERO DRIVER CARD (CLEAN WHITE CARD: AVATAR & NAME ON LEFT, ONLINE/OFFLINE TOGGLE ON RIGHT) */}
             <View style={[styles.heroCardOuter, isSmallDevice && styles.heroCardOuterSmall]}>
               <View style={[styles.heroCardContent, isSmallDevice && styles.heroCardContentSmall]}>
-                {/* Left Section: Avatar + Driver Name & Plate */}
-                <View style={styles.heroDriverGroupLeft}>
-                  <TouchableOpacity
+                {/* Left Section: Avatar + Driver Name & Plate (Tapping opens Profile tab) */}
+                <TouchableOpacity
+                  style={styles.heroDriverGroupLeft}
+                  onPress={() => setActiveBottomTab('PROFILE')}
+                  activeOpacity={0.85}
+                >
+                  <View
                     style={[styles.heroAvatarContainer, isSmallDevice && styles.heroAvatarContainerSmall]}
-                    onPress={() => router.push('/documents')}
-                    activeOpacity={0.85}
                   >
                     {hasValidProfilePhoto ? (
                       <Image
@@ -2036,7 +2038,7 @@ export default function DriverDashboardScreen() {
                       </View>
                     )}
                     <View style={[styles.heroAvatarStatusDot, { backgroundColor: onlineStatus ? '#22c55e' : '#94a3b8' }]} />
-                  </TouchableOpacity>
+                  </View>
 
                   <View style={[styles.heroInfoBlock, isSmallDevice && { marginLeft: 8 }]}>
                     <Text style={[styles.heroGreetingText, isSmallDevice && styles.heroGreetingTextSmall]} numberOfLines={1}>
@@ -2063,7 +2065,7 @@ export default function DriverDashboardScreen() {
                       </Text>
                     </View>
                   </View>
-                </View>
+                </TouchableOpacity>
 
                 {/* Right Section: Duty Toggle Bar (Segmented Online / Offline Switch) */}
                 <View style={[styles.heroDutyToggleTrack, isSmallDevice && styles.heroDutyToggleTrackSmall]}>
