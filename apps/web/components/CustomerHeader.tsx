@@ -102,16 +102,6 @@ export function CustomerHeader({ onOpenAuth, activeNav = 'home' }: CustomerHeade
                     <p className="text-sm font-semibold truncate text-slate-800">{user?.fullName || 'User'}</p>
                     <p className="text-xs text-slate-500 truncate">{user?.phone ? `+91 ${user.phone.slice(-10)}` : ''}</p>
                   </div>
-                  <Link
-                    href="/customer/dashboard"
-                    onClick={() => setShowUserMenu(false)}
-                    className="flex items-center gap-2 px-4 py-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-[#f0750f]"
-                  >
-                    <svg className="w-4 h-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                    </svg>
-                    My Bookings
-                  </Link>
                   <button
                     onClick={async () => {
                       setShowUserMenu(false);
@@ -341,23 +331,6 @@ export function CustomerHeader({ onOpenAuth, activeNav = 'home' }: CustomerHeade
                   </svg>
                   Blog & Travel Guides
                 </Link>
-
-                {isAuthenticated && (
-                  <Link
-                    href="/customer/dashboard"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={`flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-bold transition-all ${
-                      activeNav === 'bookings'
-                        ? 'bg-[#f0750f] text-white shadow-md shadow-orange-500/20'
-                        : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100'
-                    }`}
-                  >
-                    <svg className="w-5 h-5 text-current" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                    </svg>
-                    My Bookings
-                  </Link>
-                )}
 
                 <a
                   href="/kandy-cabs-customer.apk"
