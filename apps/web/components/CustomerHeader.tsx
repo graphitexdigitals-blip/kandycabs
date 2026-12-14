@@ -157,8 +157,8 @@ export function CustomerHeader({ onOpenAuth, activeNav = 'home' }: CustomerHeade
         </div>
       </div>
 
-      {/* Header 2 (2nd Bottom Bar): Home, About, Support, Blog & Download App */}
-      <div className="border-t border-white/20 bg-[#162232]">
+      {/* Header 2 (2nd Bottom Bar): Home, About, Support, Blog & Download App (Desktop only) */}
+      <div className="hidden lg:block border-t border-white/20 bg-[#162232]">
         <div className="max-w-6xl xl:max-w-7xl mx-auto px-2.5 sm:px-4 md:px-6 py-1.5 relative flex items-center justify-between sm:justify-end gap-2">
           <nav className="flex items-center gap-4 sm:gap-6 md:gap-8 overflow-x-auto scrollbar-none sm:absolute sm:left-1/2 sm:-translate-x-1/2">
             <Link
