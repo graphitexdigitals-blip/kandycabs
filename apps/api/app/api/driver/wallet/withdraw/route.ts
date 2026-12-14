@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
 import { getDriverSession } from '@/lib/driver-auth';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
+import { callRazorpayX, getRazorpayXConfig } from '@/lib/razorpayx';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,7 +34,7 @@ export async function GET(req: NextRequest) {
       return setCorsHeaders(res);
     }
 
-    const accountNumber = process.env.RAZORPAYX_ACCOUNT_NUMBER || '2323230008938044';
+    const { accountNumber } = getRazorpayXConfig();
     const driverPhone = (driver.payoutPhone || driver.user.phone || '').replace(/\D/g, '').slice(-10);
 
     // 1. Fetch contact ID and all fund accounts for this driver
@@ -63,7 +64,9 @@ export async function GET(req: NextRequest) {
     }
 
     // 2. Fetch payouts from RazorpayX for this account
-    const payoutsRes = await callRazorpayX(`/v1/payouts?account_number=${accountNumber}&count=40`, 'GET');
+    const payoutsRes = accountNumber
+      ? await callRazorpayX(`/v1/payouts?account_number=${encodeURIComponent(accountNumber)}&count=40`, 'GET')
+      : { ok: false, data: null };
 
     // 3. Also fetch locally recorded payouts from database audit log
     const localPayoutLogs = await prisma.auditLog.findMany({
@@ -213,34 +216,6 @@ export async function GET(req: NextRequest) {
       { status: 500 }
     );
     return setCorsHeaders(res);
-  }
-}
-
-async function callRazorpayX(path: string, method: string, body?: any, idempotencyKey?: string) {
-  const keyId = process.env.RAZORPAYX_KEY_ID || 'rzp_test_U4jewWwKlZsBIs';
-  const keySecret = process.env.RAZORPAYX_KEY_SECRET || '6RS3CKcBhfKpEC3HRKlMq5jI';
-  const auth = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
-
-  const headers: Record<string, string> = {
-    Authorization: `Basic ${auth}`,
-    'Content-Type': 'application/json',
-  };
-
-  if (idempotencyKey) {
-    headers['X-Idempotency-Key'] = idempotencyKey;
-  }
-
-  const res = await fetch(`https://api.razorpay.com${path}`, {
-    method,
-    headers,
-    body: body ? JSON.stringify(body) : undefined,
-  });
-
-  const text = await res.text();
-  try {
-    return { status: res.status, ok: res.ok, data: JSON.parse(text) };
-  } catch {
-    return { status: res.status, ok: res.ok, raw: text };
   }
 }
 
@@ -394,7 +369,18 @@ export async function POST(req: NextRequest) {
     const driverName = driver.bankAccountHolderName || driver.user.fullName || 'Driver Partner';
     const driverPhone = (driver.payoutPhone || driver.user.phone || '').replace(/\D/g, '').slice(-10) || '9587425635';
     const driverEmail = driver.payoutEmail || 'driver@kandycabs.com';
-    const accountNumber = process.env.RAZORPAYX_ACCOUNT_NUMBER || '2323230008938044';
+    const { accountNumber } = getRazorpayXConfig();
+
+    if (!accountNumber) {
+      const res = NextResponse.json(
+        {
+          success: false,
+          message: 'RazorpayX Account Number (RAZORPAYX_ACCOUNT_NUMBER) is not configured on server. Add your 16-digit RazorpayX Virtual Account Number in apps/api/.env.',
+        },
+        { status: 400 }
+      );
+      return setCorsHeaders(res);
+    }
 
     // 1. Create or ensure Contact in RazorpayX
     const contactRes = await callRazorpayX('/v1/contacts', 'POST', {

@@ -1,42 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
 import { BookingStatus, VehicleCategory } from '@kandy-cabs/shared';
+import { callRazorpayX, getRazorpayXConfig } from '@/lib/razorpayx';
 
 export const dynamic = 'force-dynamic';
 
-async function callRazorpayX(path: string, method: string = 'GET', body?: any) {
-  const keyId = process.env.RAZORPAYX_KEY_ID || 'rzp_test_U4jewWwKlZsBIs';
-  const keySecret = process.env.RAZORPAYX_KEY_SECRET || '6RS3CKcBhfKpEC3HRKlMq5jI';
-  const auth = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
-
-  const headers: Record<string, string> = {
-    Authorization: `Basic ${auth}`,
-    'Content-Type': 'application/json',
-  };
-
-  try {
-    const res = await fetch(`https://api.razorpay.com${path}`, {
-      method,
-      headers,
-      body: body ? JSON.stringify(body) : undefined,
-      cache: 'no-store',
-    });
-
-    const text = await res.text();
-    try {
-      return { status: res.status, ok: res.ok, data: JSON.parse(text) };
-    } catch {
-      return { status: res.status, ok: res.ok, raw: text };
-    }
-  } catch (err: any) {
-    console.warn('[RazorpayX Sync Warning]:', err.message);
-    return { status: 500, ok: false, error: err.message };
-  }
-}
-
 export async function GET(req: NextRequest) {
   try {
-    const accountNumber = process.env.RAZORPAYX_ACCOUNT_NUMBER || '2323230008938044';
+    const { accountNumber } = getRazorpayXConfig();
 
     // 1. Fetch all non-deleted drivers with user and vehicle info
     const allDbDrivers = await prisma.driver.findMany({

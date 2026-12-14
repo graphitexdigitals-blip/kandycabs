@@ -1,37 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
 import { BookingStatus } from '@kandy-cabs/shared';
+import { callRazorpayX, getRazorpayXConfig } from '@/lib/razorpayx';
 
 export const dynamic = 'force-dynamic';
-
-async function callRazorpayX(path: string, method: string = 'GET', body?: any) {
-  const keyId = process.env.RAZORPAYX_KEY_ID || 'rzp_test_U4jewWwKlZsBIs';
-  const keySecret = process.env.RAZORPAYX_KEY_SECRET || '6RS3CKcBhfKpEC3HRKlMq5jI';
-  const auth = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
-
-  const headers: Record<string, string> = {
-    Authorization: `Basic ${auth}`,
-    'Content-Type': 'application/json',
-  };
-
-  try {
-    const res = await fetch(`https://api.razorpay.com${path}`, {
-      method,
-      headers,
-      body: body ? JSON.stringify(body) : undefined,
-      cache: 'no-store',
-    });
-
-    const text = await res.text();
-    try {
-      return { status: res.status, ok: res.ok, data: JSON.parse(text) };
-    } catch {
-      return { status: res.status, ok: res.ok, raw: text };
-    }
-  } catch (err: any) {
-    return { status: 500, ok: false, error: err.message };
-  }
-}
 
 export async function GET(req: NextRequest) {
   try {
@@ -364,8 +336,10 @@ export async function GET(req: NextRequest) {
     const seenStatementPayoutIds = new Set<string>();
 
     // 1. Fetch live payouts directly from RazorpayX
-    const accountNumber = process.env.RAZORPAYX_ACCOUNT_NUMBER || '2323230008938044';
-    const rzpRes = await callRazorpayX(`/v1/payouts?account_number=${accountNumber}&count=40`, 'GET');
+    const { accountNumber } = getRazorpayXConfig();
+    const rzpRes = accountNumber
+      ? await callRazorpayX(`/v1/payouts?account_number=${encodeURIComponent(accountNumber)}&count=40`, 'GET')
+      : { ok: false, data: null };
     const rzpPayouts: any[] = (rzpRes.ok && Array.isArray(rzpRes.data?.items)) ? rzpRes.data.items : [];
 
     rzpPayouts.forEach((p) => {
