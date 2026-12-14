@@ -16,6 +16,7 @@ import {
   RefreshControl,
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { driverApiClient } from '../lib/api';
@@ -45,6 +46,11 @@ interface WalletTransaction {
 export default function DriverWalletScreen() {
   const router = useRouter();
   const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const topInset = Math.max(
+    insets.top,
+    Platform.OS === 'android' ? (StatusBar.currentHeight || 28) : 0
+  );
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -502,22 +508,32 @@ export default function DriverWalletScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="light-content" backgroundColor="#162636" />
+    <View style={styles.safeArea}>
+      <StatusBar barStyle="light-content" backgroundColor="#162636" translucent={false} />
 
       {/* TOP APP BAR IN BRAND DARK BLUE (#162636) */}
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: topInset + 10 }]}>
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => router.back()}
           activeOpacity={0.7}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
           <Ionicons name="arrow-back" size={20} color="#ffffff" />
-          <Text style={styles.backButtonText}>{t('wallet.back', 'Profile')}</Text>
+          <Text style={styles.backButtonText} numberOfLines={1}>
+            {t('wallet.back', 'Profile')}
+          </Text>
         </TouchableOpacity>
 
         <View style={styles.headerTitleBox}>
-          <Text style={styles.headerTitle}>{t('wallet.title', 'Driver Wallet')}</Text>
+          <Text
+            style={styles.headerTitle}
+            numberOfLines={1}
+            adjustsFontSizeToFit={true}
+            minimumFontScale={0.8}
+          >
+            {t('wallet.title', 'Driver Wallet')}
+          </Text>
         </View>
 
         {/* Shortcut to Bank & Payout settings */}
@@ -525,9 +541,12 @@ export default function DriverWalletScreen() {
           style={styles.headerBankBtn}
           onPress={() => router.push('/payout-details')}
           activeOpacity={0.8}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
-          <Ionicons name="card-outline" size={17} color="#ffffff" />
-          <Text style={styles.headerBankBtnText}>{t('wallet.bank_btn', 'Bank A/c')}</Text>
+          <Ionicons name="card-outline" size={16} color="#ffffff" />
+          <Text style={styles.headerBankBtnText} numberOfLines={1}>
+            {t('wallet.bank_btn', 'Bank A/c')}
+          </Text>
         </TouchableOpacity>
       </View>
 
@@ -1570,7 +1589,7 @@ export default function DriverWalletScreen() {
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -1584,31 +1603,34 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: Platform.OS === 'android' ? 12 : 8,
-    paddingBottom: 14,
+    paddingHorizontal: 14,
+    paddingBottom: 12,
     borderBottomWidth: 0,
   },
   backButton: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 6,
-    paddingRight: 10,
+    paddingRight: 8,
+    flexShrink: 0,
   },
   backButtonText: {
     color: '#ffffff',
     fontSize: 14,
     fontWeight: '700',
-    marginLeft: 6,
+    marginLeft: 5,
   },
   headerTitleBox: {
+    flex: 1,
     alignItems: 'center',
+    paddingHorizontal: 6,
   },
   headerTitle: {
     color: '#ffffff',
     fontSize: 16,
     fontWeight: '900',
     letterSpacing: 0.3,
+    textAlign: 'center',
   },
   headerSub: {
     color: '#cbd5e1',
@@ -1625,6 +1647,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.25)',
+    flexShrink: 0,
   },
   headerBankBtnText: {
     color: '#ffffff',
