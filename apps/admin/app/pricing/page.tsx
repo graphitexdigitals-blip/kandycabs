@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { AdminNavbar } from '@/components/AdminNavbar';
 import {
   VehicleCategory,
@@ -568,21 +568,28 @@ export default function AdminPricingPage() {
     }, 400);
   };
 
+  const fetchReqIdRef = useRef(0);
+
   const fetchRules = useCallback(async () => {
+    const reqId = ++fetchReqIdRef.current;
     setLoading(true);
     try {
       const queryParams = new URLSearchParams();
       if (activeTripType !== 'ALL') queryParams.set('tripType', activeTripType);
 
-      const res = await fetch(`/api/admin/pricing?${queryParams}`);
-      if (res.ok) {
+      const res = await fetch(`/api/admin/pricing?${queryParams}`, { cache: 'no-store' });
+      if (res.ok && reqId === fetchReqIdRef.current) {
         const data = await res.json();
-        setRules(data.rules || []);
+        if (reqId === fetchReqIdRef.current) {
+          setRules(data.rules || []);
+        }
       }
     } catch (err) {
       console.error('Failed to load pricing rules:', err);
     } finally {
-      setLoading(false);
+      if (reqId === fetchReqIdRef.current) {
+        setLoading(false);
+      }
     }
   }, [activeTripType]);
 
@@ -590,8 +597,11 @@ export default function AdminPricingPage() {
     fetchRules();
   }, [fetchRules]);
 
-  // Filter rules by Fleet Category, Fuel Type & Search (CNG is unified with PETROL as CNG / Petrol)
+  // Filter rules by Trip Type, Fleet Category, Fuel Type & Search (CNG is unified with PETROL as CNG / Petrol)
   const filteredRules = rules.filter((r) => {
+    if (activeTripType !== 'ALL' && r.tripType !== activeTripType) {
+      return false;
+    }
     if (r.fuelType === 'CNG') {
       return false;
     }
