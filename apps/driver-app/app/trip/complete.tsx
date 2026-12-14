@@ -568,6 +568,46 @@ export default function DriverTripCompleteScreen() {
       calculatedTripFare = baseBookedFare + extraKmCharge;
     }
 
+    // Local Rental extra hour calculation (matches backend /api/driver/trip/complete)
+    const isLocalTrip = String(booking?.tripType || '').toUpperCase() === 'LOCAL';
+    let packageHours = 0;
+    let extraHours = 0;
+    let extraHourRate = 0;
+    let extraHourCharge = 0;
+
+    if (isLocalTrip) {
+      const addrNotes = `${booking?.dropAddress || ''} ${booking?.notes || ''}`;
+      const hrMatch = addrNotes.match(/\b(4|8|12)\s*(?:hr|hrs|hour|hours)\b/i);
+      packageHours = hrMatch
+        ? parseInt(hrMatch[1], 10)
+        : bookedDistanceKm > 0 && bookedDistanceKm <= 45
+        ? 4
+        : bookedDistanceKm > 0 && bookedDistanceKm <= 90
+        ? 8
+        : 12;
+
+      extraHourRate = Number(booking?.extraHourRate) > 0 ? Number(booking.extraHourRate) : 200;
+
+      const startedEvt = Array.isArray(booking?.tripEvents)
+        ? booking.tripEvents.find((e: any) => e?.type === 'TRIP_STARTED')
+        : null;
+      const startedAtStr =
+        startedEvt?.createdAt || booking?.tripStartedAt || booking?.scheduledAt || null;
+      if (startedAtStr) {
+        const startedMs = new Date(startedAtStr).getTime();
+        if (Number.isFinite(startedMs)) {
+          const elapsedMins = Math.max(0, Math.round((Date.now() - startedMs) / 60000));
+          const extraMins = Math.max(0, elapsedMins - packageHours * 60);
+          extraHours = extraMins > 15 ? Math.ceil(extraMins / 60) : 0;
+          extraHourCharge = Math.round(extraHours * extraHourRate);
+        }
+      }
+    }
+
+    if (extraHourCharge > 0) {
+      calculatedTripFare += extraHourCharge;
+    }
+
     const baseBalance = Math.max(0, Math.round(calculatedTripFare - advancePaid));
 
     return {
@@ -581,6 +621,11 @@ export default function DriverTripCompleteScreen() {
       extraKmRate,
       extraKm,
       extraKmCharge,
+      isLocalTrip,
+      packageHours,
+      extraHours,
+      extraHourRate,
+      extraHourCharge,
       calculatedTripFare,
       advancePaid,
       isAdvancePaid,
@@ -991,6 +1036,29 @@ export default function DriverTripCompleteScreen() {
                 <Text style={styles.withinKmText}>
                   Within booked distance ({odometerPricing.bookedDistanceKm} KM) • No extra charge
                 </Text>
+              </View>
+            ) : null}
+
+            {/* Local Rental Extra Hours Breakdown */}
+            {odometerPricing.isLocalTrip && odometerPricing.extraHours > 0 ? (
+              <View style={[styles.extraKmPriceBox, { marginTop: 8, backgroundColor: '#eef2ff', borderColor: '#c7d2fe' }]}>
+                <View style={styles.extraKmPriceLeft}>
+                  <View style={styles.extraKmTagRow}>
+                    <Ionicons name="time" size={15} color="#4338ca" />
+                    <Text style={[styles.extraKmTagTitle, { color: '#3730a3' }]}>
+                      +{odometerPricing.extraHours} Extra Hr{odometerPricing.extraHours > 1 ? 's' : ''}
+                    </Text>
+                  </View>
+                  <Text style={styles.extraKmSubdetail}>
+                    Package: {odometerPricing.packageHours} Hrs • Rate: ₹{odometerPricing.extraHourRate}/Hr
+                  </Text>
+                </View>
+                <View style={styles.extraKmPriceRight}>
+                  <Text style={[styles.extraKmPriceHeading, { color: '#4338ca' }]}>Extra Hour Price</Text>
+                  <Text style={[styles.extraKmPriceAmount, { color: '#312e81' }]}>
+                    +₹{odometerPricing.extraHourCharge.toLocaleString('en-IN')}
+                  </Text>
+                </View>
               </View>
             ) : null}
           </View>

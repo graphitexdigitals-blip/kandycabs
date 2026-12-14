@@ -63,8 +63,11 @@ export async function POST(req: NextRequest) {
         assignedDriverId: session.driverId,
       },
       include: {
+        vehicle: {
+          select: { category: true },
+        },
         tripEvents: {
-          select: { id: true, type: true, payloadJson: true },
+          select: { id: true, type: true, payloadJson: true, createdAt: true },
         },
       },
     });
@@ -101,10 +104,73 @@ export async function POST(req: NextRequest) {
     const bookedDistanceKm = Number(booking.distanceKm || 0);
     const baseBookedFare = Number(booking.estimatedFare || 0);
 
-    // Determine extra KM rate:
-    // Proportional unit rate (e.g. ₹2,565 / 171 km = ₹15/km) or fallback to 15
+    // Determine extra KM rate & Local Rental extra hour rate from PricingRule when available
+    const isLocalTrip = String(booking.tripType || '').toUpperCase() === 'LOCAL';
+    let packageHours = 0;
+    let elapsedMinutes = 0;
+    let extraHours = 0;
+    let extraHourRate = 0;
+    let extraHourCharge = 0;
+
+    // Proportional unit rate fallback (e.g. ₹2,565 / 171 km = ₹15/km) or fallback to 15
     const unitRate = bookedDistanceKm > 0 ? (baseBookedFare / bookedDistanceKm) : 15;
-    const extraKmRate = Math.round(unitRate) || 15;
+    let extraKmRate = Math.round(unitRate) || 15;
+
+    if (isLocalTrip) {
+      // Infer booked package hours from dropAddress/tripEvents or bookedDistanceKm
+      const metaEvt = booking.tripEvents?.find((e: any) => e.type === 'BOOKING_METADATA');
+      const metaPayload = (metaEvt?.payloadJson as any) || {};
+      const addrNotes = `${booking.dropAddress || ''} ${metaPayload?.notes || metaPayload?.localPackage || ''}`;
+      const hrMatch = addrNotes.match(/\b(4|8|12)\s*(?:hr|hrs|hour|hours|_)/i);
+      packageHours = hrMatch
+        ? parseInt(hrMatch[1], 10)
+        : bookedDistanceKm > 0 && bookedDistanceKm <= 45
+        ? 4
+        : bookedDistanceKm > 0 && bookedDistanceKm <= 90
+        ? 8
+        : 12;
+
+      const vehicleCategory = booking.vehicle?.category || metaPayload?.vehicleCategory || undefined;
+      const localRule = vehicleCategory
+        ? await prisma.pricingRule
+            .findFirst({
+              where: {
+                category: vehicleCategory as any,
+                tripType: booking.tripType,
+              },
+            })
+            .catch(() => null)
+        : null;
+
+      extraHourRate =
+        localRule?.extraHourRate !== null && localRule?.extraHourRate !== undefined
+          ? Number(localRule.extraHourRate)
+          : 200;
+
+      const ruleExtraKm =
+        packageHours <= 4
+          ? localRule?.localPackage4hrExtraKmRate ?? localRule?.extraKmRate
+          : packageHours <= 8
+          ? localRule?.localPackage8hrExtraKmRate ?? localRule?.extraKmRate
+          : localRule?.localPackage12hrExtraKmRate ?? localRule?.extraKmRate;
+      if (ruleExtraKm !== null && ruleExtraKm !== undefined && Number(ruleExtraKm) > 0) {
+        extraKmRate = Number(ruleExtraKm);
+      }
+
+      const startedEvt = booking.tripEvents?.find((e: any) => e.type === 'TRIP_STARTED');
+      const startedAt = booking.actualStartedAt
+        ? new Date(booking.actualStartedAt)
+        : startedEvt?.createdAt
+        ? new Date(startedEvt.createdAt)
+        : booking.scheduledAt
+        ? new Date(booking.scheduledAt)
+        : now;
+      elapsedMinutes = Math.max(0, Math.round((now.getTime() - startedAt.getTime()) / 60000));
+      const extraMinutes = Math.max(0, elapsedMinutes - packageHours * 60);
+      // 15-minute grace period before charging an extra hour
+      extraHours = extraMinutes > 15 ? Math.ceil(extraMinutes / 60) : 0;
+      extraHourCharge = Math.round(extraHours * extraHourRate);
+    }
 
     let extraKm = 0;
     let extraKmCharge = 0;
@@ -117,6 +183,10 @@ export async function POST(req: NextRequest) {
       extraKm = Math.round((actualDistanceKm - bookedDistanceKm) * 10) / 10;
       extraKmCharge = Math.round(extraKm * extraKmRate);
       finalTripFare = baseBookedFare + extraKmCharge;
+    }
+
+    if (extraHourCharge > 0) {
+      finalTripFare += extraHourCharge;
     }
 
     const isAdvancePaid = booking.advancePaymentStatus === PaymentStatus.PAID;
@@ -149,9 +219,9 @@ export async function POST(req: NextRequest) {
 
     const totalBalanceCollected = baseBalance + totalExtraCharges;
 
-    // Proportional driver payout update for extra km
+    // Proportional driver payout update for extra km & extra hours
     const originalDriverPayee = Number(booking.driverPayeeAmount || Math.round(baseBookedFare * 0.77));
-    const driverExtraShare = Math.round(extraKmCharge * 0.77);
+    const driverExtraShare = Math.round((extraKmCharge + extraHourCharge) * 0.77);
     const updatedDriverPayee = originalDriverPayee + driverExtraShare;
 
     // Atomic Transaction: complete trip, record odometer reconciliation, tolls/parking, actual drop location and balance Payment
@@ -231,6 +301,15 @@ export async function POST(req: NextRequest) {
               extraKm,
               extraKmRate,
               extraKmCharge,
+              ...(isLocalTrip
+                ? {
+                    packageHours,
+                    elapsedMinutes,
+                    extraHours,
+                    extraHourRate,
+                    extraHourCharge,
+                  }
+                : {}),
               baseBookedFare,
               finalTripFare,
               advancePaid,

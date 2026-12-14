@@ -1532,9 +1532,14 @@ export default function AdminPricingPage() {
                             </svg>
                             <span>Local Rental Packages</span>
                           </span>
-                          <span className="text-[10px] font-black text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">
-                            Extra: ₹{rule.extraKmRate}/km
-                          </span>
+                          <div className="flex items-center gap-1 flex-wrap justify-end">
+                            <span className="text-[10px] font-black text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">
+                              Extra: ₹{rule.extraKmRate}/km
+                            </span>
+                            <span className="text-[10px] font-black text-indigo-800 bg-indigo-100 px-1.5 py-0.5 rounded">
+                              Extra Hr: ₹{rule.extraHourRate ?? 200}/hr
+                            </span>
+                          </div>
                         </div>
                         <div className="grid grid-cols-3 gap-1.5 text-xs">
                           <div className="bg-white border border-slate-200 rounded-lg p-1.5 sm:p-2 text-center">
@@ -1872,6 +1877,30 @@ export default function AdminPricingPage() {
                         className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-900 font-bold focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
                       />
                       <span className="text-[10px] text-slate-400 mt-0.5 block">₹ / extra km</span>
+                    </div>
+                  </div>
+
+                  {/* Extra Hour Rate (beyond package duration) */}
+                  <div className="bg-white p-3 rounded-lg border border-indigo-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="flex-1">
+                      <label className="block text-indigo-950 font-bold mb-0.5">
+                        Extra Hour Rate (₹ / hr)
+                      </label>
+                      <span className="text-[10px] text-slate-500 block">
+                        Auto-billed per extra hour when a Local trip exceeds its booked package duration (4h / 8h / 12h, after 15-min grace).
+                      </span>
+                    </div>
+                    <div className="sm:w-36 shrink-0">
+                      <input
+                        type="number"
+                        step="10"
+                        min="0"
+                        placeholder="200"
+                        value={editingRule.extraHourRate ?? 200}
+                        onChange={(e) => setEditingRule({ ...editingRule, extraHourRate: parseFloat(e.target.value) || 0 })}
+                        className="w-full bg-indigo-50/50 border border-indigo-300 rounded-lg p-2 text-indigo-950 font-black focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                        required
+                      />
                     </div>
                   </div>
                 </div>
