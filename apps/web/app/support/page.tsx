@@ -247,7 +247,7 @@ export default function SupportPage() {
   }, [selectedCategory, searchQuery]);
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
+    <div className="min-h-screen bg-white flex flex-col font-sans">
       <CustomerHeader activeNav="support" onOpenAuth={() => setAuthModalOpen(true)} />
 
       {/* Main Content */}

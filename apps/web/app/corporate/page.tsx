@@ -301,7 +301,7 @@ export default function CorporateTravelPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-800 pb-16">
+    <div className="min-h-screen bg-white text-slate-800 pb-16">
       {/* Step 1 Booking Flow Header (Matching Customer App Image 2) */}
       <BookingFlowHeader
         currentStep={1}

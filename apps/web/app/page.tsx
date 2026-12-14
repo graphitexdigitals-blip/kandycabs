@@ -758,7 +758,7 @@ export default function CustomerHomePage() {
   }, [stopQuery, olaStopResults]);
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-800 pb-12 sm:pb-16">
+    <div className="min-h-screen bg-white text-slate-800 pb-12 sm:pb-16">
       {/* Top Header Matching Customer App */}
       <CustomerHeader onOpenAuth={() => setAuthModalOpen(true)} activeNav="home" />
 

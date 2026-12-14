@@ -271,7 +271,7 @@ export default function CustomerDashboardPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20 md:pb-8">
+    <div className="min-h-screen bg-white pb-20 md:pb-8">
       {/* Top Header Matching Customer App */}
       <CustomerHeader activeNav="bookings" onOpenAuth={() => setAuthModalOpen(true)} />
 

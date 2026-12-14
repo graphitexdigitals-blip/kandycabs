@@ -190,7 +190,7 @@ export default function TourPilgrimagePage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-800 pb-16">
+    <div className="min-h-screen bg-white text-slate-800 pb-16">
       {/* Step 1 Booking Flow Header */}
       <BookingFlowHeader
         currentStep={1}
