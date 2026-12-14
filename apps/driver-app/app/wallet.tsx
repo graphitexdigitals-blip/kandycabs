@@ -47,10 +47,7 @@ export default function DriverWalletScreen() {
   const router = useRouter();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const topInset = Math.max(
-    insets.top,
-    Platform.OS === 'android' ? (StatusBar.currentHeight || 28) : 0
-  );
+  const headerTopPad = Platform.OS === 'android' ? 10 : Math.max(insets.top, 10);
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -512,7 +509,7 @@ export default function DriverWalletScreen() {
       <StatusBar barStyle="light-content" backgroundColor="#162636" translucent={false} />
 
       {/* TOP APP BAR IN BRAND DARK BLUE (#162636) */}
-      <View style={[styles.header, { paddingTop: topInset + 10 }]}>
+      <View style={[styles.header, { paddingTop: headerTopPad }]}>
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => router.back()}
