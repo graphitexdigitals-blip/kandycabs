@@ -106,15 +106,15 @@ export default async function BlogIndexPage() {
 
       {/* Bottom Booking CTA Banner */}
       <section className="bg-white border-t border-slate-200 py-6 sm:py-8 px-4">
-        <div className="max-w-4xl mx-auto bg-gradient-to-r from-orange-500 via-orange-600 to-amber-600 rounded-2xl py-3.5 px-4 sm:py-4 sm:px-6 md:py-4.5 md:px-7 text-white shadow-md flex flex-row items-center justify-between gap-3 sm:gap-6">
-          <div className="text-left min-w-0">
+        <div className="max-w-4xl mx-auto bg-gradient-to-r from-orange-500 via-orange-600 to-amber-600 rounded-2xl py-3 px-3.5 sm:py-4 sm:px-6 md:px-7 text-white shadow-md flex flex-row items-center justify-between gap-2.5 sm:gap-5">
+          <div className="flex-1 text-left min-w-0">
             <h3 className="text-sm sm:text-xl md:text-2xl font-bold tracking-tight leading-snug">
               Ready to Book Your Ride with Kandy Cabs?
             </h3>
           </div>
           <Link
             href="/"
-            className="px-3.5 py-2 sm:px-5 sm:py-2.5 bg-white text-slate-900 font-bold text-xs sm:text-sm rounded-xl shadow-xs hover:bg-slate-50 transition active:scale-95 flex-shrink-0 whitespace-nowrap"
+            className="px-2.5 py-1.5 sm:px-4 sm:py-2 bg-white text-slate-900 font-bold text-[11px] sm:text-sm rounded-lg sm:rounded-xl shadow-xs hover:bg-slate-50 transition active:scale-95 flex-shrink-0 whitespace-nowrap"
           >
             Book a Ride Now →
           </Link>
