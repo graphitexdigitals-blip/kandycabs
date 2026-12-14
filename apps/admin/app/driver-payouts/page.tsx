@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { AdminNavbar } from '@/components/AdminNavbar';
 import {
   IconWallet,
   IconSearch,
@@ -373,15 +374,18 @@ export default function DriverPayoutsPage() {
   const pendingWithdrawalsCount = summary.totalPendingWithdrawalsCount || driverActions.filter((a) => a.status === 'PENDING').length;
 
   return (
-    <div className="space-y-6 pb-20">
+    <div className="min-h-screen bg-slate-50 flex flex-col">
+      <AdminNavbar />
+
       {/* Toast Alert */}
       {toastMessage && (
-        <div className="fixed top-5 right-5 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-xl text-xs font-bold shadow-2xl flex items-center gap-2 border border-slate-700 animate-in fade-in slide-in-from-top-2">
+        <div className="fixed bottom-6 right-6 lg:right-72 z-[60] bg-slate-900 text-white px-4 py-2.5 rounded-xl text-xs font-bold shadow-2xl flex items-center gap-2 border border-slate-700 animate-in fade-in slide-in-from-bottom-2">
           <IconCheckCircle className="w-4 h-4 text-emerald-400" />
           <span>{toastMessage}</span>
         </div>
       )}
 
+      <main className="flex-1 w-full px-4 sm:px-6 lg:pl-6 lg:pr-72 py-6 space-y-6 pb-20">
       {/* Header with Title and Quick Buttons */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 pb-5">
         <div>
@@ -1247,10 +1251,11 @@ export default function DriverPayoutsPage() {
           </div>
         </div>
       )}
+      </main>
 
       {/* MODAL 1: Settle Payout (Admin manual settlement) */}
       {settleModalOpen && selectedDriver && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4 animate-in fade-in zoom-in-95">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
