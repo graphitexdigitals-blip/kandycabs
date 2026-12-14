@@ -91,7 +91,8 @@ interface CarouselItem {
   subTagline?: string;
   image: any;
   btnText: string;
-  category?: 'ONEWAY' | 'ROUND' | 'AIRPORT' | 'LOCAL' | 'CORPORATE' | 'TOUR';
+  redirectType?: 'NONE' | 'TRANSFER' | 'URL';
+  category?: 'ONEWAY' | 'ROUND' | 'AIRPORT' | 'LOCAL' | 'CORPORATE' | 'TOUR' | '';
   bannerType?: 'APP_BANNER' | 'PROMO_GRAPHIC';
   showTextOverlay?: boolean;
   showCtaButton?: boolean;
@@ -106,6 +107,8 @@ const CAROUSEL_DATA: CarouselItem[] = [
     subTagline: '',
     image: require('../assets/images/banner-ev-cab.jpg'),
     btnText: '',
+    redirectType: 'NONE',
+    category: '',
     showTextOverlay: false,
     showCtaButton: false,
   },
@@ -116,6 +119,8 @@ const CAROUSEL_DATA: CarouselItem[] = [
     subTagline: '',
     image: require('../assets/images/banner-airport.jpg'),
     btnText: '',
+    redirectType: 'TRANSFER',
+    category: 'AIRPORT',
     showTextOverlay: false,
     showCtaButton: false,
   },
@@ -763,25 +768,31 @@ export default function HomeScreen() {
       if (bannersData.length > 0) {
         const active = bannersData
           .filter((b: any) => b.isActive)
-          .map((b: any) => ({
-            id: b.id,
-            badge: b.badge || '',
-            tagline: b.tagline || '',
-            subTagline: b.subTagline || '',
-            image: b.image,
-            btnText: b.btnText || '',
-            category: b.category,
-            bannerType: b.bannerType || (b.tagline ? 'APP_BANNER' : 'PROMO_GRAPHIC'),
-            showTextOverlay:
-              b.showTextOverlay !== undefined
-                ? b.showTextOverlay
-                : false,
-            showCtaButton:
-              b.showCtaButton !== undefined
-                ? b.showCtaButton
-                : Boolean(b.btnText && b.btnText.trim()),
-            linkUrl: (b.linkUrl || '').trim(),
-          }));
+          .map((b: any) => {
+            const resolvedRedirectType: 'NONE' | 'TRANSFER' | 'URL' =
+              b.redirectType === 'NONE' || b.redirectType === 'TRANSFER' || b.redirectType === 'URL'
+                ? b.redirectType
+                : b.linkUrl?.trim()
+                ? 'URL'
+                : b.category
+                ? 'TRANSFER'
+                : 'NONE';
+
+            return {
+              id: b.id,
+              badge: b.badge || '',
+              tagline: b.tagline || '',
+              subTagline: b.subTagline || '',
+              image: b.image,
+              btnText: '',
+              redirectType: resolvedRedirectType,
+              category: resolvedRedirectType === 'TRANSFER' ? b.category : '',
+              bannerType: 'PROMO_GRAPHIC' as const,
+              showTextOverlay: false,
+              showCtaButton: false,
+              linkUrl: resolvedRedirectType === 'URL' ? (b.linkUrl || '').trim() : '',
+            };
+          });
 
         if (active.length > 0) {
           setCarouselList(active);
@@ -1969,8 +1980,15 @@ export default function HomeScreen() {
                 scheduleResumeAutoSlide(4000);
               }}
               renderItem={({ item }) => {
+                const mode =
+                  item.redirectType ||
+                  (item.linkUrl?.trim() ? 'URL' : item.category ? 'TRANSFER' : 'NONE');
+                const isClickable = mode !== 'NONE';
+
                 const handleBannerPress = () => {
-                  if (item.linkUrl && item.linkUrl.trim()) {
+                  if (mode === 'NONE') return;
+
+                  if (mode === 'URL' && item.linkUrl && item.linkUrl.trim()) {
                     let url = item.linkUrl.trim();
                     if (!/^https?:\/\//i.test(url) && !/^(tel|mailto|whatsapp):/i.test(url)) {
                       url = 'https://' + url;
@@ -1982,16 +2000,17 @@ export default function HomeScreen() {
                     return;
                   }
 
-                  safeNavigate(() => {
-                    const targetType = item.category || 'ONEWAY';
-                    router.push({
-                      pathname: '/trip-details',
-                      params: {
-                        tripType: targetType,
-                        category: targetType,
-                      },
+                  if (mode === 'TRANSFER' && item.category) {
+                    safeNavigate(() => {
+                      router.push({
+                        pathname: '/trip-details',
+                        params: {
+                          tripType: item.category,
+                          category: item.category,
+                        },
+                      });
                     });
-                  });
+                  }
                 };
 
                 return (
@@ -2001,7 +2020,8 @@ export default function HomeScreen() {
                         styles.promoCardContainer,
                         { width: bannerCardWidth, height: dynamicBannerHeight },
                       ]}
-                      activeOpacity={0.9}
+                      activeOpacity={isClickable ? 0.9 : 1}
+                      disabled={!isClickable}
                       onPress={handleBannerPress}
                     >
                       <Image

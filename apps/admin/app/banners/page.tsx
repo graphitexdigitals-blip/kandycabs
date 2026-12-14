@@ -1,79 +1,58 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import Link from 'next/link';
 import { AdminNavbar } from '@/components/AdminNavbar';
 
 export const dynamic = 'force-dynamic';
 
+type RedirectType = 'NONE' | 'TRANSFER' | 'URL';
+type TransferCategory = 'ONEWAY' | 'ROUND' | 'LOCAL' | 'AIRPORT' | 'CORPORATE' | 'TOUR';
+
 interface BannerItem {
   id: string;
-  badge?: string;
   tagline?: string;
-  subTagline?: string;
   image: string;
-  btnText: string;
-  category?: 'ONEWAY' | 'ROUND' | 'AIRPORT' | 'LOCAL' | 'CORPORATE' | 'TOUR';
-  bannerType?: 'APP_BANNER' | 'PROMO_GRAPHIC';
-  showTextOverlay?: boolean;
-  showCtaButton?: boolean;
+  redirectType?: RedirectType;
+  category?: TransferCategory | '';
   linkUrl?: string;
   isActive: boolean;
   order: number;
   createdAt?: string;
 }
 
-const CATEGORY_OPTIONS: { id: NonNullable<BannerItem['category']>; label: string; icon: string }[] = [
-  { id: 'ONEWAY', label: 'One-Way Drop', icon: '' },
-  { id: 'ROUND', label: 'Round Trip', icon: '' },
-  { id: 'AIRPORT', label: 'Airport Transfer', icon: '' },
-  { id: 'LOCAL', label: 'Local Rental', icon: '' },
-  { id: 'CORPORATE', label: 'Corporate Travel', icon: '' },
-  { id: 'TOUR', label: 'Tour & Pilgrimage', icon: '' },
+const TRANSFER_OPTIONS: { id: TransferCategory; label: string }[] = [
+  { id: 'ONEWAY', label: 'One Way' },
+  { id: 'ROUND', label: 'Round Trip' },
+  { id: 'LOCAL', label: 'Local Rental' },
+  { id: 'AIRPORT', label: 'Airport' },
+  { id: 'CORPORATE', label: 'Corporate' },
+  { id: 'TOUR', label: 'Tour' },
 ];
 
-const PRESET_TEMPLATES = [
-  {
-    tagline: 'Coastal Karnataka Temple Tours',
-    btnText: 'Explore Tours',
-    category: 'TOUR' as const,
-    bannerType: 'PROMO_GRAPHIC' as const,
-    showTextOverlay: false,
-    showCtaButton: true,
-    linkUrl: '',
-    image: 'https://images.unsplash.com/photo-1596178065887-1198b6148b2b?w=1200&auto=format&fit=crop&q=80',
-  },
-  {
-    tagline: 'Force Urbania & Tempo Traveller',
-    btnText: 'Book Urbania',
-    category: 'TOUR' as const,
-    bannerType: 'PROMO_GRAPHIC' as const,
-    showTextOverlay: false,
-    showCtaButton: true,
-    linkUrl: '',
-    image: 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=1200&auto=format&fit=crop&q=80',
-  },
-  {
-    tagline: 'Mangaluru & Bengaluru Direct Drops',
-    btnText: 'Book Airport Cab',
-    category: 'AIRPORT' as const,
-    bannerType: 'PROMO_GRAPHIC' as const,
-    showTextOverlay: false,
-    showCtaButton: true,
-    linkUrl: '',
-    image: 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?w=1200&auto=format&fit=crop&q=80',
-  },
-  {
-    tagline: 'Festive Season Discounts',
-    btnText: 'Claim Offer',
-    category: 'ONEWAY' as const,
-    bannerType: 'PROMO_GRAPHIC' as const,
-    showTextOverlay: false,
-    showCtaButton: true,
-    linkUrl: 'https://www.kandycabs.com/offers',
-    image: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=1200&auto=format&fit=crop&q=80',
-  },
-];
+function resolveRedirectType(banner: Partial<BannerItem>): RedirectType {
+  if (banner.redirectType === 'NONE' || banner.redirectType === 'TRANSFER' || banner.redirectType === 'URL') {
+    return banner.redirectType;
+  }
+  if (banner.linkUrl && banner.linkUrl.trim()) return 'URL';
+  if (banner.category) return 'TRANSFER';
+  return 'NONE';
+}
+
+function getTransferLabel(category?: string): string {
+  const match = TRANSFER_OPTIONS.find((opt) => opt.id === category);
+  return match ? match.label : category || 'One Way';
+}
+
+function getRedirectSummary(banner: Partial<BannerItem>): { badge: string; tone: 'slate' | 'amber' | 'emerald' } {
+  const mode = resolveRedirectType(banner);
+  if (mode === 'TRANSFER') {
+    return { badge: `Transfer: ${getTransferLabel(banner.category)}`, tone: 'amber' };
+  }
+  if (mode === 'URL') {
+    return { badge: `URL: ${banner.linkUrl || 'Not set'}`, tone: 'emerald' };
+  }
+  return { badge: 'No Link (Banner Only)', tone: 'slate' };
+}
 
 export default function AdminBannersPage() {
   const [banners, setBanners] = useState<BannerItem[]>([]);
@@ -103,46 +82,27 @@ export default function AdminBannersPage() {
     fetchBanners();
   }, [fetchBanners]);
 
-  const handleOpenAddModal = (template?: typeof PRESET_TEMPLATES[0]) => {
-    if (template) {
-      setEditingBanner({
-        tagline: template.tagline,
-        btnText: template.btnText,
-        category: template.category,
-        bannerType: 'PROMO_GRAPHIC',
-        showTextOverlay: false,
-        showCtaButton: template.showCtaButton ?? true,
-        linkUrl: template.linkUrl || '',
-        image: template.image,
-        isActive: true,
-        order: banners.length + 1,
-      });
-      setImageInputMode('url');
-    } else {
-      setEditingBanner({
-        tagline: '',
-        btnText: 'Book Now',
-        category: 'ONEWAY',
-        bannerType: 'PROMO_GRAPHIC',
-        showTextOverlay: false,
-        showCtaButton: true,
-        linkUrl: '',
-        image: '',
-        isActive: true,
-        order: banners.length + 1,
-      });
-      setImageInputMode('upload');
-    }
+  const handleOpenAddModal = () => {
+    setEditingBanner({
+      tagline: '',
+      redirectType: 'NONE',
+      category: '',
+      linkUrl: '',
+      image: '',
+      isActive: true,
+      order: banners.length + 1,
+    });
+    setImageInputMode('upload');
     setShowModal(true);
   };
 
   const handleOpenEditModal = (banner: BannerItem) => {
+    const mode = resolveRedirectType(banner);
     setEditingBanner({
       ...banner,
-      bannerType: 'PROMO_GRAPHIC',
-      showTextOverlay: false,
-      showCtaButton: banner.showCtaButton !== undefined ? banner.showCtaButton : Boolean(banner.btnText),
-      linkUrl: banner.linkUrl || '',
+      redirectType: mode,
+      category: mode === 'TRANSFER' ? (banner.category || 'ONEWAY') : '',
+      linkUrl: mode === 'URL' ? (banner.linkUrl || '') : '',
     });
     setImageInputMode(banner.image.startsWith('data:') ? 'upload' : 'url');
     setShowModal(true);
@@ -165,6 +125,18 @@ export default function AdminBannersPage() {
     reader.readAsDataURL(file);
   };
 
+  const handleRedirectTypeChange = (nextType: RedirectType) => {
+    setEditingBanner((prev) => {
+      if (!prev) return null;
+      return {
+        ...prev,
+        redirectType: nextType,
+        category: nextType === 'TRANSFER' ? (prev.category || 'ONEWAY') : '',
+        linkUrl: nextType === 'URL' ? (prev.linkUrl || '') : '',
+      };
+    });
+  };
+
   const handleSaveBanner = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingBanner?.image?.trim()) {
@@ -172,12 +144,23 @@ export default function AdminBannersPage() {
       return;
     }
 
+    const redirectType = resolveRedirectType(editingBanner);
+    if (redirectType === 'URL' && !editingBanner.linkUrl?.trim()) {
+      alert('Please enter a website URL link.');
+      return;
+    }
+
     setSaving(true);
     try {
       const payload = {
-        ...editingBanner,
-        bannerType: 'PROMO_GRAPHIC',
-        showTextOverlay: false,
+        id: editingBanner.id,
+        tagline: editingBanner.tagline || '',
+        image: editingBanner.image.trim(),
+        redirectType,
+        category: redirectType === 'TRANSFER' ? (editingBanner.category || 'ONEWAY') : '',
+        linkUrl: redirectType === 'URL' ? (editingBanner.linkUrl || '').trim() : '',
+        isActive: editingBanner.isActive ?? true,
+        order: editingBanner.order ?? banners.length + 1,
       };
 
       const res = await fetch('/api/admin/banners', {
@@ -222,10 +205,15 @@ export default function AdminBannersPage() {
 
   const handleToggleActive = async (banner: BannerItem) => {
     try {
+      const mode = resolveRedirectType(banner);
       const res = await fetch('/api/admin/banners', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...banner, isActive: !banner.isActive }),
+        body: JSON.stringify({
+          ...banner,
+          redirectType: mode,
+          isActive: !banner.isActive,
+        }),
       });
       if (res.ok) {
         await fetchBanners();
@@ -236,7 +224,8 @@ export default function AdminBannersPage() {
   };
 
   const activeBanners = banners.filter((b) => b.isActive);
-  const currentSimBanner = activeBanners[previewIndex];
+  const safePreviewIndex = activeBanners.length > 0 ? Math.min(previewIndex, activeBanners.length - 1) : 0;
+  const currentSimBanner = activeBanners[safePreviewIndex];
 
   return (
     <div className="min-h-screen bg-[#f4f7fc] flex flex-col font-sans">
@@ -247,14 +236,17 @@ export default function AdminBannersPage() {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-3.5 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
           <div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-              Promotional & Carousel Banners
+              Promotional &amp; Carousel Banners
             </h1>
+            <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
+              Recommended size: <strong>1200 × 600 px</strong> (2:1) • WebP, JPG, PNG (&lt; 4 MB)
+            </p>
           </div>
 
           <div className="flex items-center shrink-0">
             <button
-              onClick={() => handleOpenAddModal()}
-              className="w-full sm:w-auto inline-flex items-center justify-center space-x-1.5 px-4 py-2 sm:px-5 sm:py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-bold rounded-xl transition shadow-sm hover:shadow active:scale-95"
+              onClick={handleOpenAddModal}
+              className="w-full sm:w-auto inline-flex items-center justify-center space-x-1.5 px-4 py-2 sm:px-5 sm:py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-bold rounded-xl transition shadow-sm hover:shadow active:scale-95 cursor-pointer"
             >
               <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
@@ -264,282 +256,152 @@ export default function AdminBannersPage() {
           </div>
         </div>
 
-        {/* IMAGE SIZE & SPECIFICATIONS GUIDE BOX */}
-        <div className="bg-gradient-to-r from-amber-50 via-orange-50 to-amber-100/60 border border-amber-300/80 rounded-2xl p-3 sm:p-4 shadow-sm space-y-2 sm:space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-amber-500 text-slate-950 flex items-center justify-center shrink-0 shadow-xs">
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                </svg>
-              </div>
-              <h2 className="text-sm sm:text-base font-black text-slate-900">
-                Image Dimensions & Banner Types Guide
-              </h2>
-            </div>
-            <span className="text-[10px] sm:text-[11px] font-extrabold px-2 py-0.5 bg-amber-200 text-amber-900 rounded-full uppercase tracking-wider shrink-0">
-              Important Standard
-            </span>
-          </div>
-
-          <p className="text-[11px] sm:text-xs text-slate-600 leading-relaxed">
-            Upload clean <strong>Promotional Graphic Posters & Flyers</strong> (full-bleed artwork with optional custom action button and direct redirect link).
-          </p>
-
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
-            {/* 1. Dimensions */}
-            <div className="bg-white/95 backdrop-blur rounded-xl p-2.5 sm:p-3 border border-amber-200/80 shadow-2xs">
-              <div className="text-[10px] font-bold text-amber-800 uppercase tracking-wider">
-                Dimensions
-              </div>
-              <div className="text-xs sm:text-sm font-black text-slate-900 mt-0.5">
-                1200 × 600 px
-              </div>
-              <div className="text-[10px] text-slate-500 mt-0.5">
-                (2:1 Ratio, min 800×400)
-              </div>
-            </div>
-
-            {/* 2. Aspect Ratio */}
-            <div className="bg-white/95 backdrop-blur rounded-xl p-2.5 sm:p-3 border border-amber-200/80 shadow-2xs">
-              <div className="text-[10px] font-bold text-amber-800 uppercase tracking-wider">
-                Aspect Ratio
-              </div>
-              <div className="text-xs sm:text-sm font-black text-slate-900 mt-0.5">
-                2:1 or 16:9
-              </div>
-              <div className="text-[10px] text-slate-500 mt-0.5">
-                Avoid 1:1 or 9:16
-              </div>
-            </div>
-
-            {/* 3. File Size & Format */}
-            <div className="bg-white/95 backdrop-blur rounded-xl p-2.5 sm:p-3 border border-amber-200/80 shadow-2xs">
-              <div className="text-[10px] font-bold text-amber-800 uppercase tracking-wider">
-                Format & Size
-              </div>
-              <div className="text-xs sm:text-sm font-black text-slate-900 mt-0.5">
-                WebP, JPG, PNG
-              </div>
-              <div className="text-[10px] text-slate-500 mt-0.5">
-                Max 4 MB (&lt; 500 KB best)
-              </div>
-            </div>
-
-            {/* 4. Click Action */}
-            <div className="bg-white/95 backdrop-blur rounded-xl p-2.5 sm:p-3 border border-amber-200/80 shadow-2xs">
-              <div className="text-[10px] font-bold text-amber-800 uppercase tracking-wider">
-                Click Action
-              </div>
-              <div className="text-xs sm:text-sm font-black text-slate-900 mt-0.5">
-                CTA Button or Link
-              </div>
-              <div className="text-[10px] text-slate-500 mt-0.5">
-                Direct link or booking
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* LIVE APP CAROUSEL SIMULATOR */}
+        {/* LIVE CAROUSEL PREVIEW */}
         {activeBanners.length > 0 && currentSimBanner && (
           <div className="bg-white p-3.5 sm:p-5 rounded-2xl border border-slate-200 shadow-sm space-y-2.5 sm:space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div>
                 <h3 className="text-sm sm:text-base font-black text-slate-900">
-                  Live Mobile App Simulator Preview
+                  Live Carousel Preview
                 </h3>
                 <p className="text-[11px] sm:text-xs text-slate-500">
-                  Showing how customer sees active carousel banner #{previewIndex + 1} of {activeBanners.length}
+                  Banner #{safePreviewIndex + 1} of {activeBanners.length} • {getRedirectSummary(currentSimBanner).badge}
                 </p>
               </div>
 
-              {/* Slider Dots / Controls */}
               <div className="flex items-center space-x-1.5 self-start sm:self-auto">
                 {activeBanners.map((_, idx) => (
                   <button
                     key={idx}
                     onClick={() => setPreviewIndex(idx)}
-                    className={`h-2 sm:h-2.5 rounded-full transition-all duration-300 ${
-                      previewIndex === idx ? 'w-6 sm:w-8 bg-amber-500' : 'w-2 sm:w-2.5 bg-slate-200 hover:bg-slate-300'
+                    className={`h-2 sm:h-2.5 rounded-full transition-all duration-300 cursor-pointer ${
+                      safePreviewIndex === idx ? 'w-6 sm:w-8 bg-amber-500' : 'w-2 sm:w-2.5 bg-slate-200 hover:bg-slate-300'
                     }`}
                   />
                 ))}
               </div>
             </div>
 
-            {/* Simulated Banner Card */}
-            <div className="relative w-full max-w-2xl mx-auto h-44 sm:h-60 rounded-xl sm:rounded-2xl overflow-hidden shadow-md border border-slate-300 group bg-slate-100">
+            <div className="relative w-full max-w-2xl mx-auto aspect-[2.4/1] rounded-xl sm:rounded-2xl overflow-hidden shadow-md border border-slate-300 bg-slate-100">
               <img
                 src={currentSimBanner.image}
                 alt={currentSimBanner.tagline || 'Promotional Banner'}
-                className="w-full h-full object-cover group-hover:scale-105 transition duration-700"
+                className="w-full h-full object-cover"
               />
-
-              {/* PROMOTIONAL POSTER OVERLAY (CLEAN ARTWORK WITH OPTIONAL CTA) */}
-              <div className="absolute inset-0 p-3 sm:p-5 flex flex-col justify-between pointer-events-none">
-                <div className="flex justify-end">
-                  <span className="text-[9px] sm:text-[10px] text-white/90 font-bold bg-slate-950/70 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-md backdrop-blur">
-                    Target: {currentSimBanner.category}
-                  </span>
-                </div>
-
-                {currentSimBanner.btnText ? (
-                  <div className="flex justify-end">
-                    <span className="px-3 py-1.5 sm:px-4 sm:py-2 bg-amber-500 text-slate-950 text-[11px] sm:text-xs font-black rounded-lg sm:rounded-xl shadow-lg border border-amber-300 inline-flex items-center space-x-1.5 pointer-events-auto">
-                      <span>{currentSimBanner.btnText}</span>
-                      <span>→</span>
-                    </span>
-                  </div>
-                ) : null}
-              </div>
             </div>
           </div>
         )}
 
-        {/* QUICK PRESET TEMPLATES */}
-        <div className="bg-white p-3.5 sm:p-5 rounded-2xl border border-slate-200 shadow-sm space-y-2.5 sm:space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
-            <h3 className="text-xs sm:text-sm font-black text-slate-800 uppercase tracking-wider">
-              Quick Preset Tour & Promo Templates
-            </h3>
-            <span className="text-[11px] sm:text-xs text-slate-500 font-medium">Click to instantly populate banner form</span>
-          </div>
-
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
-            {PRESET_TEMPLATES.map((tpl, i) => (
-              <div
-                key={i}
-                onClick={() => handleOpenAddModal(tpl)}
-                className="p-2.5 sm:p-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-amber-50/50 hover:border-amber-300 transition cursor-pointer flex flex-col justify-between group shadow-2xs"
-              >
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[9px] sm:text-[10px] font-extrabold text-amber-700 uppercase tracking-wide truncate">
-                      {tpl.category}
-                    </span>
-                  </div>
-                  <div className="text-[11px] sm:text-xs font-bold text-slate-900 mt-1 group-hover:text-amber-900 line-clamp-1">
-                    {tpl.tagline}
-                  </div>
-                </div>
-                <div className="mt-2 sm:mt-3 flex items-center justify-between text-[10px] sm:text-[11px] text-amber-700 font-bold">
-                  <span>+ Use</span>
-                  <span>→</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
         {/* BANNERS MANAGEMENT LIST */}
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="p-3.5 sm:p-5 border-b border-slate-200">
-            <h3 className="text-sm sm:text-base font-black text-slate-900">Configured Carousel Banners ({banners.length})</h3>
+            <h3 className="text-sm sm:text-base font-black text-slate-900">
+              Configured Carousel Banners ({banners.length})
+            </h3>
             <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
-              Active promotional posters automatically rotate in the customer app.
+              Active banners rotate automatically on the Customer App &amp; Website.
             </p>
           </div>
 
           {loading ? (
-            <div className="p-8 sm:p-12 text-center text-slate-500 font-semibold text-xs sm:text-sm">Loading banners...</div>
+            <div className="p-8 sm:p-12 text-center text-slate-500 font-semibold text-xs sm:text-sm">
+              Loading banners...
+            </div>
           ) : banners.length === 0 ? (
             <div className="p-8 sm:p-12 text-center space-y-2 sm:space-y-3">
               <div className="text-sm sm:text-base font-bold text-slate-700">No Carousel Banners Found</div>
               <p className="text-xs text-slate-500 max-w-md mx-auto">
-                Create promotional posters to showcase your deals and fleet.
+                Upload promotional banners to display on the Customer App and Website.
               </p>
               <button
-                onClick={() => handleOpenAddModal()}
-                className="px-3.5 py-1.5 sm:px-4 sm:py-2 bg-amber-500 text-slate-950 font-bold rounded-xl text-xs hover:bg-amber-400"
+                onClick={handleOpenAddModal}
+                className="px-3.5 py-1.5 sm:px-4 sm:py-2 bg-amber-500 text-slate-950 font-bold rounded-xl text-xs hover:bg-amber-400 cursor-pointer"
               >
                 + Add First Banner
               </button>
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
-              {banners.map((b, idx) => (
-                <div
-                  key={b.id}
-                  className="p-3 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 hover:bg-slate-50/80 transition"
-                >
-                  <div className="flex items-start sm:items-center space-x-3">
-                    {/* Thumbnail */}
-                    <div className="w-20 sm:w-28 h-12 sm:h-16 rounded-xl overflow-hidden bg-slate-200 shrink-0 border border-slate-300 relative shadow-2xs">
-                      <img
-                        src={b.image}
-                        alt={b.tagline || 'Banner'}
-                        className="w-full h-full object-cover"
-                        onError={(e) => {
-                          (e.target as any).src = 'https://placehold.co/1200x600/1e293b/f59e0b?text=Kandy+Cabs';
-                        }}
-                      />
-                    </div>
+              {banners.map((b) => {
+                const redirectInfo = getRedirectSummary(b);
+                const badgeToneClass =
+                  redirectInfo.tone === 'amber'
+                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                    : redirectInfo.tone === 'emerald'
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : 'bg-slate-100 text-slate-600 border-slate-200';
 
-                    {/* Content Details */}
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
-                        {b.category && (
-                          <span className="text-[9px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 bg-slate-100 text-slate-700 rounded border border-slate-200">
-                            {b.category}
-                          </span>
-                        )}
-
-                        {b.isActive ? (
-                          <span className="text-[9px] sm:text-[10px] font-extrabold px-1.5 sm:px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded flex items-center gap-1">
-                            <span className="w-1.5 h-1.5 bg-emerald-600 rounded-full animate-pulse" />
-                            Active
-                          </span>
-                        ) : (
-                          <span className="text-[9px] sm:text-[10px] font-extrabold px-1.5 sm:px-2 py-0.5 bg-slate-200 text-slate-600 rounded">
-                            Inactive
-                          </span>
-                        )}
+                return (
+                  <div
+                    key={b.id}
+                    className="p-3 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 hover:bg-slate-50/80 transition"
+                  >
+                    <div className="flex items-start sm:items-center space-x-3 min-w-0">
+                      {/* Thumbnail */}
+                      <div className="w-24 sm:w-32 aspect-[2.4/1] rounded-xl overflow-hidden bg-slate-200 shrink-0 border border-slate-300 relative shadow-2xs">
+                        <img
+                          src={b.image}
+                          alt={b.tagline || 'Banner'}
+                          className="w-full h-full object-cover"
+                          onError={(e) => {
+                            (e.target as any).src = 'https://placehold.co/1200x600/1e293b/f59e0b?text=Kandy+Cabs';
+                          }}
+                        />
                       </div>
 
-                      <h4 className="text-xs sm:text-sm font-black text-slate-900 mt-1 truncate">
-                        {b.tagline || 'Promotional Poster Flyer'}
-                      </h4>
-                      <div className="text-[10px] sm:text-[11px] text-slate-400 mt-0.5 font-semibold flex items-center gap-2">
-                        {b.showCtaButton !== false && b.btnText ? (
-                          <span>CTA: <span className="text-slate-700 font-bold">"{b.btnText}"</span></span>
-                        ) : (
-                          <span className="text-slate-500 italic bg-slate-100 px-1.5 py-0.5 rounded text-[9px]">Full Poster Clickable</span>
-                        )}
-                        {b.linkUrl && (
-                          <span className="text-emerald-700 font-medium truncate max-w-[160px]">→ {b.linkUrl}</span>
-                        )}
+                      {/* Details */}
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {b.isActive ? (
+                            <span className="text-[9px] sm:text-[10px] font-extrabold px-1.5 sm:px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded flex items-center gap-1">
+                              <span className="w-1.5 h-1.5 bg-emerald-600 rounded-full animate-pulse" />
+                              Active
+                            </span>
+                          ) : (
+                            <span className="text-[9px] sm:text-[10px] font-extrabold px-1.5 sm:px-2 py-0.5 bg-slate-200 text-slate-600 rounded">
+                              Inactive
+                            </span>
+                          )}
+
+                          <span className={`text-[9px] sm:text-[10px] font-bold px-2 py-0.5 rounded border truncate max-w-[260px] ${badgeToneClass}`}>
+                            {redirectInfo.badge}
+                          </span>
+                        </div>
+
+                        <h4 className="text-xs sm:text-sm font-black text-slate-900 mt-1 truncate">
+                          {b.tagline || 'Promotional Banner'}
+                        </h4>
                       </div>
                     </div>
-                  </div>
 
-                  {/* Actions */}
-                  <div className="flex items-center space-x-1.5 self-end md:self-center shrink-0">
-                    <button
-                      onClick={() => handleToggleActive(b)}
-                      className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition ${
-                        b.isActive
-                          ? 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                          : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200'
-                      }`}
-                    >
-                      {b.isActive ? 'Deactivate' : 'Activate'}
-                    </button>
-                    <button
-                      onClick={() => handleOpenEditModal(b)}
-                      className="px-2.5 py-1 sm:px-3 sm:py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-[11px] sm:text-xs font-bold transition"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      onClick={() => handleDeleteBanner(b.id)}
-                      className="px-2.5 py-1 sm:px-3 sm:py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-[11px] sm:text-xs font-bold transition"
-                    >
-                      Delete
-                    </button>
+                    {/* Actions */}
+                    <div className="flex items-center space-x-1.5 self-end md:self-center shrink-0">
+                      <button
+                        onClick={() => handleToggleActive(b)}
+                        className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition cursor-pointer ${
+                          b.isActive
+                            ? 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                            : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200'
+                        }`}
+                      >
+                        {b.isActive ? 'Deactivate' : 'Activate'}
+                      </button>
+                      <button
+                        onClick={() => handleOpenEditModal(b)}
+                        className="px-2.5 py-1 sm:px-3 sm:py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-[11px] sm:text-xs font-bold transition cursor-pointer"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        onClick={() => handleDeleteBanner(b.id)}
+                        className="px-2.5 py-1 sm:px-3 sm:py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-[11px] sm:text-xs font-bold transition cursor-pointer"
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -547,37 +409,38 @@ export default function AdminBannersPage() {
 
       {/* MODAL: ADD / EDIT BANNER */}
       {showModal && editingBanner && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-3.5 sm:p-6 shadow-2xl border border-slate-200 my-4 sm:my-8 space-y-3.5 sm:space-y-6 max-h-[95vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-4">
+        <div className="fixed inset-0 z-[60] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-xl w-full p-4 sm:p-6 shadow-2xl border border-slate-200 my-4 sm:my-8 space-y-4 max-h-[95vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3.5">
               <div>
                 <h3 className="text-lg font-black text-slate-900">
-                  {editingBanner.id ? 'Edit Promotional Banner' : 'Create New Promotional Banner'}
+                  {editingBanner.id ? 'Edit Promotional Banner' : 'Add Promotional Banner'}
                 </h3>
                 <p className="text-xs text-slate-500 font-medium">
-                  Upload promotional graphic flyers and posters for customer app & web
+                  Shown on both Customer App and Website carousel
                 </p>
               </div>
               <button
+                type="button"
                 onClick={() => setShowModal(false)}
-                className="text-slate-400 hover:text-slate-600 text-2xl font-bold p-1 leading-none"
+                className="text-slate-400 hover:text-slate-600 text-2xl font-bold p-1 leading-none cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
             <form onSubmit={handleSaveBanner} className="space-y-4">
-              {/* Image Input Section */}
+              {/* 1. Banner Image */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                    Banner Background / Poster Image *
+                    Banner Image *
                   </label>
-                  <div className="flex items-center space-x-2 text-xs font-bold">
+                  <div className="flex items-center space-x-1.5 text-xs font-bold">
                     <button
                       type="button"
                       onClick={() => setImageInputMode('upload')}
-                      className={`px-2.5 py-1 rounded-md transition ${
+                      className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
                         imageInputMode === 'upload'
                           ? 'bg-amber-500 text-slate-950'
                           : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -588,7 +451,7 @@ export default function AdminBannersPage() {
                     <button
                       type="button"
                       onClick={() => setImageInputMode('url')}
-                      className={`px-2.5 py-1 rounded-md transition ${
+                      className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
                         imageInputMode === 'url'
                           ? 'bg-amber-500 text-slate-950'
                           : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -632,153 +495,111 @@ export default function AdminBannersPage() {
                   />
                 )}
 
-                {/* Live Modal Image Preview */}
+                {/* Clean Image Preview */}
                 {editingBanner.image && (
-                  <div className="relative w-full h-40 rounded-xl overflow-hidden border border-slate-300 bg-slate-100 mt-2">
+                  <div className="relative w-full aspect-[2.4/1] rounded-xl overflow-hidden border border-slate-300 bg-slate-100 mt-2">
                     <img
                       src={editingBanner.image}
                       alt="Banner Preview"
                       className="w-full h-full object-cover"
                     />
-
-                    {/* Promotional Poster Preview */}
-                    <div className="absolute inset-0 p-3 flex flex-col justify-between pointer-events-none">
-                      <div className="flex justify-between items-start">
-                        <span className="text-[10px] text-white font-bold bg-slate-950/80 px-2 py-0.5 rounded">
-                          Target: {editingBanner.category || 'ONEWAY'}
-                        </span>
-                        {editingBanner.linkUrl && (
-                          <span className="text-[10px] text-emerald-300 font-bold bg-slate-950/80 px-2 py-0.5 rounded max-w-[200px] truncate">
-                            {editingBanner.linkUrl}
-                          </span>
-                        )}
-                      </div>
-                      {editingBanner.showCtaButton !== false && editingBanner.btnText ? (
-                        <div className="flex justify-end">
-                          <span className="px-3 py-1.5 bg-amber-500 text-slate-950 font-black text-xs rounded-lg shadow-md">
-                            {editingBanner.btnText} →
-                          </span>
-                        </div>
-                      ) : null}
-                    </div>
                   </div>
                 )}
               </div>
 
-              {/* Banner Label / Reference (Optional) */}
+              {/* 2. Banner Label (Optional) */}
               <div>
                 <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1">
-                  Banner Label / Title (Optional)
+                  Banner Label (Optional)
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. Festive Discount Offer Flyer"
+                  placeholder="e.g. EV Cab Launch / Airport Offer"
                   value={editingBanner.tagline || ''}
                   onChange={(e) => setEditingBanner({ ...editingBanner, tagline: e.target.value })}
                   className="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
-                <p className="text-[10px] text-slate-400 mt-0.5">Used for internal admin list identification</p>
+                <p className="text-[10px] text-slate-400 mt-0.5">Internal label for the admin list (not shown over the image)</p>
               </div>
 
-              {/* Target Booking Category */}
-              <div>
-                <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1">
-                  Target Booking Category *
+              {/* 3. Redirect Behavior */}
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-3">
+                <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+                  On Click Redirect To *
                 </label>
-                <select
-                  value={editingBanner.category || 'ONEWAY'}
-                  onChange={(e) =>
-                    setEditingBanner({ ...editingBanner, category: e.target.value as BannerItem['category'] })
-                  }
-                  className="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                >
-                  {CATEGORY_OPTIONS.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.icon} {cat.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {/* ACTION CTA BUTTON & REDIRECT URL CONFIGURATION */}
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3.5">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <label htmlFor="modalShowCta" className="text-xs font-extrabold text-slate-900 uppercase tracking-wider block cursor-pointer">
-                      Include Action CTA Button
-                    </label>
-                    <p className="text-[11px] text-slate-500 font-medium">
-                      Display a floating action button over the banner (e.g. "Book Now", "Claim Offer")
-                    </p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    id="modalShowCta"
-                    checked={editingBanner.showCtaButton ?? true}
-                    onChange={(e) =>
-                      setEditingBanner({
-                        ...editingBanner,
-                        showCtaButton: e.target.checked,
-                        btnText: e.target.checked ? (editingBanner.btnText || 'Book Now') : '',
-                      })
-                    }
-                    className="w-4 h-4 text-amber-500 focus:ring-amber-400 border-slate-300 rounded cursor-pointer"
-                  />
+
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { id: 'NONE', label: 'No Link', desc: 'Banner only' },
+                      { id: 'TRANSFER', label: 'Transfer Type', desc: 'Booking tab' },
+                      { id: 'URL', label: 'Website URL', desc: 'External link' },
+                    ] as const
+                  ).map((option) => {
+                    const isSelected = resolveRedirectType(editingBanner) === option.id;
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        onClick={() => handleRedirectTypeChange(option.id)}
+                        className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                          isSelected
+                            ? 'bg-amber-50 border-amber-500 ring-1 ring-amber-500'
+                            : 'bg-white border-slate-200 hover:border-slate-300'
+                        }`}
+                      >
+                        <div className={`text-xs font-black ${isSelected ? 'text-amber-900' : 'text-slate-800'}`}>
+                          {option.label}
+                        </div>
+                        <div className="text-[10px] text-slate-500 mt-0.5">{option.desc}</div>
+                      </button>
+                    );
+                  })}
                 </div>
 
-                {editingBanner.showCtaButton !== false ? (
-                  <div className="space-y-3 pt-2 border-t border-slate-200">
-                    <div>
-                      <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1">
-                        Action Button CTA Text *
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Book Now / Claim Offer / Explore Tours"
-                        value={editingBanner.btnText || ''}
-                        onChange={(e) => setEditingBanner({ ...editingBanner, btnText: e.target.value })}
-                        className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1">
-                        CTA Button Redirect URL / Web Link (Optional)
-                      </label>
-                      <input
-                        type="url"
-                        placeholder="e.g. https://www.graphitexdigitals.com/ or https://wa.me/919900000000"
-                        value={editingBanner.linkUrl || ''}
-                        onChange={(e) => setEditingBanner({ ...editingBanner, linkUrl: e.target.value })}
-                        className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                      />
-                      <p className="text-[11px] text-slate-500 mt-1 font-medium">
-                        When customer clicks this CTA button in the customer app, it will redirect directly to this link. If left empty, it opens the booking flow.
-                      </p>
-                    </div>
-                  </div>
-                ) : (
+                {resolveRedirectType(editingBanner) === 'TRANSFER' && (
                   <div className="pt-2 border-t border-slate-200">
                     <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1">
-                      Banner Flyer Click URL / Web Link (Optional)
+                      Select Transfer Type *
+                    </label>
+                    <select
+                      value={editingBanner.category || 'ONEWAY'}
+                      onChange={(e) =>
+                        setEditingBanner({
+                          ...editingBanner,
+                          category: e.target.value as TransferCategory,
+                        })
+                      }
+                      className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    >
+                      {TRANSFER_OPTIONS.map((cat) => (
+                        <option key={cat.id} value={cat.id}>
+                          {cat.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {resolveRedirectType(editingBanner) === 'URL' && (
+                  <div className="pt-2 border-t border-slate-200">
+                    <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1">
+                      Website URL Link *
                     </label>
                     <input
                       type="url"
-                      placeholder="e.g. https://www.graphitexdigitals.com/ or https://wa.me/919900000000"
+                      required
+                      placeholder="https://www.kandycabs.com/... or https://wa.me/919008090090"
                       value={editingBanner.linkUrl || ''}
                       onChange={(e) => setEditingBanner({ ...editingBanner, linkUrl: e.target.value })}
                       className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
                     />
-                    <p className="text-[11px] text-slate-500 mt-1 font-medium">
-                      No CTA button is shown. Tapping anywhere on the banner flyer will open this link.
-                    </p>
                   </div>
                 )}
               </div>
 
-
-
-              {/* Active Toggle */}
-              <div className="flex items-center space-x-2 pt-2">
+              {/* 4. Active Toggle */}
+              <div className="flex items-center space-x-2 pt-1">
                 <input
                   type="checkbox"
                   id="modalIsActive"
@@ -787,7 +608,7 @@ export default function AdminBannersPage() {
                   className="w-4 h-4 text-amber-500 focus:ring-amber-400 border-slate-300 rounded cursor-pointer"
                 />
                 <label htmlFor="modalIsActive" className="text-xs font-bold text-slate-700 cursor-pointer">
-                  Activate banner immediately on Customer App
+                  Activate banner immediately on Customer App &amp; Website
                 </label>
               </div>
 
@@ -796,16 +617,16 @@ export default function AdminBannersPage() {
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl transition"
+                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-6 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black rounded-xl transition shadow-sm hover:shadow disabled:opacity-50"
+                  className="px-5 py-2 text-xs font-black text-slate-950 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 rounded-xl transition shadow-sm cursor-pointer"
                 >
-                  {saving ? 'Saving...' : editingBanner.id ? 'Update Banner' : 'Publish Banner'}
+                  {saving ? 'Saving...' : editingBanner.id ? 'Save Changes' : 'Publish Banner'}
                 </button>
               </div>
             </form>

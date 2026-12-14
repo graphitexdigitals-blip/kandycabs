@@ -11,8 +11,9 @@ export interface BannerItem {
   tagline?: string;
   subTagline?: string;
   image: string;
-  btnText: string;
-  category?: 'ONEWAY' | 'ROUND' | 'AIRPORT' | 'LOCAL' | 'CORPORATE' | 'TOUR';
+  btnText?: string;
+  redirectType?: 'NONE' | 'TRANSFER' | 'URL';
+  category?: 'ONEWAY' | 'ROUND' | 'AIRPORT' | 'LOCAL' | 'CORPORATE' | 'TOUR' | '';
   bannerType?: 'APP_BANNER' | 'PROMO_GRAPHIC';
   showTextOverlay?: boolean;
   showCtaButton?: boolean;
@@ -25,13 +26,12 @@ export interface BannerItem {
 const DEFAULT_BANNERS: BannerItem[] = [
   {
     id: 'banner-ev-cab',
-    badge: 'COMING SOON',
-    tagline: 'EV Cab Service',
-    subTagline: 'Smart Rides - Happy Rides',
+    tagline: 'EV Cab Service - Coming Soon',
     image: '/images/banner-ev-cab.jpg',
-    btnText: 'Coming Soon',
-    category: 'LOCAL',
-    bannerType: 'APP_BANNER',
+    btnText: '',
+    redirectType: 'NONE',
+    category: '',
+    bannerType: 'PROMO_GRAPHIC',
     showTextOverlay: false,
     showCtaButton: false,
     linkUrl: '',
@@ -41,13 +41,12 @@ const DEFAULT_BANNERS: BannerItem[] = [
   },
   {
     id: 'banner-2',
-    badge: 'AIRPORT TRANSFERS',
     tagline: 'Mangaluru & Bengaluru Airports',
-    subTagline: 'Zero Surge • 24/7 Guaranteed Pickup',
     image: '/images/banner-airport.jpg',
-    btnText: 'Book Airport Cab',
+    btnText: '',
+    redirectType: 'TRANSFER',
     category: 'AIRPORT',
-    bannerType: 'APP_BANNER',
+    bannerType: 'PROMO_GRAPHIC',
     showTextOverlay: false,
     showCtaButton: false,
     linkUrl: '',
@@ -141,7 +140,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { id, badge, tagline, subTagline, image, btnText, category, bannerType, showTextOverlay, showCtaButton, linkUrl, isActive, order } = body;
+    const { id, tagline, image, redirectType, category, linkUrl, isActive, order } = body;
 
     if (!image) {
       return NextResponse.json(
@@ -151,10 +150,26 @@ export async function POST(req: NextRequest) {
     }
 
     let banners = await getStoredBanners();
-    const resolvedType = bannerType || 'PROMO_GRAPHIC';
-    const resolvedShowOverlay = showTextOverlay !== undefined ? showTextOverlay : false;
-    const resolvedShowCta = showCtaButton !== undefined ? showCtaButton : Boolean(btnText);
-    const resolvedLinkUrl = (linkUrl || '').trim();
+    const rawLinkUrl = (linkUrl || '').trim();
+    const resolvedRedirectType: 'NONE' | 'TRANSFER' | 'URL' =
+      redirectType === 'NONE' || redirectType === 'TRANSFER' || redirectType === 'URL'
+        ? redirectType
+        : rawLinkUrl
+        ? 'URL'
+        : category
+        ? 'TRANSFER'
+        : 'NONE';
+
+    if (resolvedRedirectType === 'URL' && !rawLinkUrl) {
+      return NextResponse.json(
+        { error: 'Please enter a website URL link for this banner.' },
+        { status: 400 }
+      );
+    }
+
+    const resolvedCategory: BannerItem['category'] =
+      resolvedRedirectType === 'TRANSFER' ? (category || 'ONEWAY') : '';
+    const resolvedLinkUrl = resolvedRedirectType === 'URL' ? rawLinkUrl : '';
 
     if (id) {
       // Update existing
@@ -162,15 +177,14 @@ export async function POST(req: NextRequest) {
       if (index !== -1) {
         banners[index] = {
           ...banners[index],
-          badge: badge !== undefined ? badge : banners[index].badge,
           tagline: tagline !== undefined ? tagline : banners[index].tagline,
-          subTagline: subTagline !== undefined ? subTagline : banners[index].subTagline,
           image: image || banners[index].image,
-          btnText: btnText !== undefined ? btnText : banners[index].btnText,
-          category: category !== undefined ? category : banners[index].category,
-          bannerType: resolvedType,
-          showTextOverlay: resolvedShowOverlay,
-          showCtaButton: resolvedShowCta,
+          btnText: '',
+          redirectType: resolvedRedirectType,
+          category: resolvedCategory,
+          bannerType: 'PROMO_GRAPHIC',
+          showTextOverlay: false,
+          showCtaButton: false,
           linkUrl: resolvedLinkUrl,
           isActive: isActive !== undefined ? isActive : banners[index].isActive,
           order: order !== undefined ? Number(order) : banners[index].order,
@@ -178,15 +192,14 @@ export async function POST(req: NextRequest) {
       } else {
         banners.push({
           id,
-          badge: badge || '',
           tagline: tagline || '',
-          subTagline: subTagline || '',
           image,
-          btnText: btnText !== undefined ? btnText : 'Book Now',
-          category: category || 'ONEWAY',
-          bannerType: resolvedType,
-          showTextOverlay: resolvedShowOverlay,
-          showCtaButton: resolvedShowCta,
+          btnText: '',
+          redirectType: resolvedRedirectType,
+          category: resolvedCategory,
+          bannerType: 'PROMO_GRAPHIC',
+          showTextOverlay: false,
+          showCtaButton: false,
           linkUrl: resolvedLinkUrl,
           isActive: isActive !== undefined ? isActive : true,
           order: order !== undefined ? Number(order) : banners.length + 1,
@@ -197,15 +210,14 @@ export async function POST(req: NextRequest) {
       // Create new
       const newBanner: BannerItem = {
         id: `banner-${Date.now()}`,
-        badge: badge || '',
         tagline: tagline || '',
-        subTagline: subTagline || '',
         image,
-        btnText: btnText !== undefined ? btnText : 'Book Now',
-        category: category || 'ONEWAY',
-        bannerType: resolvedType,
-        showTextOverlay: resolvedShowOverlay,
-        showCtaButton: resolvedShowCta,
+        btnText: '',
+        redirectType: resolvedRedirectType,
+        category: resolvedCategory,
+        bannerType: 'PROMO_GRAPHIC',
+        showTextOverlay: false,
+        showCtaButton: false,
         linkUrl: resolvedLinkUrl,
         isActive: isActive !== undefined ? isActive : true,
         order: order !== undefined ? Number(order) : banners.length + 1,

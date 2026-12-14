@@ -8,7 +8,8 @@ export interface PromoSlide {
   image: string;
   alt: string;
   title?: string;
-  category?: 'ONEWAY' | 'ROUND' | 'AIRPORT' | 'LOCAL' | 'CORPORATE' | 'TOUR';
+  redirectType?: 'NONE' | 'TRANSFER' | 'URL';
+  category?: 'ONEWAY' | 'ROUND' | 'AIRPORT' | 'LOCAL' | 'CORPORATE' | 'TOUR' | '';
   linkUrl?: string;
 }
 
@@ -18,13 +19,15 @@ const DEFAULT_SLIDES: PromoSlide[] = [
     image: '/images/banner-ev-cab.jpg',
     alt: 'Coming Soon EV Cab Service - Smart Rides Happy Rides',
     title: 'EV Cab Service',
-    category: 'LOCAL',
+    redirectType: 'NONE',
+    category: '',
   },
   {
     id: 'banner-airport',
     image: '/images/banner-airport.jpg',
     alt: 'Airport Transfers - Mangaluru & Bengaluru Airports',
     title: 'Airport Transfers',
+    redirectType: 'TRANSFER',
     category: 'AIRPORT',
   },
   {
@@ -32,6 +35,7 @@ const DEFAULT_SLIDES: PromoSlide[] = [
     image: '/images/banner-coorg.jpg',
     alt: 'Scenic Coorg & Western Ghats Tours - Unmatched Comfort',
     title: 'Scenic Tours',
+    redirectType: 'TRANSFER',
     category: 'TOUR',
   },
   {
@@ -39,6 +43,7 @@ const DEFAULT_SLIDES: PromoSlide[] = [
     image: '/images/banner-coastal-highway.jpg',
     alt: 'Coastal Highway Drives - Mangaluru, Udupi & Coastal Karnataka',
     title: 'Coastal Drives',
+    redirectType: 'TRANSFER',
     category: 'ROUND',
   },
   {
@@ -46,6 +51,7 @@ const DEFAULT_SLIDES: PromoSlide[] = [
     image: '/images/banner-pilgrimage.jpg',
     alt: 'Temple & Pilgrimage Special - Dharmasthala, Kukke Subrahmanya & Kollur',
     title: 'Pilgrimage Special',
+    redirectType: 'TRANSFER',
     category: 'TOUR',
   },
 ];
@@ -76,14 +82,34 @@ export function PromoBannerSlider({ onSelectCategory, className = '' }: PromoBan
         if (isMounted && data && Array.isArray(data.banners) && data.banners.length > 0) {
           const activeBanners = data.banners
             .filter((b: any) => b.isActive !== false)
-            .map((b: any) => ({
-              id: b.id || `banner-${Math.random()}`,
-              image: b.image?.startsWith('/') ? b.image : `/images/${b.image}`,
-              alt: b.tagline || b.subTagline || 'Kandy Cabs Special Promotion',
-              title: b.tagline,
-              category: b.category,
-              linkUrl: b.linkUrl,
-            }));
+            .map((b: any) => {
+              const rawImg = String(b.image || '').trim();
+              const resolvedImg =
+                rawImg.startsWith('/') ||
+                rawImg.startsWith('http://') ||
+                rawImg.startsWith('https://') ||
+                rawImg.startsWith('data:')
+                  ? rawImg
+                  : `/images/${rawImg}`;
+              const resolvedRedirectType: 'NONE' | 'TRANSFER' | 'URL' =
+                b.redirectType === 'NONE' || b.redirectType === 'TRANSFER' || b.redirectType === 'URL'
+                  ? b.redirectType
+                  : b.linkUrl?.trim()
+                  ? 'URL'
+                  : b.category
+                  ? 'TRANSFER'
+                  : 'NONE';
+
+              return {
+                id: b.id || `banner-${Math.random()}`,
+                image: resolvedImg,
+                alt: b.tagline || b.subTagline || 'Kandy Cabs Special Promotion',
+                title: b.tagline,
+                redirectType: resolvedRedirectType,
+                category: resolvedRedirectType === 'TRANSFER' ? b.category : '',
+                linkUrl: resolvedRedirectType === 'URL' ? (b.linkUrl || '').trim() : '',
+              };
+            });
 
           if (activeBanners.length > 0) {
             setSlides(activeBanners);
@@ -170,7 +196,15 @@ export function PromoBannerSlider({ onSelectCategory, className = '' }: PromoBan
 
   // Slide click handler
   const handleSlideClick = (slide: PromoSlide) => {
-    if (slide.linkUrl && slide.linkUrl.trim()) {
+    const mode =
+      slide.redirectType ||
+      (slide.linkUrl?.trim() ? 'URL' : slide.category ? 'TRANSFER' : 'NONE');
+
+    if (mode === 'NONE') {
+      return;
+    }
+
+    if (mode === 'URL' && slide.linkUrl && slide.linkUrl.trim()) {
       let target = slide.linkUrl.trim();
       if (!/^https?:\/\//i.test(target) && !/^(tel|mailto|whatsapp):/i.test(target)) {
         target = 'https://' + target;
@@ -179,12 +213,7 @@ export function PromoBannerSlider({ onSelectCategory, className = '' }: PromoBan
       return;
     }
 
-    if (slide.id === 'banner-ev-cab') {
-      setInfoNotice('⚡ Kandy Cabs EV Fleet is launching soon! Book CNG or Diesel rides today.');
-      setTimeout(() => setInfoNotice(null), 3500);
-    }
-
-    if (slide.category && onSelectCategory) {
+    if (mode === 'TRANSFER' && slide.category && onSelectCategory) {
       onSelectCategory(slide.category);
       // Smooth scroll to booking section
       const bookingSection = document.getElementById('booking-card') || document.querySelector('form');
@@ -210,25 +239,39 @@ export function PromoBannerSlider({ onSelectCategory, className = '' }: PromoBan
         className="flex w-full h-full transition-transform duration-500 ease-out"
         style={{ transform: `translateX(-${currentIndex * 100}%)` }}
       >
-        {slides.map((slide, idx) => (
-          <div
-            key={slide.id || idx}
-            onClick={() => handleSlideClick(slide)}
-            className="min-w-full h-full relative aspect-[2.4/1] w-full flex-shrink-0 cursor-pointer overflow-hidden"
-            role="group"
-            aria-roledescription="slide"
-            aria-label={`${idx + 1} of ${totalSlides}: ${slide.title || slide.alt}`}
-          >
-            <Image
-              src={slide.image}
-              alt={slide.alt}
-              fill
-              className="object-cover"
-              priority={idx === 0}
-              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 90vw, 800px"
-            />
-          </div>
-        ))}
+        {slides.map((slide, idx) => {
+          const mode =
+            slide.redirectType ||
+            (slide.linkUrl?.trim() ? 'URL' : slide.category ? 'TRANSFER' : 'NONE');
+          const isClickable = mode !== 'NONE';
+          const isExternalOrData =
+            slide.image.startsWith('data:') ||
+            slide.image.startsWith('http://') ||
+            slide.image.startsWith('https://');
+
+          return (
+            <div
+              key={slide.id || idx}
+              onClick={isClickable ? () => handleSlideClick(slide) : undefined}
+              className={`min-w-full h-full relative aspect-[2.4/1] w-full flex-shrink-0 overflow-hidden ${
+                isClickable ? 'cursor-pointer' : 'cursor-default'
+              }`}
+              role="group"
+              aria-roledescription="slide"
+              aria-label={`${idx + 1} of ${totalSlides}: ${slide.title || slide.alt}`}
+            >
+              <Image
+                src={slide.image}
+                alt={slide.alt}
+                fill
+                unoptimized={isExternalOrData}
+                className="object-cover"
+                priority={idx === 0}
+                sizes="(max-width: 640px) 100vw, (max-width: 1024px) 90vw, 800px"
+              />
+            </div>
+          );
+        })}
       </div>
 
       {/* Floating Info Notification (e.g. for EV coming soon) */}

@@ -8,15 +8,10 @@ export const dynamic = 'force-dynamic';
 
 interface BannerItem {
   id: string;
-  badge?: string;
   tagline?: string;
-  subTagline?: string;
   image: string;
-  btnText: string;
+  redirectType?: 'NONE' | 'TRANSFER' | 'URL';
   category?: string;
-  bannerType?: 'APP_BANNER' | 'PROMO_GRAPHIC';
-  showTextOverlay?: boolean;
-  showCtaButton?: boolean;
   linkUrl?: string;
   isActive: boolean;
   order: number;
@@ -26,15 +21,10 @@ interface BannerItem {
 const DEFAULT_BANNERS: BannerItem[] = [
   {
     id: 'banner-ev-cab',
-    badge: 'COMING SOON',
-    tagline: 'EV Cab Service',
-    subTagline: 'Smart Rides - Happy Rides',
+    tagline: 'EV Cab Service - Coming Soon',
     image: '/images/banner-ev-cab.jpg',
-    btnText: 'Coming Soon',
-    category: 'LOCAL',
-    bannerType: 'PROMO_GRAPHIC',
-    showTextOverlay: false,
-    showCtaButton: false,
+    redirectType: 'NONE',
+    category: '',
     linkUrl: '',
     isActive: true,
     order: 1,
@@ -42,15 +32,10 @@ const DEFAULT_BANNERS: BannerItem[] = [
   },
   {
     id: 'banner-2',
-    badge: 'AIRPORT TRANSFERS',
     tagline: 'Mangaluru & Bengaluru Airports',
-    subTagline: 'Zero Surge • 24/7 Guaranteed Pickup',
     image: '/images/banner-airport.jpg',
-    btnText: 'Book Airport Cab',
+    redirectType: 'TRANSFER',
     category: 'AIRPORT',
-    bannerType: 'PROMO_GRAPHIC',
-    showTextOverlay: false,
-    showCtaButton: false,
     linkUrl: '',
     isActive: true,
     order: 2,
