@@ -517,7 +517,7 @@ export default function SupportPage() {
       </main>
 
       {/* Footer */}
-      <footer className="bg-white border-t border-slate-200 py-6 text-center text-xs text-slate-500">
+      <footer className="bg-white border-t border-slate-200 py-3 px-4 text-center text-xs text-slate-500">
         <p>© {new Date().getFullYear()} Kandy Cabs. Safe | Reliable | Hassle-Free. All rights reserved.</p>
         <p className="mt-1">Website: www.kandycabs.com • Email: kandycabsmlr@gmail.com • Contact: +91 9481086058</p>
       </footer>

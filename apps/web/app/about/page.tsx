@@ -172,7 +172,7 @@ export default function AboutPage() {
       </main>
 
       {/* Simple Footer */}
-      <footer className="bg-slate-50 border-t border-slate-200 py-6 text-center text-xs text-slate-500">
+      <footer className="bg-white border-t border-slate-200 py-3 px-4 text-center text-xs text-slate-500">
         <p>&copy; {new Date().getFullYear()} Kandy Cabs. Safe | Reliable | Hassle-Free. All rights reserved.</p>
         <p className="mt-1">
           Website: <a href="https://www.kandycabs.com" className="hover:underline">www.kandycabs.com</a> &bull; Email: <a href="mailto:kandycabsmlr@gmail.com" className="hover:underline">kandycabsmlr@gmail.com</a>
