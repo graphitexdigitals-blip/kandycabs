@@ -501,6 +501,20 @@ export default function SupportPage() {
           </div>
         </div>
 
+        {/* Track or view bookings via Kandy Cabs App */}
+        <div className="bg-slate-900 text-white rounded-xl sm:rounded-2xl p-4 sm:p-6 lg:p-8 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-4">
+          <div>
+            <h3 className="text-lg sm:text-xl font-bold">Have an active booking?</h3>
+            <p className="text-xs sm:text-sm text-slate-400 mt-0.5">To track or view your bookings, download the Kandy Cabs App.</p>
+          </div>
+          <a
+            href="/kandy-cabs-customer.apk"
+            download="kandy-cabs-customer.apk"
+            className="bg-[#f0750f] hover:bg-[#d96509] text-white font-bold text-xs sm:text-sm px-5 py-2.5 rounded-xl whitespace-nowrap transition-all shadow-md active:scale-95 text-center"
+          >
+            Download Kandy Cabs App →
+          </a>
+        </div>
       </main>
 
       {/* Footer */}
