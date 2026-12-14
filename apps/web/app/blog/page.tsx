@@ -111,9 +111,6 @@ export default async function BlogIndexPage() {
             <h3 className="text-lg sm:text-xl md:text-2xl font-bold tracking-tight">
               Ready to Book Your Ride with Kandy Cabs?
             </h3>
-            <p className="text-xs sm:text-[13px] text-orange-100 mt-0.5 sm:mt-1 max-w-lg leading-relaxed">
-              Sanitized AC cabs, professional highway chauffeurs, and 24/7 doorstep pickup across Mangaluru, Udupi & Karnataka.
-            </p>
           </div>
           <Link
             href="/"
