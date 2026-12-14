@@ -48,7 +48,11 @@ interface BlogPostItem {
 
 async function getBlogPosts(): Promise<{ posts: BlogPostItem[]; categories: { name: string; count: number }[] }> {
   try {
-    const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+    const apiBase = (
+      process.env.API_URL ||
+      process.env.NEXT_PUBLIC_API_URL ||
+      (process.env.NODE_ENV === 'production' ? 'https://api.kandycabs.com' : 'http://localhost:3001')
+    ).replace(/\/+$/, '');
     const res = await fetch(`${apiBase}/api/blog?limit=50`, {
       cache: 'no-store',
     });

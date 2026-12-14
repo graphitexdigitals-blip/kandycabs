@@ -42,7 +42,11 @@ interface RelatedPost {
 
 async function getBlogPost(slug: string): Promise<{ post: BlogPost | null; relatedPosts: RelatedPost[] }> {
   try {
-    const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+    const apiBase = (
+      process.env.API_URL ||
+      process.env.NEXT_PUBLIC_API_URL ||
+      (process.env.NODE_ENV === 'production' ? 'https://api.kandycabs.com' : 'http://localhost:3001')
+    ).replace(/\/+$/, '');
     const res = await fetch(`${apiBase}/api/blog/${slug}`, {
       cache: 'no-store',
     });
