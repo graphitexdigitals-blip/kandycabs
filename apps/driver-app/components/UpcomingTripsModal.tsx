@@ -1267,13 +1267,13 @@ export function UpcomingTripCard({
         </View>
       )}
 
-      {/* In Accepted Booking: Show VIEW/DETAILS button (70%) + CANCEL button (30%) */}
+      {/* In Accepted Booking: Once phone is released & visible in Assigned Booking, show full-width VIEW -> only (no Cancel button) */}
       {isAcceptedBookingView ? (
         <View style={styles.viewTripActionContainer}>
           <View style={styles.actionButtonsRow}>
-            {isReleasedForAssigned ? (
+            {isReleasedForAssigned || isPhoneReleased ? (
               <TouchableOpacity
-                style={[styles.viewAssignedTripBtn, { flex: 7 }]}
+                style={[styles.viewAssignedTripBtn, { flex: 1 }]}
                 onPress={() => {
                   if (onOpenAssignedBooking) {
                     onOpenAssignedBooking(targetBookingId || trip?.id);
@@ -1291,44 +1291,46 @@ export function UpcomingTripCard({
                 <Ionicons name="arrow-forward" size={14} color="#ffffff" style={{ marginLeft: 5 }} />
               </TouchableOpacity>
             ) : (
-              <TouchableOpacity
-                style={[styles.viewAssignedTripBtn, { flex: 7 }]}
-                onPress={() => {
-                  const customerName = trip?.customer?.user?.fullName || trip?.customer?.name || trip?.customerName || trip?.passengerName || 'Customer';
-                  const stopsLine = viaStopsList.length > 0 ? `\nStops (${viaStopsList.length}): ${viaStopsList.join(' → ')}` : '';
-                  Alert.alert(
-                    `Trip: ${trip?.humanReadableRef || 'Details'}`,
-                    `Customer: ${customerName}\nPickup: ${trip?.pickupAddress || '--'}${stopsLine}\nDrop: ${trip?.dropAddress || '--'}\nDistance: ${trip?.distanceKm || '--'} km\nScheduled: ${pickupDateFormatted} ${pickupTimeFormatted}\nTrip Type: ${tripTypeDisplay}\nVehicle Charges: ₹${activeVehicleCharges.toLocaleString('en-IN')}\nChauffeur Allowance: ₹${activeAllowance.toLocaleString('en-IN')}\nTotal Amount: ₹${activeVendorCost.toLocaleString('en-IN')}`
-                  );
-                }}
-                activeOpacity={0.85}
-              >
-                <Ionicons name="document-text" size={14} color="#ffffff" style={{ marginRight: 5 }} />
-                <Text style={styles.viewAssignedTripBtnText}>{t('dashboard.details', 'DETAILS')}</Text>
-              </TouchableOpacity>
-            )}
+              <>
+                <TouchableOpacity
+                  style={[styles.viewAssignedTripBtn, { flex: 7 }]}
+                  onPress={() => {
+                    const customerName = trip?.customer?.user?.fullName || trip?.customer?.name || trip?.customerName || trip?.passengerName || 'Customer';
+                    const stopsLine = viaStopsList.length > 0 ? `\nStops (${viaStopsList.length}): ${viaStopsList.join(' → ')}` : '';
+                    Alert.alert(
+                      `Trip: ${trip?.humanReadableRef || 'Details'}`,
+                      `Customer: ${customerName}\nPickup: ${trip?.pickupAddress || '--'}${stopsLine}\nDrop: ${trip?.dropAddress || '--'}\nDistance: ${trip?.distanceKm || '--'} km\nScheduled: ${pickupDateFormatted} ${pickupTimeFormatted}\nTrip Type: ${tripTypeDisplay}\nVehicle Charges: ₹${activeVehicleCharges.toLocaleString('en-IN')}\nChauffeur Allowance: ₹${activeAllowance.toLocaleString('en-IN')}\nTotal Amount: ₹${activeVendorCost.toLocaleString('en-IN')}`
+                    );
+                  }}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="document-text" size={14} color="#ffffff" style={{ marginRight: 5 }} />
+                  <Text style={styles.viewAssignedTripBtnText}>{t('dashboard.details', 'DETAILS')}</Text>
+                </TouchableOpacity>
 
-            {isCancelPending ? (
-              <View style={[styles.cancelPendingActionBtn, { flex: 3 }]}>
-                <Ionicons name="time-outline" size={12} color="#92400e" style={{ marginRight: 3 }} />
-                <Text style={styles.cancelPendingActionBtnText} numberOfLines={1}>PENDING</Text>
-              </View>
-            ) : (
-              <TouchableOpacity
-                style={[styles.cancelTripActionBtn, { flex: 3 }]}
-                onPress={handleCancelPress}
-                activeOpacity={0.8}
-                disabled={isCancelling}
-              >
-                {isCancelling ? (
-                  <ActivityIndicator size="small" color="#ffffff" />
+                {isCancelPending ? (
+                  <View style={[styles.cancelPendingActionBtn, { flex: 3 }]}>
+                    <Ionicons name="time-outline" size={12} color="#92400e" style={{ marginRight: 3 }} />
+                    <Text style={styles.cancelPendingActionBtnText} numberOfLines={1}>PENDING</Text>
+                  </View>
                 ) : (
-                  <>
-                    <Ionicons name="close-circle-outline" size={14} color="#ffffff" style={{ marginRight: 3 }} />
-                    <Text style={styles.cancelTripActionBtnText}>{t('common.cancel', 'CANCEL')}</Text>
-                  </>
+                  <TouchableOpacity
+                    style={[styles.cancelTripActionBtn, { flex: 3 }]}
+                    onPress={handleCancelPress}
+                    activeOpacity={0.8}
+                    disabled={isCancelling}
+                  >
+                    {isCancelling ? (
+                      <ActivityIndicator size="small" color="#ffffff" />
+                    ) : (
+                      <>
+                        <Ionicons name="close-circle-outline" size={14} color="#ffffff" style={{ marginRight: 3 }} />
+                        <Text style={styles.cancelTripActionBtnText}>{t('common.cancel', 'CANCEL')}</Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
                 )}
-              </TouchableOpacity>
+              </>
             )}
           </View>
         </View>
