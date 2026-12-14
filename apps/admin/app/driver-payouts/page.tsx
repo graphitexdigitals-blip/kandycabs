@@ -830,7 +830,7 @@ export default function DriverPayoutsPage() {
                 </div>
 
                 <div className="text-3xl sm:text-4xl font-black tracking-tight text-white">
-                  ₹{(currentLedgerDriver.availableBalance || ledgerData?.summary?.availableBalance || 32294.16).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  ₹{Number(ledgerData?.summary?.availableBalance ?? currentLedgerDriver.availableBalance ?? 0).toLocaleString('en-IN')}
                 </div>
 
                 {/* In-flight pending transfer banner */}
@@ -838,7 +838,7 @@ export default function DriverPayoutsPage() {
                   <div className="bg-amber-400/20 border border-amber-400/50 rounded-xl px-4 py-2.5 flex items-center gap-2.5 text-xs font-bold text-amber-300">
                     <IconClock className="w-4 h-4 text-amber-400 shrink-0" />
                     <span>
-                      ₹{(currentLedgerDriver.pendingTransferAmount || ledgerData?.summary?.pendingTransferAmount || 2000).toLocaleString('en-IN')} Transfer Pending (RazorpayX)
+                      ₹{Number(ledgerData?.summary?.pendingTransferAmount ?? currentLedgerDriver.pendingTransferAmount ?? 0).toLocaleString('en-IN')} Transfer Pending (RazorpayX)
                     </span>
                   </div>
                 ) : null}
@@ -858,7 +858,7 @@ export default function DriverPayoutsPage() {
                     <IconTrendingUp className="w-4 h-4 text-emerald-600" />
                   </div>
                   <div className="text-xl sm:text-2xl font-black text-emerald-600 mt-2">
-                    +₹{(currentLedgerDriver.grossTripEarnings || ledgerData?.summary?.grossTripEarnings || 48444.16).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    +₹{Number(ledgerData?.summary?.grossTripEarnings ?? currentLedgerDriver.grossTripEarnings ?? 0).toLocaleString('en-IN')}
                   </div>
                 </div>
 
@@ -869,8 +869,13 @@ export default function DriverPayoutsPage() {
                     <IconBuilding className="w-4 h-4 text-indigo-600" />
                   </div>
                   <div className="text-xl sm:text-2xl font-black text-indigo-700 mt-2">
-                    ₹{(currentLedgerDriver.settledPayouts || ledgerData?.summary?.settledPayouts || 20500).toLocaleString('en-IN')}
+                    ₹{Number(ledgerData?.summary?.settledPayouts ?? currentLedgerDriver.settledPayouts ?? 0).toLocaleString('en-IN')}
                   </div>
+                  {Number(ledgerData?.summary?.totalCashCollected ?? (currentLedgerDriver as any).totalCashCollected ?? 0) > 0 && (
+                    <div className="text-[11px] font-bold text-rose-600 mt-0.5">
+                      -₹{Number(ledgerData?.summary?.totalCashCollected ?? (currentLedgerDriver as any).totalCashCollected ?? 0).toLocaleString('en-IN')} cash collected
+                    </div>
+                  )}
                 </div>
 
                 {/* 3. Security Deposit */}
@@ -880,7 +885,7 @@ export default function DriverPayoutsPage() {
                     <IconShield className="w-4 h-4 text-blue-600" />
                   </div>
                   <div className="text-xl sm:text-2xl font-black text-blue-700 mt-2">
-                    ₹{(currentLedgerDriver.securityDepositHeld || ledgerData?.summary?.securityDepositHeld || 5000).toLocaleString('en-IN')}
+                    ₹{Number(ledgerData?.summary?.securityDepositHeld ?? currentLedgerDriver.securityDepositHeld ?? 0).toLocaleString('en-IN')}
                   </div>
                 </div>
 
@@ -893,7 +898,7 @@ export default function DriverPayoutsPage() {
                     </div>
                   </div>
                   <div className="text-xl sm:text-2xl font-black text-rose-600 mt-2">
-                    -₹{(currentLedgerDriver.totalFines || ledgerData?.summary?.totalFines || 650).toLocaleString('en-IN')}
+                    -₹{Number(ledgerData?.summary?.totalFines ?? currentLedgerDriver.totalFines ?? 0).toLocaleString('en-IN')}
                   </div>
                 </div>
               </div>
@@ -902,7 +907,7 @@ export default function DriverPayoutsPage() {
               <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {[
-                    { key: 'ALL', label: `All Transactions (${ledgerData?.history?.length || 19})` },
+                    { key: 'ALL', label: `All Transactions (${ledgerData?.history?.length || 0})` },
                     { key: 'SETTLEMENT', label: 'Withdrawals (RazorpayX)' },
                     { key: 'EARNING', label: 'Trip Payouts' },
                     { key: 'FINE', label: 'Fines & Late Fees' },
@@ -935,7 +940,7 @@ export default function DriverPayoutsPage() {
                     Ledger Activity
                   </h3>
                   <span className="text-xs text-slate-400 font-semibold">
-                    {ledgerData?.history?.length || 19} items
+                    {ledgerData?.history?.length || 0} items
                   </span>
                 </div>
 

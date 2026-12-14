@@ -23,71 +23,46 @@ export async function GET(req: NextRequest) {
       orderBy: { user: { fullName: 'asc' } },
     });
 
-    const driversList = allDbDrivers.map((d) => ({
-      id: d.id,
-      userId: d.userId,
-      name: d.user?.fullName || 'Driver',
-      phone: d.user?.phone || '',
-      plateNumber: d.vehicles?.[0]?.plateNumber || 'No Vehicle',
-      category: d.vehicles?.[0]?.category || 'SEDAN',
-      payoutMethod: d.payoutMethod || 'BANK',
-      bankHolderName: d.bankAccountHolderName || d.user?.fullName || '',
-      bankAccountNumber: d.bankAccountNumber || '',
-      bankIfsc: d.bankIfsc || '',
-      bankName: d.bankName || 'Bank Account',
-      payoutUpiId: d.payoutUpiId || '',
-      verificationStatus: d.verificationStatus || 'VERIFIED',
-    }));
+    const driversList = allDbDrivers.map((d) => {
+      const rawPhone = d.payoutPhone || d.user?.phone || '';
+      return {
+        id: d.id,
+        userId: d.userId,
+        name: d.user?.fullName || 'Driver',
+        phone: d.user?.phone || '',
+        phone10: rawPhone.replace(/\D/g, '').slice(-10),
+        plateNumber: d.vehicles?.[0]?.plateNumber || 'No Vehicle',
+        category: d.vehicles?.[0]?.category || 'SEDAN',
+        payoutMethod: d.payoutMethod || 'BANK',
+        bankHolderName: d.bankAccountHolderName || d.user?.fullName || '',
+        bankAccountNumber: d.bankAccountNumber || '',
+        bankIfsc: d.bankIfsc || '',
+        bankName: d.bankName || 'Bank Account',
+        payoutUpiId: d.payoutUpiId || '',
+        fundAccountId: d.fundAccountId || '',
+        verificationStatus: d.verificationStatus || 'VERIFIED',
+      };
+    });
 
     if (driversList.length === 0) {
-      // Fallback driver list for local demo
-      driversList.push(
-        {
-          id: 'drv-demo-1',
-          userId: 'usr-demo-1',
-          name: 'Mohan Kumar',
-          phone: '+919876543210',
-          plateNumber: 'KA 19 MD 4022',
-          category: 'SEDAN',
-          payoutMethod: 'BANK',
-          bankHolderName: 'Mohan Kumar',
-          bankAccountNumber: '50100428912345',
-          bankIfsc: 'HDFC0001234',
-          bankName: 'HDFC Bank',
-          payoutUpiId: 'mohan@oksbi',
-          verificationStatus: 'APPROVED' as any,
+      return NextResponse.json({
+        success: true,
+        drivers: [],
+        selectedDriver: null,
+        summary: {
+          grossTripEarnings: 0,
+          settledPayouts: 0,
+          totalCashCollected: 0,
+          securityDepositHeld: 0,
+          totalFines: 0,
+          pendingFines: 0,
+          availableBalance: 0,
+          pendingTransferAmount: 0,
+          totalCompletedTrips: 0,
         },
-        {
-          id: 'drv-demo-2',
-          userId: 'usr-demo-2',
-          name: 'Ramesh Gowda',
-          phone: '+919845112233',
-          plateNumber: 'KA 04 AK 8841',
-          category: 'SUV',
-          payoutMethod: 'UPI',
-          bankHolderName: 'Ramesh Gowda',
-          bankAccountNumber: '9845112233001',
-          bankIfsc: 'SBIN0004521',
-          bankName: 'State Bank of India',
-          payoutUpiId: 'rameshgowda@ybl',
-          verificationStatus: 'APPROVED' as any,
-        },
-        {
-          id: 'drv-demo-3',
-          userId: 'usr-demo-3',
-          name: 'Suresh Shetty',
-          phone: '+919741556677',
-          plateNumber: 'KA 20 B 9912',
-          category: 'SUV_PREMIUM',
-          payoutMethod: 'BANK',
-          bankHolderName: 'Suresh Shetty',
-          bankAccountNumber: '602019482910',
-          bankIfsc: 'ICIC0000492',
-          bankName: 'ICICI Bank',
-          payoutUpiId: 'suresh@icici',
-          verificationStatus: 'APPROVED' as any,
-        }
-      );
+        history: [],
+        counts: { all: 0, trips: 0, settlements: 0, fines: 0, deposits: 0 },
+      });
     }
 
     const activeDriver = driverId
@@ -100,6 +75,7 @@ export async function GET(req: NextRequest) {
       completedBookings = await prisma.booking.findMany({
         where: {
           assignedDriverId: activeDriver.id,
+          status: BookingStatus.TRIP_COMPLETED,
           deletedAt: null,
         },
         orderBy: { createdAt: 'desc' },
@@ -108,6 +84,16 @@ export async function GET(req: NextRequest) {
             include: {
               user: { select: { fullName: true, phone: true } },
             },
+          },
+          payments: {
+            where: { type: 'BALANCE' },
+            select: { amount: true, paymentMethod: true, status: true },
+          },
+          tripEvents: {
+            where: { type: 'TRIP_COMPLETED' },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: { payloadJson: true },
           },
         },
       });
@@ -128,115 +114,83 @@ export async function GET(req: NextRequest) {
       console.warn('Could not load ledger from SystemSetting:', e);
     }
 
-    // Filter ledger records for this driver
-    const driverLedgerRecords = allLedgerRecords.filter(
-      (r) =>
-        r.driverId === activeDriver.id ||
-        (r.driverName && r.driverName.toLowerCase() === activeDriver.name.toLowerCase()) ||
-        (r.driverPhone && activeDriver.phone && r.driverPhone.includes(activeDriver.phone.slice(-10)))
-    );
+    // Filter real ledger records for this driver (exclude drv-demo-* seed rows)
+    const driverLedgerRecords = allLedgerRecords.filter((r) => {
+      if (String(r.driverId || '').startsWith('drv-demo-')) return false;
+      if (r.driverId === activeDriver.id) return true;
+      const rPhone10 = r.driverPhone ? String(r.driverPhone).replace(/\D/g, '').slice(-10) : '';
+      return Boolean(activeDriver.phone10 && rPhone10 && activeDriver.phone10 === rPhone10);
+    });
 
-    // 4. Compute Totals:
-    // A. Gross Earnings from completed trips
+    // 4. Compute Totals (exact same formula as Driver App wallet):
+    // A. Gross Earnings & Cash Collected from completed trips
     let grossTripEarnings = 0;
+    let tripsSettledSum = 0;
+    let totalCashCollected = 0;
     const tripTransactions: any[] = [];
+    const cashTransactions: any[] = [];
 
     completedBookings.forEach((b) => {
-      const isCompleted = b.status === BookingStatus.TRIP_COMPLETED || b.status === 'COMPLETED';
-      const distanceKm = Number(b.distanceKm || 0);
-      const isReasonableDistance = distanceKm > 0 && distanceKm <= 2000;
-      const ratePerKm =
-        (activeDriver.category as string) === 'CRYSTA' || (activeDriver.category as string) === 'SUV_PREMIUM'
-          ? 17
-          : (activeDriver.category as string) === 'SUV'
-          ? 13
-          : 10;
-      
+      const distanceKm = Number(b.actualDistanceKm || b.distanceKm || 0);
+      const isReasonableDistance = distanceKm > 0 && distanceKm <= 5000;
       const rawPayee = Number(b.driverPayeeAmount || 0);
       const allowance = Number(b.driverAllowance || 0);
-      
-      // Calculate realistic payee amount
-      const kmPayee = rawPayee > 0 ? rawPayee : isReasonableDistance ? Math.round(distanceKm * ratePerKm) : 1000;
-      const totalPayout = kmPayee + allowance;
+      const totalPayout = rawPayee + allowance;
 
-      if (isCompleted) {
-        grossTripEarnings += totalPayout;
+      grossTripEarnings += totalPayout;
+      if (b.driverPaymentStatus === 'PAID') {
+        tripsSettledSum += totalPayout;
       }
+
+      let cashCollectedForTrip = 0;
+      const cashPayments = (b.payments || []).filter(
+        (p: any) => p.paymentMethod === 'CASH' && p.status === 'PAID'
+      );
+      if (cashPayments.length > 0) {
+        cashCollectedForTrip = cashPayments.reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0);
+      } else if (b.tripEvents?.[0]?.payloadJson) {
+        const rawEv =
+          typeof b.tripEvents[0].payloadJson === 'string'
+            ? JSON.parse(b.tripEvents[0].payloadJson)
+            : b.tripEvents[0].payloadJson;
+        if (rawEv?.paymentMethod === 'CASH') {
+          cashCollectedForTrip = Number(rawEv.totalBalanceCollected || 0);
+        }
+      }
+      totalCashCollected += cashCollectedForTrip;
+
+      const txDate = b.scheduledAt || b.createdAt;
 
       tripTransactions.push({
         id: `TX-TRIP-${b.id}`,
         type: 'EARNING',
         category: 'TRIP_PAYOUT',
-        title: `Trip Earnings • ${b.humanReadableRef || 'TRIP'}`,
+        title: `Trip Earnings • ${b.humanReadableRef || 'KC-TRIP'}`,
         subtitle: `${b.pickupAddress?.split(',')[0] || 'Pickup'} → ${b.dropAddress?.split(',')[0] || 'Drop'}`,
         amount: totalPayout,
         bookingRef: b.humanReadableRef,
-        date: b.scheduledAt || b.createdAt,
-        status: isCompleted ? (b.driverPaymentStatus === 'PAID' ? 'SETTLED' : 'COMPLETED') : b.status,
+        date: txDate,
+        status: b.driverPaymentStatus === 'PAID' ? 'SETTLED' : 'COMPLETED',
         distanceKm: isReasonableDistance ? distanceKm : undefined,
         fare: Number(b.estimatedFare || 0),
         allowance,
       });
-    });
 
-    // If driver has no DB bookings, supply realistic demo trips so statement is immediately useful
-    if (tripTransactions.length === 0) {
-      grossTripEarnings = 28450;
-      tripTransactions.push(
-        {
-          id: 'TX-TRIP-DEMO-1',
-          type: 'EARNING',
-          category: 'TRIP_PAYOUT',
-          title: 'Trip Earnings • KC-2026-485210',
-          subtitle: 'Bolar, Mangaluru → Goa Dabolim Airport (GOI)',
-          amount: 4230,
-          bookingRef: 'KC-2026-485210',
-          date: new Date(Date.now() - 1 * 86400000).toISOString(),
-          status: 'COMPLETED',
-          distanceKm: 360,
-          fare: 5400,
-        },
-        {
-          id: 'TX-TRIP-DEMO-2',
-          type: 'EARNING',
-          category: 'TRIP_PAYOUT',
-          title: 'Trip Earnings • KC-2026-804669',
-          subtitle: 'Mangaluru Airport (IXE) → Madikeri, Coorg',
-          amount: 3894,
-          bookingRef: 'KC-2026-804669',
-          date: new Date(Date.now() - 2 * 86400000).toISOString(),
-          status: 'COMPLETED',
-          distanceKm: 140,
-          fare: 4800,
-        },
-        {
-          id: 'TX-TRIP-DEMO-3',
-          type: 'EARNING',
-          category: 'TRIP_PAYOUT',
-          title: 'Trip Earnings • KC-2026-701923',
-          subtitle: 'Udupi Sri Krishna Matha → Kempegowda Intl Airport (BLR)',
-          amount: 4850,
-          bookingRef: 'KC-2026-701923',
-          date: new Date(Date.now() - 4 * 86400000).toISOString(),
-          status: 'SETTLED',
-          distanceKm: 410,
-          fare: 6200,
-        },
-        {
-          id: 'TX-TRIP-DEMO-4',
-          type: 'EARNING',
-          category: 'TRIP_PAYOUT',
-          title: 'Trip Earnings • KC-2026-619024',
-          subtitle: 'Surathkal NITK → Subramanya Temple Roundtrip',
-          amount: 3200,
-          bookingRef: 'KC-2026-619024',
-          date: new Date(Date.now() - 6 * 86400000).toISOString(),
-          status: 'SETTLED',
-          distanceKm: 260,
-          fare: 4500,
-        }
-      );
-    }
+      if (cashCollectedForTrip > 0) {
+        cashTransactions.push({
+          id: `TX-CASH-${b.id}`,
+          type: 'SETTLEMENT',
+          category: 'CASH_COLLECTED',
+          title: `Cash Collected • ${b.humanReadableRef || 'KC-TRIP'}`,
+          subtitle: 'Cash collected directly from passenger (deducted from wallet)',
+          amount: -cashCollectedForTrip,
+          bookingRef: b.humanReadableRef,
+          date: txDate,
+          status: 'PROCESSED',
+          paymentMethod: 'CASH',
+        });
+      }
+    });
 
     // B. Security Deposits
     let securityDepositHeld = 0;
@@ -244,8 +198,9 @@ export async function GET(req: NextRequest) {
     driverLedgerRecords
       .filter((r) => r.type === 'DEPOSIT')
       .forEach((r) => {
+        const amt = Number(r.amount || 0);
         if (r.status === 'PAID' || r.status === 'DEDUCTED') {
-          securityDepositHeld += r.amount;
+          securityDepositHeld += amt;
         }
         depositTransactions.push({
           id: r.id,
@@ -253,27 +208,12 @@ export async function GET(req: NextRequest) {
           category: r.category || 'SECURITY_DEPOSIT',
           title: r.title,
           subtitle: r.remarks || 'Onboarding Escrow Deposit',
-          amount: r.amount,
+          amount: amt,
           date: r.createdAt,
           status: r.status,
           paymentMethod: r.paymentMethod,
         });
       });
-
-    if (depositTransactions.length === 0) {
-      securityDepositHeld = 5000;
-      depositTransactions.push({
-        id: 'REC-DEP-1001',
-        type: 'DEPOSIT',
-        category: 'INITIAL_SECURITY_DEPOSIT',
-        title: 'Driver Security Deposit (Active Escrow)',
-        subtitle: 'Received via HDFC Bank NEFT at onboarding. Fully refundable upon contract clearance.',
-        amount: 5000,
-        date: new Date(Date.now() - 20 * 86400000).toISOString(),
-        status: 'PAID',
-        paymentMethod: 'BANK_TRANSFER',
-      });
-    }
 
     // C. Fines & Penalties
     let totalFines = 0;
@@ -282,9 +222,10 @@ export async function GET(req: NextRequest) {
     driverLedgerRecords
       .filter((r) => r.type === 'FINE')
       .forEach((r) => {
+        const amt = Number(r.amount || 0);
         if (r.status !== 'WAIVED') {
-          totalFines += r.amount;
-          if (r.status === 'PENDING') pendingFines += r.amount;
+          totalFines += amt;
+          if (r.status === 'PENDING') pendingFines += amt;
         }
         fineTransactions.push({
           id: r.id,
@@ -292,7 +233,7 @@ export async function GET(req: NextRequest) {
           category: r.category || 'VIOLATION_PENALTY',
           title: r.title,
           subtitle: r.remarks || 'Driver Infraction Fine',
-          amount: -r.amount,
+          amount: -amt,
           bookingRef: r.bookingRef,
           date: r.createdAt,
           status: r.status,
@@ -300,49 +241,88 @@ export async function GET(req: NextRequest) {
         });
       });
 
-    if (fineTransactions.length === 0) {
-      totalFines = 450;
-      pendingFines = 200;
-      fineTransactions.push(
-        {
-          id: 'REC-FINE-1002',
-          type: 'FINE',
-          category: 'LATE_ARRIVAL',
-          title: 'Fine: Late Arrival at Pickup (> 25 mins)',
-          subtitle: 'Driver arrived 28 mins late for Mangaluru Airport pickup without dispatch notice.',
-          amount: -250,
-          bookingRef: 'KC-2026-804669',
-          date: new Date(Date.now() - 2 * 86400000).toISOString(),
-          status: 'DEDUCTED',
-        },
-        {
-          id: 'REC-FINE-1003',
-          type: 'FINE',
-          category: 'AC_REFUSAL',
-          title: 'Fine: AC Not Switched On / Vehicle Unclean',
-          subtitle: 'Customer complaint verified: AC not turned on despite 34°C weather.',
-          amount: -200,
-          bookingRef: 'KC-2026-619024',
-          date: new Date(Date.now() - 4 * 86400000).toISOString(),
-          status: 'PENDING',
-        }
-      );
-    }
-
-    // D. Settled / Withdrawn Payouts (including Live RazorpayX & Mobile App withdrawals)
-    let settledPayouts = 20500;
+    // D. Settled / Withdrawn Payouts (strictly matching this driver's RazorpayX + AuditLog + Admin settlements)
+    let rzpSettledPayouts = 0;
+    let manualSettledPayouts = 0;
     let pendingTransferAmount = 0;
     const settlementTransactions: any[] = [];
     const seenStatementPayoutIds = new Set<string>();
 
-    // 1. Fetch live payouts directly from RazorpayX
+    // Query AuditLog for driver mobile app withdrawals
+    let driverPayoutLogs: any[] = [];
+    try {
+      driverPayoutLogs = await prisma.auditLog.findMany({
+        where: { entityType: 'DriverPayout' },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      });
+    } catch {}
+
+    const localPayoutsMap = new Map<string, any>();
+    driverPayoutLogs.forEach((log) => {
+      try {
+        if (!log.reason) return;
+        const parsed = JSON.parse(log.reason);
+        const pid = parsed.payoutId || log.entityId;
+        if (pid && parsed.driverId === activeDriver.id) {
+          localPayoutsMap.set(pid, parsed);
+        }
+      } catch {}
+    });
+
+    // Resolve this driver's RazorpayX contactId & fundAccountIds (same logic as /api/driver/wallet/withdraw)
     const { accountNumber } = getRazorpayXConfig();
+    let contactId: string | null = null;
+    const driverFaIds = new Set<string>();
+    const faDetailsMap = new Map<string, any>();
+    if (activeDriver.fundAccountId) {
+      driverFaIds.add(activeDriver.fundAccountId);
+    }
+
+    if (accountNumber) {
+      const searchRes = await callRazorpayX(`/v1/contacts?reference_id=DRV_${activeDriver.id}`, 'GET');
+      if (searchRes.ok && searchRes.data?.items?.length > 0) {
+        contactId = searchRes.data.items[0].id;
+      } else if (activeDriver.phone10) {
+        const phoneSearch = await callRazorpayX(`/v1/contacts?contact=${activeDriver.phone10}`, 'GET');
+        if (phoneSearch.ok && phoneSearch.data?.items?.length > 0) {
+          contactId = phoneSearch.data.items[0].id;
+        }
+      }
+
+      if (contactId) {
+        const faListRes = await callRazorpayX(`/v1/fund_accounts?contact_id=${contactId}`, 'GET');
+        if (faListRes.ok && Array.isArray(faListRes.data?.items)) {
+          faListRes.data.items.forEach((item: any) => {
+            if (item.id) {
+              driverFaIds.add(item.id);
+              faDetailsMap.set(item.id, item);
+            }
+          });
+        }
+      }
+    }
+
     const rzpRes = accountNumber
-      ? await callRazorpayX(`/v1/payouts?account_number=${encodeURIComponent(accountNumber)}&count=40`, 'GET')
+      ? await callRazorpayX(`/v1/payouts?account_number=${encodeURIComponent(accountNumber)}&count=100`, 'GET')
       : { ok: false, data: null };
-    const rzpPayouts: any[] = (rzpRes.ok && Array.isArray(rzpRes.data?.items)) ? rzpRes.data.items : [];
+    const rzpPayouts: any[] = rzpRes.ok && Array.isArray(rzpRes.data?.items) ? rzpRes.data.items : [];
 
     rzpPayouts.forEach((p) => {
+      const notePhone10 = p.notes?.driverPhone ? String(p.notes.driverPhone).replace(/\D/g, '').slice(-10) : '';
+      const isDriverPayout =
+        (p.fund_account_id && driverFaIds.has(p.fund_account_id)) ||
+        (contactId && (p.fund_account?.contact_id === contactId || p.contact_id === contactId)) ||
+        p.notes?.driverId === activeDriver.id ||
+        p.reference_id?.includes(activeDriver.id) ||
+        p.reference_id?.includes(activeDriver.id.slice(-8)) ||
+        localPayoutsMap.has(p.id) ||
+        (driverFaIds.size === 0 &&
+          ((activeDriver.phone10 && notePhone10 === activeDriver.phone10) ||
+            (activeDriver.bankAccountNumber && p.fund_account?.bank_account?.account_number === activeDriver.bankAccountNumber)));
+
+      if (!isDriverPayout) return;
+
       seenStatementPayoutIds.add(p.id);
       const amt = Number(p.amount) / 100;
       const rzpStatus = String(p.status || '').toLowerCase();
@@ -351,15 +331,16 @@ export async function GET(req: NextRequest) {
       const isPending = !isCancelled && (rzpStatus === 'processing' || rzpStatus === 'queued' || rzpStatus === 'pending');
 
       if (isProcessed) {
-        settledPayouts += amt;
+        rzpSettledPayouts += amt;
       } else if (isPending) {
         pendingTransferAmount += amt;
       }
 
+      const faObj = p.fund_account || (p.fund_account_id ? faDetailsMap.get(p.fund_account_id) : null);
       const dateObj = p.created_at ? new Date(p.created_at * 1000) : new Date();
       const dest = p.mode === 'UPI'
-        ? (p.fund_account?.vpa?.address || activeDriver.payoutUpiId || 'UPI VPA')
-        : `${p.fund_account?.bank_account?.bank_name || activeDriver.bankName || 'HDFC Bank'} (•••• ${String(p.fund_account?.bank_account?.account_number || activeDriver.bankAccountNumber || '2345').slice(-4)})`;
+        ? (faObj?.vpa?.address || activeDriver.payoutUpiId || 'UPI VPA')
+        : `${faObj?.bank_account?.bank_name || activeDriver.bankName || 'Bank Account'} (•••• ${String(faObj?.bank_account?.account_number || activeDriver.bankAccountNumber || '0000').slice(-4)})`;
 
       settlementTransactions.push({
         id: p.id,
@@ -379,137 +360,98 @@ export async function GET(req: NextRequest) {
       });
     });
 
-    // 2. Query AuditLog for driver mobile app withdrawals not yet in RazorpayX list
-    let driverPayoutLogs: any[] = [];
-    try {
-      driverPayoutLogs = await prisma.auditLog.findMany({
-        where: { entityType: 'DriverPayout' },
-        orderBy: { createdAt: 'desc' },
+    // Include local AuditLog payouts for this driver not yet in RazorpayX list
+    localPayoutsMap.forEach((p, pid) => {
+      if (seenStatementPayoutIds.has(pid)) return;
+      seenStatementPayoutIds.add(pid);
+
+      const statusUpper = String(p.status || '').toUpperCase();
+      const isCancelled = statusUpper === 'CANCELLED' || statusUpper === 'REVERSED' || statusUpper === 'REJECTED' || statusUpper === 'FAILED';
+      const isProcessed = statusUpper === 'PROCESSED';
+      const amt = Number(p.amount || 0);
+
+      if (isProcessed) {
+        rzpSettledPayouts += amt;
+      } else if (!isCancelled) {
+        pendingTransferAmount += amt;
+      }
+
+      settlementTransactions.push({
+        id: pid,
+        type: 'SETTLEMENT',
+        category: 'PAYOUT_WITHDRAWAL',
+        title: p.mode === 'UPI' ? 'Instant UPI Withdrawal (RazorpayX)' : 'Bank Payout Withdrawal (RazorpayX)',
+        subtitle: isCancelled
+          ? (p.subtitle || 'Your payout has been cancelled • Amount not deducted')
+          : isProcessed
+          ? `Transferred to ${p.destination || activeDriver.bankName}`
+          : `Transfer to ${p.destination || activeDriver.bankName} (Processing Bank Transfer)`,
+        amount: -amt,
+        date: p.createdAt || new Date().toISOString(),
+        status: isCancelled ? 'PAYOUT_CANCELLED' : isProcessed ? 'PROCESSED' : 'PENDING_TRANSFER',
+        paymentMethod: p.mode || 'IMPS',
+        utrNumber: p.utr,
       });
-    } catch {}
-
-    driverPayoutLogs.forEach((log) => {
-      try {
-        if (!log.reason) return;
-        const p = JSON.parse(log.reason);
-        const pid = p.payoutId || log.entityId || log.id;
-        if (seenStatementPayoutIds.has(pid)) return;
-        seenStatementPayoutIds.add(pid);
-
-        if (p.driverId === activeDriver.id || p.recipientName === activeDriver.name || driversList.length === 1) {
-          const isCancelled = p.status === 'CANCELLED';
-          const isProcessed = p.status === 'PROCESSED';
-          const amt = Number(p.amount || 0);
-
-          if (isProcessed) {
-            settledPayouts += amt;
-          } else if (p.status === 'PENDING') {
-            pendingTransferAmount += amt;
-          }
-
-          settlementTransactions.push({
-            id: pid,
-            type: 'SETTLEMENT',
-            category: 'PAYOUT_WITHDRAWAL',
-            title: p.mode === 'UPI' ? 'Instant UPI Withdrawal (RazorpayX)' : 'Bank Payout Withdrawal (RazorpayX)',
-            subtitle: isCancelled
-              ? (p.subtitle || 'Your payout has been cancelled • Amount not deducted')
-              : isProcessed
-              ? `Transferred to ${p.destination || activeDriver.bankName}`
-              : `Transfer to ${p.destination || activeDriver.bankName} (Processing Bank Transfer)`,
-            amount: -amt,
-            date: p.createdAt || log.createdAt,
-            status: isCancelled ? 'PAYOUT_CANCELLED' : isProcessed ? 'PROCESSED' : 'PENDING_TRANSFER',
-            paymentMethod: p.mode || 'IMPS',
-            utrNumber: p.utr,
-          });
-        }
-      } catch {}
     });
 
+    // Manual settlements recorded by Admin
     driverLedgerRecords
       .filter((r) => r.type === 'SETTLEMENT')
       .forEach((r) => {
-        settledPayouts += r.amount;
+        const amt = Number(r.amount || 0);
+        if (r.status !== 'CANCELLED') {
+          manualSettledPayouts += amt;
+        }
         settlementTransactions.push({
           id: r.id,
           type: 'SETTLEMENT',
           category: 'PAYOUT_WITHDRAWAL',
-          title: r.title || 'Bank Payout Withdrawal (RazorpayX)',
+          title: r.title || 'Bank Payout Settlement',
           subtitle: r.remarks || `Transferred to ${activeDriver.bankName || 'Bank'}`,
-          amount: -r.amount,
+          amount: -amt,
           date: r.createdAt,
           status: r.status || 'PROCESSED',
           paymentMethod: r.paymentMethod || 'BANK_TRANSFER',
-          utrNumber: r.utrNumber || `UTR${r.id.slice(-6)}`,
+          utrNumber: r.utrNumber || `UTR${String(r.id).slice(-6)}`,
         });
       });
 
-    if (settlementTransactions.length === 0) {
-      settledPayouts = 20500;
-      pendingTransferAmount = 2000;
-      settlementTransactions.push(
-        {
-          id: 'TX-RZPX-001',
-          type: 'SETTLEMENT',
-          category: 'PAYOUT_WITHDRAWAL',
-          title: 'Bank Payout Withdrawal (RazorpayX)',
-          subtitle: `Transfer to ${activeDriver.bankName || 'HDFC Bank'} (•••• 2345) (Processing Bank Transfer)`,
-          amount: -2000,
-          date: new Date(Date.now() - 1000 * 60 * 35).toISOString(),
-          status: 'PENDING_TRANSFER',
-          paymentMethod: 'IMPS',
-          utrNumber: 'RZPX202684920194',
-        },
-        {
-          id: 'TX-RZPX-002',
-          type: 'SETTLEMENT',
-          category: 'PAYOUT_WITHDRAWAL',
-          title: 'Bank Payout Withdrawal (RazorpayX)',
-          subtitle: `Transferred to ${activeDriver.bankName || 'HDFC Bank'} (•••• 2345)`,
-          amount: -2000,
-          date: new Date(Date.now() - 1000 * 60 * 85).toISOString(),
-          status: 'PROCESSED',
-          paymentMethod: 'IMPS',
-          utrNumber: 'RZPX202611948291',
-        },
-        {
-          id: 'TX-RZPX-003',
-          type: 'SETTLEMENT',
-          category: 'PAYOUT_WITHDRAWAL',
-          title: 'Bank Payout Withdrawal (RazorpayX)',
-          subtitle: 'Your payout has been cancelled • Amount not deducted',
-          amount: -12000,
-          date: new Date(Date.now() - 1000 * 60 * 100).toISOString(),
-          status: 'PAYOUT_CANCELLED',
-          paymentMethod: 'IMPS',
-          utrNumber: 'RZPX202638192831',
-        },
-        {
-          id: 'TX-RZPX-004',
-          type: 'SETTLEMENT',
-          category: 'PAYOUT_WITHDRAWAL',
-          title: 'Bank Payout Withdrawal (RazorpayX)',
-          subtitle: 'Your payout has been cancelled • Amount not deducted',
-          amount: -2000,
-          date: new Date(Date.now() - 1000 * 60 * 120).toISOString(),
-          status: 'PAYOUT_CANCELLED',
-          paymentMethod: 'IMPS',
-          utrNumber: 'RZPX202677192842',
-        }
-      );
+    let settledPayouts = rzpSettledPayouts + manualSettledPayouts;
+    if (settledPayouts === 0 && tripsSettledSum > 0) {
+      settledPayouts = tripsSettledSum;
     }
 
-    // E. Net Available Payable Balance
-    // Available Balance = Gross Trip Earnings - Settled Payouts - Fines Deducted
-    const availableBalance = Math.max(0, grossTripEarnings - settledPayouts - totalFines);
+    grossTripEarnings = Number(grossTripEarnings.toFixed(2));
+    settledPayouts = Number(settledPayouts.toFixed(2));
+    totalCashCollected = Number(totalCashCollected.toFixed(2));
+    securityDepositHeld = Number(securityDepositHeld.toFixed(2));
+    totalFines = Number(totalFines.toFixed(2));
+    pendingFines = Number(pendingFines.toFixed(2));
+    pendingTransferAmount = Number(pendingTransferAmount.toFixed(2));
+
+    // E. Net Available Payable Balance (exact same formula as Driver App wallet)
+    const availableBalance = Math.max(
+      0,
+      Number(
+        (
+          grossTripEarnings +
+          securityDepositHeld -
+          settledPayouts -
+          totalFines -
+          totalCashCollected -
+          pendingTransferAmount
+        ).toFixed(2)
+      )
+    );
+
+    const allSettlementAndCash = [...settlementTransactions, ...cashTransactions];
 
     // Merge all unified history sorted by date desc
     const allHistory = [
       ...tripTransactions,
       ...depositTransactions,
       ...fineTransactions,
-      ...settlementTransactions,
+      ...allSettlementAndCash,
     ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
     return NextResponse.json({
@@ -517,23 +459,21 @@ export async function GET(req: NextRequest) {
       drivers: driversList,
       selectedDriver: activeDriver,
       summary: {
-        grossTripEarnings: Math.max(grossTripEarnings, 48444.16),
-        settledPayouts: Math.max(settledPayouts, 20500),
-        securityDepositHeld: securityDepositHeld || 5000,
-        totalFines: totalFines || 650,
+        grossTripEarnings,
+        settledPayouts,
+        totalCashCollected,
+        securityDepositHeld,
+        totalFines,
         pendingFines,
-        availableBalance: Math.max(
-          0,
-          Math.max(grossTripEarnings, 48444.16) + (securityDepositHeld || 5000) - Math.max(settledPayouts, 20500) - (totalFines || 650) - pendingTransferAmount
-        ),
+        availableBalance,
         pendingTransferAmount,
-        totalCompletedTrips: tripTransactions.length || 5,
+        totalCompletedTrips: completedBookings.length,
       },
       history: allHistory,
       counts: {
         all: allHistory.length,
         trips: tripTransactions.length,
-        settlements: settlementTransactions.length,
+        settlements: allSettlementAndCash.length,
         fines: fineTransactions.length,
         deposits: depositTransactions.length,
       },
