@@ -1762,7 +1762,7 @@ export default function CustomerHomePage() {
         {/* ======================================================== */}
         {/* MOBILE VIEW (Excluding Desktop): Clean One Way / Round   */}
         {/* ======================================================== */}
-        <div className="md:hidden relative z-30 space-y-2.5 mb-9">
+        <div className="md:hidden relative z-30 space-y-2.5 mb-3">
           {/* Clean Compact Mobile Booking Card (Tabs Arranged Inside the Same Box Card) */}
           <div className="relative bg-white rounded-2xl border border-slate-100 shadow-sm p-3 pb-8 space-y-2.5">
             {/* Top Tabs (ONE WAY vs ROUND TRIP or LOCAL RENTAL or CORPORATE) */}
@@ -2546,7 +2546,7 @@ export default function CustomerHomePage() {
         </div>
 
         {/* 4-Card Quick Category Grid (Mobile Only - Navigates to Dedicated Pages) */}
-        <section className="grid grid-cols-4 gap-2 sm:gap-2.5 md:hidden pt-6 pb-1">
+        <section className="grid grid-cols-4 gap-2 sm:gap-2.5 md:hidden pt-3 pb-0.5">
           {SERVICE_CATEGORIES.map((cat) => (
             <Link
               key={cat.id}
@@ -2564,7 +2564,7 @@ export default function CustomerHomePage() {
         </section>
 
         {/* App Store, Google & Play Store Reviews Banner (Matching Reference Image) */}
-        <div className="w-full mt-4 mb-2 sm:mt-6 sm:mb-2.5">
+        <div className="w-full mt-2.5 mb-1.5 sm:mt-6 sm:mb-2.5">
           <AppRatingsBanner />
         </div>
 
