@@ -21,6 +21,7 @@ const PUBLIC_PATHS = [
   '/api/health',
   '/api/cron/',
   '/api/uploads/',
+  '/api/webhooks/',
   // formerly apps/web only
   '/api/web/',
   '/api/pay/',

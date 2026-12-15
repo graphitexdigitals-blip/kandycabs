@@ -171,6 +171,7 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
+  const [preferredLanguage, setPreferredLanguage] = useState<'en' | 'kn' | 'hi'>('en');
   const [existingCustomerInfo, setExistingCustomerInfo] = useState<any | null>(null);
   const [isLookingUpPhone, setIsLookingUpPhone] = useState(false);
 
@@ -612,6 +613,13 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
             if (!customerEmail && data.customer.email) {
               setCustomerEmail(data.customer.email);
             }
+            if (
+              data.customer.preferredLanguage === 'en' ||
+              data.customer.preferredLanguage === 'kn' ||
+              data.customer.preferredLanguage === 'hi'
+            ) {
+              setPreferredLanguage(data.customer.preferredLanguage);
+            }
             if (!pickupAddress && data.customer.recentPickup) {
               setPickupAddress(data.customer.recentPickup);
               const matched = ALL_LOCATIONS.find(
@@ -1048,6 +1056,7 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
         needAirportPickup,
         needReturnJourney,
         flightNumber: flightNumber.trim() || undefined,
+        preferredLanguage,
         specialRequirements: compiledSpecialRequirements || undefined,
         notes: notes.trim() || undefined,
         viaStops: viaStops.filter((s) => s.label.trim().length > 0).map((s) => ({
@@ -1185,6 +1194,34 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                   onChange={(e) => setCustomerEmail(e.target.value)}
                   className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium focus:ring-2 focus:ring-amber-500 focus:outline-hidden"
                 />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  AI Call Reminder Language
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { code: 'en', label: 'English' },
+                      { code: 'kn', label: 'ಕನ್ನಡ' },
+                      { code: 'hi', label: 'हिन्दी' },
+                    ] as const
+                  ).map((langOpt) => (
+                    <button
+                      key={langOpt.code}
+                      type="button"
+                      onClick={() => setPreferredLanguage(langOpt.code)}
+                      className={`py-1.5 px-2 rounded-lg text-[11px] font-bold border transition-colors ${
+                        preferredLanguage === langOpt.code
+                          ? 'bg-amber-500 border-amber-500 text-slate-900'
+                          : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      {langOpt.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           </div>

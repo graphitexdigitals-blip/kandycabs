@@ -5,6 +5,7 @@ import { BookingStatus, verifyOtp } from '@kandy-cabs/shared';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 import { RealtimeEvents } from '@/lib/web/realtime-events';
 import { uploadTripPhoto, uploadInspectionPhotos } from '@/lib/web/supabase-storage';
+import { triggerExotelVoiceReminder } from '@/lib/exotel-voice';
 
 export const dynamic = 'force-dynamic';
 
@@ -152,6 +153,12 @@ export async function POST(req: NextRequest) {
           data: updateData,
         });
       }
+      if (!booking.actualStartedAt) {
+        triggerExotelVoiceReminder({
+          eventType: 'TRIP_STARTED',
+          bookingId,
+        }).catch(() => {});
+      }
       const res = NextResponse.json(
         {
           success: true,
@@ -245,6 +252,11 @@ export async function POST(req: NextRequest) {
       actualPickupLng: updated.actualPickupLng,
       actualStartedAt: updated.actualStartedAt,
     });
+
+    triggerExotelVoiceReminder({
+      eventType: 'TRIP_STARTED',
+      bookingId,
+    }).catch(() => {});
 
     const res = NextResponse.json(
       {

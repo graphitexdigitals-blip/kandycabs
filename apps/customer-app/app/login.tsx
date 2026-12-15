@@ -320,6 +320,20 @@ export default function CustomerLoginScreen() {
           if (savedLang === 'en' || savedLang === 'kn' || savedLang === 'hi') {
             await changeAppLanguage(savedLang);
             await saveUserLanguagePreference(cleanedPhone, savedLang);
+            if (!res.user.preferredLanguage) {
+              customerApiClient.fetch('/api/auth/update-profile', {
+                method: 'POST',
+                body: JSON.stringify({ preferredLanguage: savedLang }),
+              }).catch(() => {});
+            }
+          } else {
+            const deviceLang = await getPersistedLanguage();
+            if (deviceLang === 'en' || deviceLang === 'kn' || deviceLang === 'hi') {
+              customerApiClient.fetch('/api/auth/update-profile', {
+                method: 'POST',
+                body: JSON.stringify({ preferredLanguage: deviceLang }),
+              }).catch(() => {});
+            }
           }
         }
 
@@ -441,9 +455,13 @@ export default function CustomerLoginScreen() {
 
     setLoading(true);
     try {
+      const activeLang = await getPersistedLanguage();
       const res = await customerApiClient.fetch('/api/auth/update-profile', {
         method: 'POST',
-        body: JSON.stringify({ fullName: titleCaseName }),
+        body: JSON.stringify({
+          fullName: titleCaseName,
+          ...(activeLang ? { preferredLanguage: activeLang } : {}),
+        }),
       });
       const updatedUser = res?.user || { ...customerTokenStorage.getUser(), fullName: titleCaseName };
       customerTokenStorage.setUser(updatedUser);

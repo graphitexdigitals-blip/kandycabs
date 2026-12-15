@@ -17,6 +17,10 @@ import { isBookingPhoneReleased } from '@/lib/phoneRelease';
 import { calculateRouteDistance } from '@/lib/distance';
 import { geocodeAddressServer, resolveStopsCoordinates } from '@/lib/geocode';
 import { RealtimeEvents } from '@/lib/realtime-events';
+import {
+  syncCustomerPreferredLanguage,
+  triggerExotelVoiceReminder,
+} from '@/lib/exotel-voice';
 
 export const dynamic = 'force-dynamic';
 
@@ -275,6 +279,7 @@ export async function POST(req: NextRequest) {
       needReturnJourney = false,
       petType,
       specialRequirements,
+      preferredLanguage,
     } = body;
 
     // 1. Validation
@@ -366,6 +371,9 @@ export async function POST(req: NextRequest) {
     }
 
     const customer = user.customer!;
+    if (preferredLanguage) {
+      await syncCustomerPreferredLanguage(customer.id, preferredLanguage);
+    }
 
     // 4. Coordinates & Distance (auto-geocode any unpinned pickup/drop/stops)
     let pLat = typeof pickupLat === 'number' && pickupLat !== 0 ? pickupLat : NaN;
@@ -610,6 +618,12 @@ export async function POST(req: NextRequest) {
         console.warn('[AdminBookings] Failed to emit realtime dispatch event to driver:', rtErr);
       }
     }
+
+    triggerExotelVoiceReminder({
+      eventType: 'BOOKING_CONFIRMED',
+      bookingId: newBooking.id,
+      preferredLanguageOverride: preferredLanguage,
+    }).catch(() => {});
 
     return NextResponse.json(
       {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
 import { verifyAuthToken } from '@kandy-cabs/shared';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
+import { normalizePreferredLanguage } from '@/lib/exotel-voice';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,7 +38,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { fullName, email, profilePhoto } = body;
+    const { fullName, email, profilePhoto, preferredLanguage } = body;
 
     const updateData: any = {};
     if (typeof fullName === 'string' && fullName.trim().length > 0) {
@@ -53,16 +54,21 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    const normalizedLang = preferredLanguage !== undefined
+      ? normalizePreferredLanguage(preferredLanguage)
+      : undefined;
+
     if (updatedUser.customer) {
       const customerUpdateData: any = {};
       if (email && typeof email === 'string') {
         customerUpdateData.email = email.trim();
       }
-      if (profilePhoto !== undefined) {
+      if (profilePhoto !== undefined || normalizedLang) {
         const existingSaved = (updatedUser.customer.savedAddresses as any) || {};
         customerUpdateData.savedAddresses = {
           ...(typeof existingSaved === 'object' && existingSaved !== null ? existingSaved : {}),
-          profilePhoto: profilePhoto || null,
+          ...(profilePhoto !== undefined ? { profilePhoto: profilePhoto || null } : {}),
+          ...(normalizedLang ? { preferredLanguage: normalizedLang } : {}),
         };
       }
       if (Object.keys(customerUpdateData).length > 0) {
@@ -76,6 +82,9 @@ export async function POST(req: NextRequest) {
     const savedProfilePhoto = profilePhoto !== undefined
       ? profilePhoto
       : (((updatedUser.customer?.savedAddresses as any)?.profilePhoto) || null);
+    const savedPreferredLanguage = normalizedLang
+      || ((updatedUser.customer?.savedAddresses as any)?.preferredLanguage)
+      || null;
 
     const userProfile = {
       id: updatedUser.id,
@@ -83,6 +92,7 @@ export async function POST(req: NextRequest) {
       fullName: updatedUser.fullName,
       email: email?.trim() || updatedUser.customer?.email || null,
       profilePhoto: savedProfilePhoto,
+      preferredLanguage: savedPreferredLanguage,
       roles: updatedUser.roles,
       createdAt: updatedUser.createdAt,
     };

@@ -1,6 +1,6 @@
 # API Routes (`apps/api/app/api`)
 
-124 route handlers. Groups and counts:
+127 route handlers. Groups and counts:
 
 | Group | # | Auth | Used by |
 | --- | --- | --- | --- |
@@ -12,6 +12,7 @@
 | `settings/*` | 4 | public read | all clients |
 | `banners`, `fleets`, `pricing/quote`, `health` | 4 | public | all clients |
 | `pay/[ref]`, `analytics/event`, `geocode/reverse` | 3 | public | web |
+| `webhooks/exotel/*` | 3 | public (`PUBLIC_PATHS`) | Exotel Voice Agent (`ride-context`, `voicebot-url`, `status`) |
 | `coupons/validate` | 1 | ADMIN (not on the public list) | customer-app (see note) |
 | `cron/check-expiring-documents` | 1 | ADMIN plus `CRON_SECRET` | scheduler |
 | `web/*` | 25 | as per the route | web, through its proxy |

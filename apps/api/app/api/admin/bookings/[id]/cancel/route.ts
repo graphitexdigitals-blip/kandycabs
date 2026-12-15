@@ -8,6 +8,7 @@ import {
   evaluateCancellationCharge,
 } from '@kandy-cabs/shared';
 import { RealtimeEvents } from '@/lib/realtime-events';
+import { triggerExotelVoiceReminder } from '@/lib/exotel-voice';
 
 export const dynamic = 'force-dynamic';
 
@@ -171,6 +172,13 @@ export async function POST(
       cancellationCharge,
       refundAmount,
     });
+
+    triggerExotelVoiceReminder({
+      eventType: 'BOOKING_CANCELLED',
+      bookingId: id,
+      cancellationReason: typeof reason === 'string' ? reason.trim() : undefined,
+      refundAmount,
+    }).catch(() => {});
 
     return NextResponse.json({
       success: true,

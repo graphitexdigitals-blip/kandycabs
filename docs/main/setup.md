@@ -23,7 +23,7 @@ npm run start --workspace=driver-app   # Expo
 ## Env files (one per app, never committed)
 | File | Holds |
 | --- | --- |
-| `apps/api/.env` | Every secret: DB, `JWT_SECRET`, Supabase service role, Razorpay/RazorpayX, MSG91, `CRON_SECRET`, `FCM_SERVER_KEY` |
+| `apps/api/.env` | Every secret: DB, `JWT_SECRET`, Supabase service role, Razorpay/RazorpayX, MSG91, Exotel Voice (`EXOTEL_*`, `API_PUBLIC_URL`), `CRON_SECRET`, `FCM_SERVER_KEY` |
 | `apps/web/.env` | `API_URL`, public keys (`NEXT_PUBLIC_RAZORPAY_KEY_ID`, `NEXT_PUBLIC_SUPABASE_*`), `NEXT_PUBLIC_ADMIN_URL` |
 | `apps/admin/.env` | `API_URL`, `JWT_SECRET` (**must equal api's**, because admin middleware verifies the cookie), `NEXT_PUBLIC_SUPABASE_*`, `NEXT_PUBLIC_WEB_URL` |
 | `apps/customer-app/.env`, `apps/driver-app/.env` | `EXPO_PUBLIC_API_URL` (LAN IP `:3001` on a device, `10.0.2.2:3001` on the Android emulator), `EXPO_PUBLIC_OLA_MAPS_*` |

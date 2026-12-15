@@ -302,7 +302,7 @@ function calculateDistanceKm(lat1: number, lon1: number, lat2: number, lon2: num
 }
 
 export default function BookingFunnelScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const router = useRouter();
   const params = useLocalSearchParams();
   const editBookingId = typeof params.editBookingId === 'string' ? params.editBookingId : '';
@@ -2266,6 +2266,7 @@ function buildRazorpayCheckoutHtml(data: {
         ].filter(Boolean).join(' | ') || undefined,
         passengers: passengerCount,
         luggage: selectedLuggageSummary || luggageDetailsParam,
+        preferredLanguage: i18n.language || 'en',
         specialRequirements: [
           isLargeFleetApproval ? 'Fleet Availability Check: Required (Admin verification needed before payment)' : '',
           corporateInfoNote,

@@ -71,6 +71,7 @@ export async function GET(req: NextRequest) {
       phone: user.phone,
       fullName: cleanFullName,
       profilePhoto: savedCustomerMeta.profilePhoto || null,
+      preferredLanguage: savedCustomerMeta.preferredLanguage || null,
       roles: user.roles as UserRole[],
       createdAt: user.createdAt,
       customer: user.customer

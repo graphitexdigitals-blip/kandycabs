@@ -217,6 +217,11 @@ export default function BookingFunnelPage() {
   const [showGst, setShowGst] = useState(false);
   const [gstNumber, setGstNumber] = useState('');
   const [gstCompanyName, setGstCompanyName] = useState('');
+  const [callLanguage, setCallLanguage] = useState<'en' | 'kn' | 'hi'>(
+    user?.preferredLanguage === 'kn' || user?.preferredLanguage === 'hi'
+      ? user.preferredLanguage
+      : 'en'
+  );
 
   // Additional Requirements State
   const [additionalReqs, setAdditionalReqs] = useState<AdditionalRequirementsData>({
@@ -375,6 +380,18 @@ export default function BookingFunnelPage() {
     }
     if (user?.phone && !passengerPhone) {
       setPassengerPhone(user.phone.replace(/^\+91/, ''));
+    }
+    if (
+      user?.preferredLanguage === 'en' ||
+      user?.preferredLanguage === 'kn' ||
+      user?.preferredLanguage === 'hi'
+    ) {
+      setCallLanguage(user.preferredLanguage);
+    } else if (typeof window !== 'undefined') {
+      const storedLang = window.localStorage.getItem('kandy_preferred_language');
+      if (storedLang === 'en' || storedLang === 'kn' || storedLang === 'hi') {
+        setCallLanguage(storedLang);
+      }
     }
   }, [user]);
 
@@ -794,6 +811,7 @@ export default function BookingFunnelPage() {
                 totalFare: selectedPricing.totalFare,
                 advancePayable: selectedPricing.advancePayable,
                 paymentMode,
+                preferredLanguage: callLanguage,
                 razorpayPaymentId: rzpPaymentId,
                 razorpayOrderId: rzpOrderId,
               }),
@@ -1385,6 +1403,54 @@ export default function BookingFunnelPage() {
                       placeholder="Enter alternate number"
                       className="w-full bg-transparent text-xs sm:text-sm font-semibold text-slate-900 focus:outline-none placeholder:text-slate-400"
                     />
+                  </div>
+                </div>
+
+                {/* Preferred Language for AI Voice Call Reminders */}
+                <div className="sm:col-span-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50/60">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="block text-[9.5px] font-bold text-slate-400 uppercase tracking-wider">
+                        RIDE CALL REMINDER LANGUAGE
+                      </span>
+                      <span className="text-[11px] text-slate-500">
+                        Automated call reminders for confirmation, cancellation &amp; trip start
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {(
+                        [
+                          { code: 'en', label: 'English' },
+                          { code: 'kn', label: 'ಕನ್ನಡ' },
+                          { code: 'hi', label: 'हिन्दी' },
+                        ] as const
+                      ).map((langOpt) => (
+                        <button
+                          key={langOpt.code}
+                          type="button"
+                          onClick={() => {
+                            setCallLanguage(langOpt.code);
+                            if (typeof window !== 'undefined') {
+                              window.localStorage.setItem('kandy_preferred_language', langOpt.code);
+                            }
+                            if (user) {
+                              fetch('/api/auth/update-profile', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ preferredLanguage: langOpt.code }),
+                              }).catch(() => {});
+                            }
+                          }}
+                          className={`px-3 py-1 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
+                            callLanguage === langOpt.code
+                              ? 'bg-[#f0750f] border-[#f0750f] text-white shadow-2xs'
+                              : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          {langOpt.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
               </div>

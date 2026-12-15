@@ -17,6 +17,10 @@ import { geocodeAddressServer, resolveStopsCoordinates } from '@/lib/geocode';
 import { resolveCustomerSession } from '@/lib/auth';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 import { recordCouponUsage } from '@/lib/couponStore';
+import {
+  syncCustomerPreferredLanguage,
+  triggerExotelVoiceReminder,
+} from '@/lib/exotel-voice';
 
 export const dynamic = 'force-dynamic';
 
@@ -99,7 +103,13 @@ export async function POST(req: NextRequest) {
       gstin,
       paymentMode,
       notes,
+      preferredLanguage,
     } = body;
+
+    // Persist customer's preferred call language if selected
+    if (preferredLanguage) {
+      await syncCustomerPreferredLanguage(customer.id, preferredLanguage);
+    }
 
     // Update user profile full name and customer email if provided
     if (passengerName) {
@@ -450,6 +460,11 @@ export async function POST(req: NextRequest) {
       },
       { status: 201 }
     );
+    triggerExotelVoiceReminder({
+      eventType: 'BOOKING_CONFIRMED',
+      bookingId: newBooking.id,
+      preferredLanguageOverride: preferredLanguage,
+    }).catch(() => {});
     return setCorsHeaders(response);
   } catch (error: any) {
     console.error('Error in POST /api/customer/bookings:', error);

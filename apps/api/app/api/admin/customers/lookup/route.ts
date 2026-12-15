@@ -66,6 +66,7 @@ export async function GET(req: NextRequest) {
         fullName: user.fullName || '',
         phone: user.phone || rawPhone,
         email: user.customer?.email || '',
+        preferredLanguage: ((user.customer?.savedAddresses as any)?.preferredLanguage) || null,
         recentPickup: recentBooking?.pickupAddress || '',
         recentDrop: recentBooking?.dropAddress || '',
       },

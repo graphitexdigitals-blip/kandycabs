@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
 import { BookingStatus } from '@kandy-cabs/shared';
 import { getAdminSession } from '@/lib/auth';
+import { triggerExotelVoiceReminder } from '@/lib/exotel-voice';
 
 export const dynamic = 'force-dynamic';
 
@@ -81,6 +82,16 @@ export async function POST(
 
       return updated;
     });
+
+    if (
+      targetStatus === BookingStatus.TRIP_STARTED &&
+      booking.status !== BookingStatus.TRIP_STARTED
+    ) {
+      triggerExotelVoiceReminder({
+        eventType: 'TRIP_STARTED',
+        bookingId: id,
+      }).catch(() => {});
+    }
 
     return NextResponse.json(
       {

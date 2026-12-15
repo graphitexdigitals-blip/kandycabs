@@ -9,6 +9,7 @@ import {
 } from '@kandy-cabs/shared';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 import { RealtimeEvents } from '@/lib/realtime-events';
+import { triggerExotelVoiceReminder } from '@/lib/exotel-voice';
 
 export const dynamic = 'force-dynamic';
 
@@ -231,6 +232,13 @@ export async function POST(req: NextRequest) {
       refundAmount,
       mode,
     });
+
+    triggerExotelVoiceReminder({
+      eventType: 'BOOKING_CANCELLED',
+      bookingId,
+      cancellationReason: typeof reason === 'string' ? reason.trim() : undefined,
+      refundAmount,
+    }).catch(() => {});
 
     let successMessage = '';
     if (mode === 'ADVANCE_NON_REFUNDABLE' && isWithinWindow) {

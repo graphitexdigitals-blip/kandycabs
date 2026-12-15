@@ -1,0 +1,501 @@
+import fs from 'fs';
+import path from 'path';
+import { prisma } from '@kandy-cabs/db';
+
+export type SupportedVoiceLang = 'en' | 'kn' | 'hi';
+export type VoiceReminderEventType = 'BOOKING_CONFIRMED' | 'BOOKING_CANCELLED' | 'TRIP_STARTED';
+
+export interface ExotelConfig {
+  enabled: boolean;
+  accountSid: string;
+  apiKey: string;
+  apiToken: string;
+  subdomain: string;
+  flowHost: string;
+  callerId: string;
+  voicebotAppId: string;
+  botEndpointUrl: string;
+  apiPublicUrl: string;
+}
+
+export interface VoiceCallContext {
+  contextId: string;
+  callSid?: string | null;
+  bookingId: string;
+  bookingRef: string;
+  customerPhone: string;
+  phone10: string;
+  event_type: VoiceReminderEventType;
+  preferred_language: string; // 'English' | 'Kannada' | 'Hindi'
+  preferred_language_code: SupportedVoiceLang; // 'en' | 'kn' | 'hi'
+  customer_name: string;
+  trip_type: string;
+  pickup_address: string;
+  drop_address: string;
+  scheduled_time: string;
+  vehicle_category: string;
+  driver_name: string;
+  vehicle_model: string;
+  plate_number: string;
+  trip_otp: string;
+  cancellation_reason: string;
+  refund_amount: string;
+  support_phone: string;
+  createdAt: string;
+}
+
+const CONTEXT_SETTING_KEY = 'exotel_voice_contexts';
+const MAX_STORED_CONTEXTS = 100;
+
+function readEnvFileValues(): Record<string, string> {
+  const candidates = [
+    path.resolve(process.cwd(), 'apps/api/.env'),
+    path.resolve(process.cwd(), '.env'),
+  ];
+  const result: Record<string, string> = {};
+
+  for (const filePath of candidates) {
+    try {
+      if (!fs.existsSync(filePath)) continue;
+      const content = fs.readFileSync(filePath, 'utf8');
+      for (const rawLine of content.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith('#')) continue;
+        const eqIdx = line.indexOf('=');
+        if (eqIdx === -1) continue;
+        const key = line.slice(0, eqIdx).trim();
+        let val = line.slice(eqIdx + 1).trim();
+        if (
+          (val.startsWith('"') && val.endsWith('"')) ||
+          (val.startsWith("'") && val.endsWith("'"))
+        ) {
+          val = val.slice(1, -1).trim();
+        }
+        if (key && val !== '') {
+          result[key] = val;
+        }
+      }
+      if (result.EXOTEL_API_KEY) break;
+    } catch {
+      // ignore disk env read errors
+    }
+  }
+  return result;
+}
+
+/**
+ * Reads Exotel Voicebot configuration live from apps/api/.env (falling back to process.env).
+ */
+export function getExotelConfig(): ExotelConfig {
+  const disk = readEnvFileValues();
+  const pick = (key: string, fallback = '') =>
+    (disk[key] ?? process.env[key] ?? fallback).trim();
+
+  const accountSid = pick('EXOTEL_ACCOUNT_SID');
+  const apiKey = pick('EXOTEL_API_KEY');
+  const apiToken = pick('EXOTEL_API_TOKEN');
+  const subdomain = pick('EXOTEL_SUBDOMAIN', 'api.exotel.com').replace(/^https?:\/\//i, '');
+  const flowHost = pick('EXOTEL_FLOW_HOST', 'my.exotel.com').replace(/^https?:\/\//i, '');
+  const callerId = pick('EXOTEL_CALLER_ID');
+  const voicebotAppId = pick('EXOTEL_VOICEBOT_APP_ID');
+  const botEndpointUrl = pick('EXOTEL_BOT_ENDPOINT_URL');
+  const apiPublicUrl = pick('API_PUBLIC_URL', 'https://api.kandycabs.com').replace(/\/+$/, '');
+  const enabledFlag = pick('EXOTEL_ENABLED', 'true').toLowerCase();
+
+  const enabled =
+    enabledFlag !== 'false' &&
+    enabledFlag !== '0' &&
+    Boolean(accountSid && apiKey && apiToken && callerId && voicebotAppId);
+
+  return {
+    enabled,
+    accountSid,
+    apiKey,
+    apiToken,
+    subdomain,
+    flowHost,
+    callerId,
+    voicebotAppId,
+    botEndpointUrl,
+    apiPublicUrl,
+  };
+}
+
+export function normalizePreferredLanguage(raw?: string | null): SupportedVoiceLang {
+  const clean = String(raw || '').trim().toLowerCase();
+  if (clean === 'kn' || clean.startsWith('kn-') || clean.includes('kannada')) return 'kn';
+  if (clean === 'hi' || clean.startsWith('hi-') || clean.includes('hindi')) return 'hi';
+  return 'en';
+}
+
+export function getVoiceLanguageName(code: SupportedVoiceLang): string {
+  if (code === 'kn') return 'Kannada';
+  if (code === 'hi') return 'Hindi';
+  return 'English';
+}
+
+/**
+ * Stores customer preferredLanguage in Customer.savedAddresses.preferredLanguage without touching other metadata.
+ */
+export async function syncCustomerPreferredLanguage(
+  customerId?: string | null,
+  rawLang?: string | null
+): Promise<SupportedVoiceLang | null> {
+  if (!customerId || !rawLang) return null;
+  const normalized = normalizePreferredLanguage(rawLang);
+  try {
+    const existing = await prisma.customer.findUnique({
+      where: { id: customerId },
+      select: { savedAddresses: true },
+    });
+    if (!existing) return normalized;
+
+    const currentSaved =
+      existing.savedAddresses && typeof existing.savedAddresses === 'object'
+        ? (existing.savedAddresses as Record<string, any>)
+        : {};
+
+    if (currentSaved.preferredLanguage === normalized) {
+      return normalized;
+    }
+
+    await prisma.customer.update({
+      where: { id: customerId },
+      data: {
+        savedAddresses: {
+          ...currentSaved,
+          preferredLanguage: normalized,
+        },
+      },
+    });
+    return normalized;
+  } catch (err) {
+    console.warn('[ExotelVoice] Failed to sync preferredLanguage:', err);
+    return normalized;
+  }
+}
+
+async function readStoredContexts(): Promise<VoiceCallContext[]> {
+  try {
+    const row = await prisma.systemSetting.findUnique({
+      where: { key: CONTEXT_SETTING_KEY },
+    });
+    if (row && Array.isArray(row.value)) {
+      return row.value as unknown as VoiceCallContext[];
+    }
+  } catch (err) {
+    console.warn('[ExotelVoice] Failed reading context store:', err);
+  }
+  return [];
+}
+
+async function saveVoiceContext(ctx: VoiceCallContext): Promise<void> {
+  try {
+    const existing = await readStoredContexts();
+    const filtered = existing.filter((c) => c.contextId !== ctx.contextId);
+    const next = [ctx, ...filtered].slice(0, MAX_STORED_CONTEXTS);
+    await prisma.systemSetting.upsert({
+      where: { key: CONTEXT_SETTING_KEY },
+      update: { value: next as any },
+      create: { key: CONTEXT_SETTING_KEY, value: next as any },
+    });
+  } catch (err) {
+    console.warn('[ExotelVoice] Failed saving context:', err);
+  }
+}
+
+export async function attachCallSidToContext(contextId: string, callSid: string): Promise<void> {
+  try {
+    const existing = await readStoredContexts();
+    const updated = existing.map((c) =>
+      c.contextId === contextId ? { ...c, callSid } : c
+    );
+    await prisma.systemSetting.upsert({
+      where: { key: CONTEXT_SETTING_KEY },
+      update: { value: updated as any },
+      create: { key: CONTEXT_SETTING_KEY, value: updated as any },
+    });
+  } catch (err) {
+    console.warn('[ExotelVoice] Failed attaching CallSid to context:', err);
+  }
+}
+
+export async function findVoiceContext(lookup: {
+  callSid?: string | null;
+  contextId?: string | null;
+  bookingRef?: string | null;
+  phone?: string | null;
+}): Promise<VoiceCallContext | null> {
+  const contexts = await readStoredContexts();
+  if (lookup.callSid) {
+    const bySid = contexts.find((c) => c.callSid === lookup.callSid);
+    if (bySid) return bySid;
+  }
+  if (lookup.contextId) {
+    const byId = contexts.find((c) => c.contextId === lookup.contextId);
+    if (byId) return byId;
+  }
+  if (lookup.bookingRef) {
+    const cleanRef = lookup.bookingRef.trim().toLowerCase();
+    const byRef = contexts.find((c) => c.bookingRef.toLowerCase() === cleanRef);
+    if (byRef) return byRef;
+  }
+  if (lookup.phone) {
+    const phone10 = lookup.phone.replace(/\D/g, '').slice(-10);
+    if (phone10.length === 10) {
+      const byPhone = contexts.find((c) => c.phone10 === phone10);
+      if (byPhone) return byPhone;
+    }
+  }
+  return null;
+}
+
+function shortLocation(addr?: string | null): string {
+  if (!addr) return 'Specified Location';
+  const parts = String(addr)
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return parts.slice(0, 2).join(', ') || String(addr).trim();
+}
+
+function formatScheduledTimeForVoice(dateValue?: Date | string | null): string {
+  if (!dateValue) return 'Scheduled time';
+  const d = new Date(dateValue);
+  if (isNaN(d.getTime())) return 'Scheduled time';
+  return d.toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+function formatExotelDialNumber(rawPhone?: string | null): string | null {
+  if (!rawPhone) return null;
+  const digits = String(rawPhone).replace(/\D/g, '').slice(-10);
+  if (digits.length !== 10) return null;
+  // Exotel India outbound Calls/connect expects 10-digit STD-prefixed `0XXXXXXXXXX` or E.164
+  return `0${digits}`;
+}
+
+/**
+ * Triggers an automated Exotel Voicebot call in the customer's preferred language (en / kn / hi).
+ * Runs safely without throwing so booking/trip mutations never fail due to telephony issues.
+ */
+export async function triggerExotelVoiceReminder(params: {
+  eventType: VoiceReminderEventType;
+  bookingId: string;
+  preferredLanguageOverride?: string | null;
+  cancellationReason?: string | null;
+  refundAmount?: number | null;
+}): Promise<{ dispatched: boolean; reason?: string; callSid?: string | null; contextId?: string }> {
+  const cfg = getExotelConfig();
+  if (!cfg.enabled) {
+    return { dispatched: false, reason: 'Exotel voice reminders disabled or missing config' };
+  }
+
+  try {
+    const { eventType, bookingId, preferredLanguageOverride, cancellationReason, refundAmount } = params;
+
+    // Deduplicate identical reminder calls fired within the last 2 minutes
+    const actionKey = `EXOTEL_VOICE_${eventType}`;
+    const recentDup = await prisma.auditLog.findFirst({
+      where: {
+        entityType: 'ExotelVoiceCall',
+        entityId: bookingId,
+        action: actionKey,
+        createdAt: { gte: new Date(Date.now() - 2 * 60 * 1000) },
+      },
+    });
+    if (recentDup) {
+      return { dispatched: false, reason: `Deduplicated ${actionKey} for booking ${bookingId}` };
+    }
+
+    const booking = await prisma.booking.findUnique({
+      where: { id: bookingId },
+      include: {
+        customer: {
+          include: {
+            user: { select: { id: true, fullName: true, phone: true } },
+          },
+        },
+        assignedDriver: {
+          include: {
+            user: { select: { fullName: true, phone: true } },
+            vehicles: {
+              where: { deletedAt: null },
+              select: { category: true, plateNumber: true },
+              take: 1,
+            },
+          },
+        },
+        tripEvents: {
+          where: { type: 'BOOKING_CREATED' },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
+      },
+    });
+
+    if (!booking) {
+      return { dispatched: false, reason: 'Booking not found' };
+    }
+
+    const createdPayload = (booking.tripEvents?.[0]?.payloadJson as any) || {};
+    const rawCustomerPhone =
+      booking.customer?.user?.phone || createdPayload.passengerPhone || '';
+    const dialNumber = formatExotelDialNumber(rawCustomerPhone);
+
+    if (!dialNumber) {
+      return { dispatched: false, reason: 'Invalid customer phone number' };
+    }
+
+    const phone10 = dialNumber.slice(-10);
+    const savedPref = (booking.customer?.savedAddresses as any)?.preferredLanguage;
+    const langCode = normalizePreferredLanguage(preferredLanguageOverride || savedPref);
+    const langName = getVoiceLanguageName(langCode);
+
+    const customerName =
+      (createdPayload.passengerName && String(createdPayload.passengerName).trim()) ||
+      (booking.customer?.user?.fullName &&
+      booking.customer.user.fullName !== 'Kandy Customer' &&
+      booking.customer.user.fullName !== 'Valued Customer'
+        ? booking.customer.user.fullName.trim()
+        : 'Valued Guest');
+
+    const vehicleCategory = String(
+      createdPayload.selectedVehicleName ||
+        createdPayload.fleetName ||
+        createdPayload.category ||
+        booking.assignedDriver?.vehicles?.[0]?.category ||
+        'Cab'
+    );
+
+    const driverName = booking.assignedDriver?.user?.fullName || 'Your Kandy Cabs Chauffeur';
+    const plateNumber = booking.assignedDriver?.vehicles?.[0]?.plateNumber || 'Assigned Vehicle';
+    const bookingRef = booking.humanReadableRef || booking.id;
+    const contextId = `kc_${eventType.slice(0, 4).toLowerCase()}_${Date.now()}_${phone10.slice(-4)}`;
+
+    const context: VoiceCallContext = {
+      contextId,
+      bookingId: booking.id,
+      bookingRef,
+      customerPhone: `+91${phone10}`,
+      phone10,
+      event_type: eventType,
+      preferred_language: langName,
+      preferred_language_code: langCode,
+      customer_name: customerName,
+      trip_type: String(booking.tripType || 'ONEWAY'),
+      pickup_address: shortLocation(booking.pickupAddress),
+      drop_address: shortLocation(booking.dropAddress),
+      scheduled_time: formatScheduledTimeForVoice(booking.scheduledAt),
+      vehicle_category: vehicleCategory,
+      driver_name: driverName,
+      vehicle_model: vehicleCategory,
+      plate_number: plateNumber,
+      trip_otp: String(booking.pickupOtp || ''),
+      cancellation_reason: cancellationReason ? String(cancellationReason).trim() : '',
+      refund_amount:
+        typeof refundAmount === 'number' && refundAmount > 0 ? `₹${Math.round(refundAmount)}` : '',
+      support_phone: '+91 90080 90090',
+      createdAt: new Date().toISOString(),
+    };
+
+    await saveVoiceContext(context);
+
+    // Log audit entry early (acts as idempotency lock across concurrent calls)
+    const auditLog = await prisma.auditLog.create({
+      data: {
+        actorUserId: booking.customer?.user?.id || null,
+        action: actionKey,
+        entityType: 'ExotelVoiceCall',
+        entityId: booking.id,
+        reason: JSON.stringify({
+          contextId,
+          bookingRef,
+          to: dialNumber,
+          preferredLanguage: langName,
+          preferredLanguageCode: langCode,
+          status: 'INITIATING',
+        }),
+      },
+    });
+
+    const exotelUrl = `https://${cfg.subdomain}/v1/Accounts/${cfg.accountSid}/Calls/connect.json`;
+    const flowUrl = `http://${cfg.flowHost}/${cfg.accountSid}/exoml/start_voice/${cfg.voicebotAppId}`;
+
+    const form = new URLSearchParams();
+    form.set('From', dialNumber);
+    form.set('CallerId', cfg.callerId);
+    form.set('Url', flowUrl);
+    form.set('CallType', 'trans');
+    form.set('CustomField', contextId);
+    form.set('StatusCallback', `${cfg.apiPublicUrl}/api/webhooks/exotel/status`);
+    form.append('StatusCallbackEvents[0]', 'terminal');
+
+    const authHeader = Buffer.from(`${cfg.apiKey}:${cfg.apiToken}`).toString('base64');
+
+    const res = await fetch(exotelUrl, {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${authHeader}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: form.toString(),
+      cache: 'no-store',
+    });
+
+    const responseText = await res.text();
+    let parsed: any = null;
+    try {
+      parsed = JSON.parse(responseText);
+    } catch {
+      parsed = { raw: responseText };
+    }
+
+    const callSid: string | null = parsed?.Call?.Sid || null;
+    if (callSid) {
+      await attachCallSidToContext(contextId, callSid);
+    }
+
+    await prisma.auditLog.update({
+      where: { id: auditLog.id },
+      data: {
+        reason: JSON.stringify({
+          contextId,
+          callSid,
+          bookingRef,
+          to: dialNumber,
+          callerId: cfg.callerId,
+          appId: cfg.voicebotAppId,
+          preferredLanguage: langName,
+          preferredLanguageCode: langCode,
+          httpStatus: res.status,
+          ok: res.ok,
+          exotelStatus: parsed?.Call?.Status || (res.ok ? 'queued' : 'failed'),
+          errorMessage: !res.ok ? parsed?.RestException?.Message || responseText.slice(0, 250) : undefined,
+        }),
+      },
+    }).catch(() => {});
+
+    if (!res.ok) {
+      console.warn('[ExotelVoice] Call API returned non-OK:', res.status, responseText);
+      return {
+        dispatched: false,
+        reason: parsed?.RestException?.Message || `Exotel HTTP ${res.status}`,
+        callSid,
+        contextId,
+      };
+    }
+
+    return { dispatched: true, callSid, contextId };
+  } catch (err: any) {
+    console.warn('[ExotelVoice] Failed triggering reminder call:', err?.message || err);
+    return { dispatched: false, reason: err?.message || 'Unexpected error' };
+  }
+}

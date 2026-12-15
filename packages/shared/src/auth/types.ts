@@ -14,6 +14,7 @@ export interface UserProfile {
   id: string;
   phone: string;
   fullName: string;
+  preferredLanguage?: string | null;
   roles: UserRole[];
   createdAt: string | Date;
   customer?: {

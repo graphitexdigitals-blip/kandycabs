@@ -22,6 +22,9 @@ driver-app ─┘
 - [cms/blog-seo.md](cms/blog-seo.md): Admin CMS, blog engine, sitemap & SEO schema
 
 ## Change log
+- **2026-12-15: Exotel AI Voice Reminders & Preferred Language Sync.**
+  - Added `apps/api/lib/exotel-voice.ts` and public `/api/webhooks/exotel/*` routes (`ride-context`, `voicebot-url`, `status`) to trigger automated Exotel Voice Agent calls (`Kandy Cabs Bot`) on booking confirmation, cancellation, and trip start in `en`, `kn`, or `hi`.
+  - Synced `preferredLanguage` (`Customer.savedAddresses.preferredLanguage`) across auth (`/api/web/auth/*`), booking creation (mobile, web, admin), and admin customer lookup. See [api/routes.md](api/routes.md) and [main/setup.md](main/setup.md).
 - **2026-12-02: Admin Customers Directory.**
   - Added `GET /api/admin/customers` (`apps/api/app/api/admin/customers/route.ts`) and Admin `/customers` page (`apps/admin/app/customers/page.tsx`) to view all logged-in/registered customers, contact details, language, active device sessions, and booking totals.
 - **2026-11-29: Blog & SEO CMS Implemented (Approach B).**
