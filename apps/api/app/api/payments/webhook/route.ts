@@ -97,7 +97,15 @@ export async function POST(req: NextRequest) {
       }
 
       // Atomically update Payment, Booking status, TripEvent, and AuditLog
-      await prisma.$transaction(async (tx) => {
+      const didTransition = await prisma.$transaction(async (tx) => {
+        const freshPayment = await tx.payment.findUnique({
+          where: { id: paymentRecord.id },
+          select: { status: true },
+        });
+        if (freshPayment?.status === PaymentStatus.PAID) {
+          return false;
+        }
+
         // 1. Update Payment status
         await tx.payment.update({
           where: { id: paymentRecord.id },
@@ -143,13 +151,15 @@ export async function POST(req: NextRequest) {
             reason: `Webhook ${event} verified payment for booking ${paymentRecord.booking.humanReadableRef}. Razorpay Payment ID: ${paymentId}`,
           },
         });
+
+        return true;
       }, {
         maxWait: 10000,
         timeout: 25000,
       });
 
-      console.log(`✅ Payment ${paymentRecord.id} verified and marked as PAID via webhook`);
-      if (paymentRecord.booking.advancePaymentStatus !== PaymentStatus.PAID) {
+      if (didTransition && paymentRecord.booking.advancePaymentStatus !== PaymentStatus.PAID) {
+        console.log(`✅ Payment ${paymentRecord.id} verified and marked as PAID via webhook`);
         triggerExotelVoiceReminder({
           eventType: 'BOOKING_CONFIRMED',
           bookingId: paymentRecord.bookingId,

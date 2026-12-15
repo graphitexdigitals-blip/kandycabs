@@ -210,7 +210,13 @@ export async function POST(req: NextRequest) {
         : advanceAmount;
 
     // Update in transaction
-    const updated = await prisma.$transaction(async (tx) => {
+    const { updated, newlyPaidAdvance } = await prisma.$transaction(async (tx) => {
+      const freshBooking = await tx.booking.findUnique({
+        where: { id: targetBooking.id },
+        select: { advancePaymentStatus: true },
+      });
+      const wasAdvancePaid = freshBooking?.advancePaymentStatus === PaymentStatus.PAID;
+
       // 1. Update booking payment statuses and unhide pre-checkout drafts once paid
       const bookingUpdateData: any = {
         deletedAt: null,
@@ -285,13 +291,14 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      return b;
+      return {
+        updated: b,
+        newlyPaidAdvance:
+          !wasAdvancePaid && (paymentType === 'ADVANCE' || paymentType === 'FULL'),
+      };
     });
 
-    if (
-      (paymentType === 'ADVANCE' || paymentType === 'FULL') &&
-      targetBooking.advancePaymentStatus !== PaymentStatus.PAID
-    ) {
+    if (newlyPaidAdvance) {
       triggerExotelVoiceReminder({
         eventType: 'BOOKING_CONFIRMED',
         bookingId: targetBooking.id,

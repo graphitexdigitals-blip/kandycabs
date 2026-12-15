@@ -38,6 +38,11 @@ export interface VoiceCallContext {
   vehicle_model: string;
   plate_number: string;
   trip_otp: string;
+  total_fare: string;
+  advance_paid: string;
+  balance_due: string;
+  distance_km: string;
+  passengers: string;
   cancellation_reason: string;
   refund_amount: string;
   support_phone: string;
@@ -46,6 +51,13 @@ export interface VoiceCallContext {
 
 const CONTEXT_SETTING_KEY = 'exotel_voice_contexts';
 const MAX_STORED_CONTEXTS = 100;
+
+const globalForExotelLock = globalThis as unknown as {
+  __kandyExotelCallLock?: Map<string, number>;
+};
+const inFlightCallLock =
+  globalForExotelLock.__kandyExotelCallLock ||
+  (globalForExotelLock.__kandyExotelCallLock = new Map<string, number>());
 
 function readEnvFileValues(): Record<string, string> {
   const candidates = [
@@ -301,12 +313,19 @@ export async function triggerExotelVoiceReminder(params: {
   try {
     const { eventType, bookingId, preferredLanguageOverride, cancellationReason, refundAmount } = params;
 
-    // Deduplicate identical reminder calls (24h for successful BOOKING_CONFIRMED, 2m otherwise)
+    // Synchronous lock before any await prevents concurrent verify + webhook races from dialing twice
+    const dedupMs = eventType === 'BOOKING_CONFIRMED' ? 24 * 60 * 60 * 1000 : 2 * 60 * 1000;
+    const memKey = `${eventType}:${bookingId}`;
+    const nowMs = Date.now();
+    const prevLockedAt = inFlightCallLock.get(memKey);
+    if (prevLockedAt && nowMs - prevLockedAt < dedupMs) {
+      return { dispatched: false, reason: `In-memory lock active for ${memKey}` };
+    }
+    inFlightCallLock.set(memKey, nowMs);
+
+    // Deduplicate identical reminder calls across restarts (24h for BOOKING_CONFIRMED, 2m otherwise)
     const actionKey = `EXOTEL_VOICE_${eventType}`;
-    const dedupSince =
-      eventType === 'BOOKING_CONFIRMED'
-        ? new Date(Date.now() - 24 * 60 * 60 * 1000)
-        : new Date(Date.now() - 2 * 60 * 1000);
+    const dedupSince = new Date(nowMs - dedupMs);
     const recentDup = await prisma.auditLog.findFirst({
       where: {
         entityType: 'ExotelVoiceCall',
@@ -349,11 +368,13 @@ export async function triggerExotelVoiceReminder(params: {
     });
 
     if (!booking) {
+      inFlightCallLock.delete(memKey);
       return { dispatched: false, reason: 'Booking not found' };
     }
 
     // Never place a booking-confirmation call while advance payment is still pending
     if (eventType === 'BOOKING_CONFIRMED' && booking.advancePaymentStatus !== 'PAID') {
+      inFlightCallLock.delete(memKey);
       return {
         dispatched: false,
         reason: `Skipped BOOKING_CONFIRMED call because advancePaymentStatus is ${booking.advancePaymentStatus}`,
@@ -366,6 +387,7 @@ export async function triggerExotelVoiceReminder(params: {
     const dialNumber = formatExotelDialNumber(rawCustomerPhone);
 
     if (!dialNumber) {
+      inFlightCallLock.delete(memKey);
       return { dispatched: false, reason: 'Invalid customer phone number' };
     }
 
@@ -414,6 +436,14 @@ export async function triggerExotelVoiceReminder(params: {
       vehicle_model: vehicleCategory,
       plate_number: plateNumber,
       trip_otp: String(booking.pickupOtp || ''),
+      total_fare: booking.estimatedFare ? `₹${Math.round(Number(booking.estimatedFare))}` : '',
+      advance_paid: booking.advanceAmount ? `₹${Math.round(Number(booking.advanceAmount))}` : '',
+      balance_due:
+        Number(booking.balanceAmount || 0) > 0
+          ? `₹${Math.round(Number(booking.balanceAmount))}`
+          : '₹0 (Fully Paid)',
+      distance_km: booking.distanceKm ? `${Math.round(Number(booking.distanceKm))} km` : '',
+      passengers: createdPayload.passengers ? String(createdPayload.passengers) : '',
       cancellation_reason: cancellationReason ? String(cancellationReason).trim() : '',
       refund_amount:
         typeof refundAmount === 'number' && refundAmount > 0 ? `₹${Math.round(refundAmount)}` : '',
@@ -499,6 +529,7 @@ export async function triggerExotelVoiceReminder(params: {
     }).catch(() => {});
 
     if (!res.ok) {
+      inFlightCallLock.delete(memKey);
       console.warn('[ExotelVoice] Call API returned non-OK:', res.status, responseText);
       return {
         dispatched: false,
@@ -510,6 +541,7 @@ export async function triggerExotelVoiceReminder(params: {
 
     return { dispatched: true, callSid, contextId };
   } catch (err: any) {
+    inFlightCallLock.delete(`${params.eventType}:${params.bookingId}`);
     console.warn('[ExotelVoice] Failed triggering reminder call:', err?.message || err);
     return { dispatched: false, reason: err?.message || 'Unexpected error' };
   }
