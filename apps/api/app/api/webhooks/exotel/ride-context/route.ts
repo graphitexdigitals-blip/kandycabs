@@ -86,6 +86,8 @@ async function handleLookup(req: NextRequest) {
         passengers: ctx.passengers,
         cancellation_reason: ctx.cancellation_reason,
         refund_amount: ctx.refund_amount,
+        refund_timeline: ctx.refund_timeline,
+        refund_message: ctx.refund_message,
         support_phone: ctx.support_phone,
       },
       { status: 200 }

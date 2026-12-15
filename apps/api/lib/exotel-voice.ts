@@ -45,6 +45,8 @@ export interface VoiceCallContext {
   passengers: string;
   cancellation_reason: string;
   refund_amount: string;
+  refund_timeline: string;
+  refund_message: string;
   support_phone: string;
   createdAt: string;
 }
@@ -447,6 +449,12 @@ export async function triggerExotelVoiceReminder(params: {
       cancellation_reason: cancellationReason ? String(cancellationReason).trim() : '',
       refund_amount:
         typeof refundAmount === 'number' && refundAmount > 0 ? `₹${Math.round(refundAmount)}` : '',
+      refund_timeline:
+        typeof refundAmount === 'number' && refundAmount > 0 ? '24 to 48 hours' : '',
+      refund_message:
+        typeof refundAmount === 'number' && refundAmount > 0
+          ? `Your refund of ₹${Math.round(refundAmount)} will be processed within 24 to 48 hours to your original payment method.`
+          : '',
       support_phone: '+91 90080 90090',
       createdAt: new Date().toISOString(),
     };
