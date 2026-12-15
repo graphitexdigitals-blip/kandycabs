@@ -5,6 +5,7 @@ import { getAdminSession } from '@/lib/auth';
 import { resolveImageUrlAsync } from '@/lib/resolveImageUrl';
 import { isBookingPhoneReleased } from '@/lib/phoneRelease';
 import { geocodeAddressServer, resolveStopsCoordinates } from '@/lib/geocode';
+import { triggerExotelVoiceReminder } from '@/lib/exotel-voice';
 
 export const dynamic = 'force-dynamic';
 
@@ -420,6 +421,13 @@ export async function PATCH(
 
       return b;
     });
+
+    if (isAdvanceStatusChanged && advancePaymentStatus === PaymentStatus.PAID) {
+      triggerExotelVoiceReminder({
+        eventType: 'BOOKING_CONFIRMED',
+        bookingId: id,
+      }).catch(() => {});
+    }
 
     return NextResponse.json(
       {

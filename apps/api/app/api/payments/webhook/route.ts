@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { prisma } from '@kandy-cabs/db';
 import { BookingStatus, PaymentStatus } from '@kandy-cabs/shared';
+import { triggerExotelVoiceReminder } from '@/lib/exotel-voice';
 
 export const dynamic = 'force-dynamic';
 
@@ -147,6 +148,12 @@ export async function POST(req: NextRequest) {
       });
 
       console.log(`✅ Payment ${paymentRecord.id} verified and marked as PAID via webhook`);
+      if (paymentRecord.booking.advancePaymentStatus !== PaymentStatus.PAID) {
+        triggerExotelVoiceReminder({
+          eventType: 'BOOKING_CONFIRMED',
+          bookingId: paymentRecord.bookingId,
+        }).catch(() => {});
+      }
       return NextResponse.json({
         success: true,
         received: true,

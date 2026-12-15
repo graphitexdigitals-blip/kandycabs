@@ -391,11 +391,13 @@ export async function POST(req: NextRequest) {
       },
       { status: 201 }
     );
-    triggerExotelVoiceReminder({
-      eventType: 'BOOKING_CONFIRMED',
-      bookingId: newBooking.id,
-      preferredLanguageOverride: preferredLanguage,
-    }).catch(() => {});
+    if (newBooking.advancePaymentStatus === PaymentStatus.PAID) {
+      triggerExotelVoiceReminder({
+        eventType: 'BOOKING_CONFIRMED',
+        bookingId: newBooking.id,
+        preferredLanguageOverride: preferredLanguage,
+      }).catch(() => {});
+    }
     return setCorsHeaders(response);
   } catch (error: any) {
     console.error('Error in POST /api/customer/bookings:', error);

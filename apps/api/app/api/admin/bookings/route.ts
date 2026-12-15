@@ -619,11 +619,13 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    triggerExotelVoiceReminder({
-      eventType: 'BOOKING_CONFIRMED',
-      bookingId: newBooking.id,
-      preferredLanguageOverride: preferredLanguage,
-    }).catch(() => {});
+    if (isAdvancePaid) {
+      triggerExotelVoiceReminder({
+        eventType: 'BOOKING_CONFIRMED',
+        bookingId: newBooking.id,
+        preferredLanguageOverride: preferredLanguage,
+      }).catch(() => {});
+    }
 
     return NextResponse.json(
       {

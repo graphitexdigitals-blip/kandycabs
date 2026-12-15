@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { prisma } from '@kandy-cabs/db';
 import { PaymentType, PaymentStatus, BookingStatus } from '@kandy-cabs/shared';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
+import { triggerExotelVoiceReminder } from '@/lib/exotel-voice';
 
 export const dynamic = 'force-dynamic';
 
@@ -285,6 +286,16 @@ export async function POST(req: NextRequest) {
 
       return b;
     });
+
+    if (
+      (paymentType === 'ADVANCE' || paymentType === 'FULL') &&
+      targetBooking.advancePaymentStatus !== PaymentStatus.PAID
+    ) {
+      triggerExotelVoiceReminder({
+        eventType: 'BOOKING_CONFIRMED',
+        bookingId: targetBooking.id,
+      }).catch(() => {});
+    }
 
     if (isBrowserNavigation) {
       const html = `<!DOCTYPE html>

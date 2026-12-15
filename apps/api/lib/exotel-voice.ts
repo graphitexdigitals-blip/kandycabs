@@ -301,14 +301,21 @@ export async function triggerExotelVoiceReminder(params: {
   try {
     const { eventType, bookingId, preferredLanguageOverride, cancellationReason, refundAmount } = params;
 
-    // Deduplicate identical reminder calls fired within the last 2 minutes
+    // Deduplicate identical reminder calls (24h for successful BOOKING_CONFIRMED, 2m otherwise)
     const actionKey = `EXOTEL_VOICE_${eventType}`;
+    const dedupSince =
+      eventType === 'BOOKING_CONFIRMED'
+        ? new Date(Date.now() - 24 * 60 * 60 * 1000)
+        : new Date(Date.now() - 2 * 60 * 1000);
     const recentDup = await prisma.auditLog.findFirst({
       where: {
         entityType: 'ExotelVoiceCall',
         entityId: bookingId,
         action: actionKey,
-        createdAt: { gte: new Date(Date.now() - 2 * 60 * 1000) },
+        createdAt: { gte: dedupSince },
+        NOT: {
+          reason: { contains: '"ok":false' },
+        },
       },
     });
     if (recentDup) {
@@ -343,6 +350,14 @@ export async function triggerExotelVoiceReminder(params: {
 
     if (!booking) {
       return { dispatched: false, reason: 'Booking not found' };
+    }
+
+    // Never place a booking-confirmation call while advance payment is still pending
+    if (eventType === 'BOOKING_CONFIRMED' && booking.advancePaymentStatus !== 'PAID') {
+      return {
+        dispatched: false,
+        reason: `Skipped BOOKING_CONFIRMED call because advancePaymentStatus is ${booking.advancePaymentStatus}`,
+      };
     }
 
     const createdPayload = (booking.tripEvents?.[0]?.payloadJson as any) || {};

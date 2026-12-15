@@ -17,10 +17,7 @@ import { geocodeAddressServer, resolveStopsCoordinates } from '@/lib/geocode';
 import { resolveCustomerSession } from '@/lib/auth';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 import { recordCouponUsage } from '@/lib/couponStore';
-import {
-  syncCustomerPreferredLanguage,
-  triggerExotelVoiceReminder,
-} from '@/lib/exotel-voice';
+import { syncCustomerPreferredLanguage } from '@/lib/exotel-voice';
 
 export const dynamic = 'force-dynamic';
 
@@ -460,11 +457,6 @@ export async function POST(req: NextRequest) {
       },
       { status: 201 }
     );
-    triggerExotelVoiceReminder({
-      eventType: 'BOOKING_CONFIRMED',
-      bookingId: newBooking.id,
-      preferredLanguageOverride: preferredLanguage,
-    }).catch(() => {});
     return setCorsHeaders(response);
   } catch (error: any) {
     console.error('Error in POST /api/customer/bookings:', error);

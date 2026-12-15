@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
 import { verifyAuthToken, PaymentType, PaymentStatus, BookingStatus } from '@kandy-cabs/shared';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
+import { triggerExotelVoiceReminder } from '@/lib/exotel-voice';
 
 export const dynamic = 'force-dynamic';
 
@@ -166,6 +167,10 @@ export async function POST(
       message: `Advance payment of ₹${advanceAmount.toLocaleString('en-IN')} received successfully!`,
       advancePaymentStatus: PaymentStatus.PAID,
     });
+    triggerExotelVoiceReminder({
+      eventType: 'BOOKING_CONFIRMED',
+      bookingId: id,
+    }).catch(() => {});
     return setCorsHeaders(res);
   } catch (error: any) {
     console.error('Error in POST /api/customer/bookings/[id]/pay-advance:', error);
