@@ -243,6 +243,15 @@ export async function POST(req: NextRequest) {
     const isPayOnApproval = Boolean(paymentMode === 'PAY_ON_APPROVAL' || body.isFleetApprovalRequired || category === VehicleCategory.TEMPO_TRAVELER || category === 'TEMPO_TRAVELER' || category === 'URBANIA');
     const isFullPayment = paymentMode === 'FULL';
 
+    // Require Razorpay payment confirmation for online website bookings
+    if (!isPayOnDrop && !isPayOnApproval && !razorpayPaymentId) {
+      const res = NextResponse.json(
+        { success: false, message: 'Online payment must be completed before booking the ride' },
+        { status: 400 }
+      );
+      return setCorsHeaders(res);
+    }
+
     // Honor exact quoted total fare and advance amount from the Review screen if provided
     const effectiveTotalFare = (typeof body.exactTotalFare === 'number' && body.exactTotalFare > 0)
       ? Number(body.exactTotalFare)
@@ -295,7 +304,7 @@ export async function POST(req: NextRequest) {
           type: PaymentType.ADVANCE,
           amount: advanceAmount,
           razorpayOrderId: orderRef,
-          razorpayPaymentId: razorpayPaymentId || (isPayOnDrop ? `pay_cash_${Date.now()}` : isPayOnApproval ? `pay_pending_approval_${Date.now()}` : `pay_mock_${Date.now()}`),
+          razorpayPaymentId: razorpayPaymentId || (isPayOnDrop ? `pay_cash_${Date.now()}` : `pay_pending_approval_${Date.now()}`),
           status: advancePaymentStatus,
           verifiedAt: (isPayOnDrop || isPayOnApproval) ? null : new Date(),
         },

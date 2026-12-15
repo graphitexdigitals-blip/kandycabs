@@ -109,10 +109,11 @@ export async function POST(req: NextRequest) {
           },
         });
 
-        // 2. Update Booking status to PENDING_ADMIN and advance status to PAID
+        // 2. Update Booking status to PENDING_ADMIN, advance status to PAID, and make active
         await tx.booking.update({
           where: { id: paymentRecord.bookingId },
           data: {
+            deletedAt: null,
             advancePaymentStatus: PaymentStatus.PAID,
             status: BookingStatus.PENDING_ADMIN,
           },

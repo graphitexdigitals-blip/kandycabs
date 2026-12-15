@@ -211,8 +211,9 @@ export async function POST(req: NextRequest) {
 
     // Update in transaction
     const updated = await prisma.$transaction(async (tx) => {
-      // 1. Update booking payment statuses
+      // 1. Update booking payment statuses and unhide pre-checkout drafts once paid
       const bookingUpdateData: any = {
+        deletedAt: null,
         status:
           (targetBooking.status as any) === 'DRAFT'
             ? BookingStatus.PENDING_ADMIN

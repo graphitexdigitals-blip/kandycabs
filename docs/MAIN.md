@@ -24,6 +24,7 @@ driver-app ─┘
 ## Change log
 - **2026-12-15: Exotel AI Voice Reminders & Preferred Language Sync.**
   - Added `apps/api/lib/exotel-voice.ts` and public `/api/webhooks/exotel/*` routes (`ride-context`, `voicebot-url`, `status`) to trigger automated Exotel Voice Agent calls (`Kandy Cabs Bot`) once payment is confirmed (`PAID` via `/api/payments/verify`, `/api/payments/webhook`, `pay-advance`, paid bookings, or Admin payment update), on cancellation, and on trip start in `en`, `kn`, or `hi`.
+  - Online Razorpay checkouts (`POST /api/customer/bookings`) stay hidden (`deletedAt != null`) until verified in `/api/payments/verify` or `/api/payments/webhook`, and unpaid abandoned checkouts are filtered from Admin and Customer booking lists.
   - Synced `preferredLanguage` (`Customer.savedAddresses.preferredLanguage`) across auth (`/api/web/auth/*`), booking creation (mobile, web, admin), and admin customer lookup. See [api/routes.md](api/routes.md) and [main/setup.md](main/setup.md).
 - **2026-12-02: Admin Customers Directory.**
   - Added `GET /api/admin/customers` (`apps/api/app/api/admin/customers/route.ts`) and Admin `/customers` page (`apps/admin/app/customers/page.tsx`) to view all logged-in/registered customers, contact details, language, active device sessions, and booking totals.

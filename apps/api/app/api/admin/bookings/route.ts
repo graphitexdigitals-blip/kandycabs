@@ -45,6 +45,20 @@ export async function GET(req: NextRequest) {
 
     const where: any = {
       deletedAt: null,
+      NOT: {
+        AND: [
+          { advancePaymentStatus: PaymentStatus.PENDING },
+          {
+            payments: {
+              some: {
+                status: PaymentStatus.PENDING,
+                razorpayPaymentId: null,
+                NOT: { razorpayOrderId: { startsWith: 'admin_order_' } },
+              },
+            },
+          },
+        ],
+      },
     };
 
     if (statusParam && statusParam !== 'ALL') {

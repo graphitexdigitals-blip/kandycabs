@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
-import { verifyAuthToken, BookingStatus, UserRole } from '@kandy-cabs/shared';
+import { verifyAuthToken, BookingStatus, PaymentStatus, UserRole } from '@kandy-cabs/shared';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 import { resolveCustomerSession } from '@/lib/auth';
 import { resolveStoredAssetUrl } from '@/lib/supabase-storage';
@@ -90,6 +90,20 @@ export async function GET(req: NextRequest) {
     const where: any = {
       customerId: { in: customerIds },
       deletedAt: null,
+      NOT: {
+        AND: [
+          { advancePaymentStatus: PaymentStatus.PENDING },
+          {
+            payments: {
+              some: {
+                status: PaymentStatus.PENDING,
+                razorpayPaymentId: null,
+                NOT: { razorpayOrderId: { startsWith: 'admin_order_' } },
+              },
+            },
+          },
+        ],
+      },
     };
 
     if (category === 'ACTIVE') {

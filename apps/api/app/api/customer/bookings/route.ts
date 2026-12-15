@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import crypto from 'crypto';
 import { prisma } from '@kandy-cabs/db';
 import {
   verifyAuthToken,
@@ -17,7 +18,10 @@ import { geocodeAddressServer, resolveStopsCoordinates } from '@/lib/geocode';
 import { resolveCustomerSession } from '@/lib/auth';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 import { recordCouponUsage } from '@/lib/couponStore';
-import { syncCustomerPreferredLanguage } from '@/lib/exotel-voice';
+import {
+  syncCustomerPreferredLanguage,
+  triggerExotelVoiceReminder,
+} from '@/lib/exotel-voice';
 
 export const dynamic = 'force-dynamic';
 
@@ -294,6 +298,32 @@ export async function POST(req: NextRequest) {
     const isPayOnApproval = Boolean(paymentMode === 'PAY_ON_APPROVAL' || body.isFleetApprovalRequired || category === VehicleCategory.TEMPO_TRAVELER || category === 'TEMPO_TRAVELER' || category === 'URBANIA');
     const isFullPayment = paymentMode === 'FULL';
 
+    // Check if an already-verified Razorpay payment signature was passed directly
+    let isPreVerifiedOnlinePayment = false;
+    const rawRzpSignature = typeof body.razorpaySignature === 'string' ? body.razorpaySignature : typeof body.razorpay_signature === 'string' ? body.razorpay_signature : '';
+    if (!isPayOnDrop && !isPayOnApproval && razorpayPaymentId && orderRef && rawRzpSignature) {
+      const keySecret = process.env.RAZORPAY_KEY_SECRET || (process.env.NODE_ENV !== 'production' ? 'R4sQSwIabpMLcZhmJy7cMRPf' : '');
+      if (keySecret) {
+        try {
+          const expectedSig = crypto
+            .createHmac('sha256', keySecret)
+            .update(`${orderRef}|${razorpayPaymentId}`)
+            .digest('hex');
+          const sigBuf = Buffer.from(rawRzpSignature, 'utf8');
+          const expBuf = Buffer.from(expectedSig, 'utf8');
+          if (sigBuf.length === expBuf.length) {
+            isPreVerifiedOnlinePayment = crypto.timingSafeEqual(sigBuf, expBuf);
+          }
+        } catch {
+          isPreVerifiedOnlinePayment = false;
+        }
+      }
+    }
+
+    // Online Razorpay checkouts created BEFORE payment completes remain hidden (deletedAt != null)
+    // until /api/payments/verify or /api/payments/webhook confirms payment.
+    const isPendingOnlineCheckout = !isPayOnDrop && !isPayOnApproval && !isPreVerifiedOnlinePayment;
+
     // Honor exact quoted total fare and advance amount from the Review screen if provided
     const effectiveTotalFare = (typeof body.exactTotalFare === 'number' && body.exactTotalFare > 0)
       ? Number(body.exactTotalFare)
@@ -303,7 +333,8 @@ export async function POST(req: NextRequest) {
     if (!isPayOnDrop && !isFullPayment && typeof body.exactAdvanceAmount === 'number' && body.exactAdvanceAmount > 0) {
       advanceAmount = Number(body.exactAdvanceAmount);
     }
-    const advancePaymentStatus = PaymentStatus.PENDING;
+    const advancePaymentStatus = isPreVerifiedOnlinePayment ? PaymentStatus.PAID : PaymentStatus.PENDING;
+    const balancePaymentStatus = isPreVerifiedOnlinePayment && isFullPayment ? PaymentStatus.PAID : PaymentStatus.PENDING;
     const balanceAmount = isPayOnDrop ? effectiveTotalFare : isFullPayment ? 0 : Math.max(0, effectiveTotalFare - advanceAmount);
 
     const humanReadableRef = generateBookingReference();
@@ -311,7 +342,7 @@ export async function POST(req: NextRequest) {
 
     // 4. Atomic Database Transaction
     const newBooking = await prisma.$transaction(async (tx) => {
-      // 1. Create Booking
+      // 1. Create Booking (hidden via deletedAt until payment verified for online checkouts)
       const booking = await tx.booking.create({
         data: {
           humanReadableRef,
@@ -327,10 +358,11 @@ export async function POST(req: NextRequest) {
           distanceKm: (typeof body.exactDistanceKm === 'number' && body.exactDistanceKm > 0) ? body.exactDistanceKm : pricing.billableDistanceKm,
           estimatedFare: effectiveTotalFare,
           advanceAmount: advanceAmount,
-          advancePaymentStatus: PaymentStatus.PENDING,
+          advancePaymentStatus,
           balanceAmount: balanceAmount,
-          balancePaymentStatus: PaymentStatus.PENDING,
+          balancePaymentStatus,
           status: BookingStatus.PENDING_ADMIN,
+          deletedAt: isPendingOnlineCheckout ? new Date() : null,
           pickupOtp,
           customerLocationSharingEnabled: true,
           driverAllowance: typeof pricing.driverAllowance === 'number' ? pricing.driverAllowance : 0.0,
@@ -349,8 +381,8 @@ export async function POST(req: NextRequest) {
           amount: advanceAmount,
           razorpayOrderId: orderRef,
           razorpayPaymentId: razorpayPaymentId || (isPayOnDrop ? `pay_cash_${Date.now()}` : isPayOnApproval ? `pay_pending_approval_${Date.now()}` : null),
-          status: PaymentStatus.PENDING,
-          verifiedAt: null,
+          status: advancePaymentStatus,
+          verifiedAt: isPreVerifiedOnlinePayment ? new Date() : null,
         },
       });
 
@@ -439,7 +471,9 @@ export async function POST(req: NextRequest) {
           entityId: booking.id,
           reason: isPayOnApproval
             ? `Customer requested booking for ${category} (${tripType}${flightNumber ? `, Flight ${flightNumber}` : ''}) for ${passengerCount} travellers. Fleet availability verification required; ₹${pricing.advanceAmount} advance payment deferred until Admin approval.`
-            : `Customer booked ${category} (${tripType}${flightNumber ? `, Flight ${flightNumber}` : ''}) for ${passengerCount} passengers (${luggageDetails}) with ₹${pricing.advanceAmount} advance paid.`,
+            : isPendingOnlineCheckout
+            ? `Initiated Razorpay checkout (${category}, ${tripType}) for ₹${advanceAmount} advance (awaiting payment verification).`
+            : `Customer booked ${category} (${tripType}${flightNumber ? `, Flight ${flightNumber}` : ''}) for ${passengerCount} passengers (${luggageDetails}) with ₹${advanceAmount} advance paid.`,
         },
       });
 
@@ -453,10 +487,19 @@ export async function POST(req: NextRequest) {
       {
         success: true,
         booking: newBooking,
-        message: 'Booking created successfully and pending admin dispatch',
+        message: isPendingOnlineCheckout
+          ? 'Checkout initiated. Complete payment to confirm booking.'
+          : 'Booking created successfully and pending admin dispatch',
       },
       { status: 201 }
     );
+    if (isPreVerifiedOnlinePayment) {
+      triggerExotelVoiceReminder({
+        eventType: 'BOOKING_CONFIRMED',
+        bookingId: newBooking.id,
+        preferredLanguageOverride: preferredLanguage,
+      }).catch(() => {});
+    }
     return setCorsHeaders(response);
   } catch (error: any) {
     console.error('Error in POST /api/customer/bookings:', error);
