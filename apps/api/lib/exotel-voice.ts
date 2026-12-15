@@ -34,6 +34,7 @@ export interface VoiceCallContext {
   drop_address: string;
   scheduled_time: string;
   vehicle_category: string;
+  driver_assigned: boolean;
   driver_name: string;
   vehicle_model: string;
   plate_number: string;
@@ -414,8 +415,9 @@ export async function triggerExotelVoiceReminder(params: {
         'Cab'
     );
 
-    const driverName = booking.assignedDriver?.user?.fullName || 'Your Kandy Cabs Chauffeur';
-    const plateNumber = booking.assignedDriver?.vehicles?.[0]?.plateNumber || 'Assigned Vehicle';
+    const hasAssignedDriver = Boolean(booking.assignedDriver?.user?.fullName);
+    const driverName = booking.assignedDriver?.user?.fullName?.trim() || '';
+    const plateNumber = booking.assignedDriver?.vehicles?.[0]?.plateNumber || '';
     const bookingRef = booking.humanReadableRef || booking.id;
     const contextId = `kc_${eventType.slice(0, 4).toLowerCase()}_${Date.now()}_${phone10.slice(-4)}`;
 
@@ -434,6 +436,7 @@ export async function triggerExotelVoiceReminder(params: {
       drop_address: shortLocation(booking.dropAddress),
       scheduled_time: formatScheduledTimeForVoice(booking.scheduledAt),
       vehicle_category: vehicleCategory,
+      driver_assigned: hasAssignedDriver,
       driver_name: driverName,
       vehicle_model: vehicleCategory,
       plate_number: plateNumber,

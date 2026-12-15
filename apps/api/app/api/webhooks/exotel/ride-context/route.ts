@@ -75,6 +75,7 @@ async function handleLookup(req: NextRequest) {
         drop_address: ctx.drop_address,
         scheduled_time: ctx.scheduled_time,
         vehicle_category: ctx.vehicle_category,
+        driver_assigned: ctx.driver_assigned,
         driver_name: ctx.driver_name,
         vehicle_model: ctx.vehicle_model,
         plate_number: ctx.plate_number,
