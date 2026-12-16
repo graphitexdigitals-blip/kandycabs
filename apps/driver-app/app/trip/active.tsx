@@ -904,24 +904,29 @@ export default function DriverTripActiveScreen() {
 
             {/* Floating inside map at bottom, to the right of Full Map button */}
             <View style={styles.mapBottomOverlayRow} pointerEvents="box-none">
-              {/* 1. Breakdown Pill (full width on non-One-Way trips where Customer Waiting is hidden) */}
+              {/* 1. Breakdown Pill (full width & centered on non-One-Way trips where Customer Waiting is hidden) */}
               <TouchableOpacity
                 style={
                   isOneWayOnly
                     ? styles.breakdownPillButton
-                    : [styles.breakdownPillButton, { flex: 1, paddingHorizontal: 16 }]
+                    : [styles.breakdownPillButton, { flex: 1, justifyContent: 'center', paddingHorizontal: 16 }]
                 }
                 onPress={handleVehicleBreakdown}
                 activeOpacity={0.82}
               >
-                <Ionicons name="warning" size={14} color="#dc2626" style={{ marginRight: 4 }} />
+                <Ionicons name="warning" size={14} color="#dc2626" style={{ marginRight: 5 }} />
                 <Text
                   style={styles.breakdownPillText}
                   numberOfLines={1}
                 >
                   {t('active_trip.car_breakdown', 'Car Breakdown')}
                 </Text>
-                <Ionicons name="chevron-forward" size={13} color="#64748b" style={{ marginLeft: 'auto' }} />
+                <Ionicons
+                  name="chevron-forward"
+                  size={13}
+                  color="#64748b"
+                  style={isOneWayOnly ? { marginLeft: 'auto' } : { marginLeft: 6 }}
+                />
               </TouchableOpacity>
 
               {/* 2. Customer Waiting + Start Capsule (One-Way trips only) */}
