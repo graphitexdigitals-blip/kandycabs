@@ -316,8 +316,11 @@ export async function triggerExotelVoiceReminder(params: {
   try {
     const { eventType, bookingId, preferredLanguageOverride, cancellationReason, refundAmount } = params;
 
-    // Synchronous lock before any await prevents concurrent verify + webhook races from dialing twice
-    const dedupMs = eventType === 'BOOKING_CONFIRMED' ? 24 * 60 * 60 * 1000 : 2 * 60 * 1000;
+    // Deduplicate reminder calls (24h for BOOKING_CONFIRMED & TRIP_STARTED, 2m otherwise)
+    const dedupMs =
+      eventType === 'BOOKING_CONFIRMED' || eventType === 'TRIP_STARTED'
+        ? 24 * 60 * 60 * 1000
+        : 2 * 60 * 1000;
     const memKey = `${eventType}:${bookingId}`;
     const nowMs = Date.now();
     const prevLockedAt = inFlightCallLock.get(memKey);

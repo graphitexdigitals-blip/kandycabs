@@ -954,6 +954,18 @@ export function UpcomingTripCard({
     try {
       if (trip?.id) {
         await setTripInProcess(trip.id, true);
+        if (
+          trip.status !== 'COMPLETED' &&
+          trip.status !== 'TRIP_COMPLETED' &&
+          trip.status !== 'TRIP_ENDED' &&
+          trip.status !== 'TRIP_STARTED' &&
+          trip.status !== 'DRIVER_EN_ROUTE'
+        ) {
+          driverApiClient.fetch('/api/driver/trip/en-route', {
+            method: 'POST',
+            body: JSON.stringify({ bookingId: trip.id, action: 'START_SLIDE' }),
+          }).catch(() => {});
+        }
       }
       onClose();
       if (onSelectBooking) onSelectBooking(trip.id);

@@ -4,6 +4,7 @@ import { getDriverSession } from '@/lib/driver-auth';
 import { BookingStatus, DriverVerificationStatus } from '@kandy-cabs/shared';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 import { RealtimeEvents } from '@/lib/realtime-events';
+import { triggerExotelVoiceReminder } from '@/lib/exotel-voice';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,6 +54,7 @@ export async function POST(req: NextRequest) {
 
     const isRevert = action === 'NOT_REACHED' || action === 'REVERT' || requestedStatus === BookingStatus.DRIVER_ACCEPTED;
     const isReached = action === 'REACHED';
+    const isStartSlide = action === 'START_SLIDE';
     const targetStatus = isRevert ? BookingStatus.DRIVER_ACCEPTED : BookingStatus.DRIVER_EN_ROUTE;
 
     // Do not downgrade if already TRIP_STARTED or TRIP_COMPLETED
@@ -63,6 +65,20 @@ export async function POST(req: NextRequest) {
     ) {
       const res = NextResponse.json(
         { success: true, message: `Booking is already ${booking.status}`, status: booking.status },
+        { status: 200 }
+      );
+      return setCorsHeaders(res);
+    }
+
+    // Sliding "START TRIP" before vehicle inspection fires the AI voicebot immediately
+    // without advancing status to DRIVER_EN_ROUTE yet (so inspection photos are not skipped).
+    if (isStartSlide) {
+      triggerExotelVoiceReminder({
+        eventType: 'TRIP_STARTED',
+        bookingId,
+      }).catch(() => {});
+      const res = NextResponse.json(
+        { success: true, message: 'Driver start-trip call notification triggered', status: booking.status },
         { status: 200 }
       );
       return setCorsHeaders(res);
@@ -101,6 +117,14 @@ export async function POST(req: NextRequest) {
       bookingId,
       status: targetStatus,
     });
+
+    // Notify customer by AI callbot when driver starts the trip (going en-route to pickup)
+    if (!isRevert && !isReached && booking.status !== BookingStatus.DRIVER_EN_ROUTE) {
+      triggerExotelVoiceReminder({
+        eventType: 'TRIP_STARTED',
+        bookingId,
+      }).catch(() => {});
+    }
 
     const res = NextResponse.json(
       { success: true, message: `Status updated to ${targetStatus}`, status: targetStatus },
