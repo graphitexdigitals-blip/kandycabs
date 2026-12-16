@@ -160,6 +160,8 @@ export async function PATCH(
       stops,
       scheduledAt,
       tripType,
+      bookingMode,
+      packageHours,
       distanceKm,
       estimatedFare,
       notes,
@@ -373,8 +375,8 @@ export async function PATCH(
         }
       }
 
-      // Sync BOOKING_CREATED payloadJson when stops/notes/tripType are edited
-      if (isTripDetailsEdited && (hasStopsUpdate || notes !== undefined || tripType !== undefined)) {
+      // Sync BOOKING_CREATED payloadJson when stops/notes/tripType/bookingMode are edited
+      if (isTripDetailsEdited && (hasStopsUpdate || notes !== undefined || tripType !== undefined || bookingMode !== undefined || packageHours !== undefined)) {
         const createdEvent = currentBooking.tripEvents?.find((e: any) => e.type === 'BOOKING_CREATED');
         if (createdEvent) {
           const existingPayload =
@@ -387,6 +389,8 @@ export async function PATCH(
               payloadJson: {
                 ...existingPayload,
                 ...(tripType !== undefined ? { tripType } : {}),
+                ...(bookingMode !== undefined ? { bookingMode } : {}),
+                ...(packageHours !== undefined ? { packageHours: Number(packageHours) || undefined } : {}),
                 ...(hasStopsUpdate ? { viaStops: resolvedStops, stops: resolvedStops } : {}),
                 ...(notes !== undefined ? { notes: String(notes).trim() || undefined } : {}),
               },

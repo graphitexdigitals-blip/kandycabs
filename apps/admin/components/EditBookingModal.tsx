@@ -48,7 +48,10 @@ function parseInitialStops(booking: any): StopDraft[] {
     .filter((s) => s.label.length > 0);
 }
 
+type AdminTripTab = 'ONEWAY' | 'ROUND' | 'LOCAL' | 'AIRPORT' | 'CORPORATE' | 'TOUR';
+
 export function EditBookingModal({ booking, onClose, onSuccess }: EditBookingModalProps) {
+  const [uiTripTab, setUiTripTab] = useState<AdminTripTab>('ONEWAY');
   const [tripType, setTripType] = useState<TripType>(TripType.ONEWAY);
   const [pickupAddress, setPickupAddress] = useState('');
   const [pickupCoords, setPickupCoords] = useState<{ lat: number; lng: number } | null>(null);
@@ -71,7 +74,27 @@ export function EditBookingModal({ booking, onClose, onSuccess }: EditBookingMod
 
   useEffect(() => {
     if (!booking) return;
-    setTripType((booking.tripType as TripType) || TripType.ONEWAY);
+    const createdEvt = Array.isArray(booking.tripEvents)
+      ? booking.tripEvents.find((e: any) => e.type === 'BOOKING_CREATED')
+      : null;
+    const payload = createdEvt?.payloadJson || {};
+    const rawType = (booking.tripType as TripType) || TripType.ONEWAY;
+    setTripType(rawType);
+
+    if (payload.bookingMode === 'CORPORATE' || payload.corporateMode) {
+      setUiTripTab('CORPORATE');
+    } else if (payload.bookingMode === 'TOUR' || rawType === TripType.PACKAGE) {
+      setUiTripTab('TOUR');
+    } else if (rawType === TripType.ROUND) {
+      setUiTripTab('ROUND');
+    } else if (rawType === TripType.LOCAL) {
+      setUiTripTab('LOCAL');
+    } else if (rawType === TripType.AIRPORT) {
+      setUiTripTab('AIRPORT');
+    } else {
+      setUiTripTab('ONEWAY');
+    }
+
     setPickupAddress(booking.pickupAddress || '');
     setPickupCoords(
       typeof booking.pickupLat === 'number' && typeof booking.pickupLng === 'number'
@@ -103,10 +126,7 @@ export function EditBookingModal({ booking, onClose, onSuccess }: EditBookingMod
     setEstimatedFare(booking.estimatedFare != null ? String(booking.estimatedFare) : '');
     setDriverPayeeAmount(booking.driverPayeeAmount != null ? String(booking.driverPayeeAmount) : '');
 
-    const createdEvt = Array.isArray(booking.tripEvents)
-      ? booking.tripEvents.find((e: any) => e.type === 'BOOKING_CREATED')
-      : null;
-    setNotes(createdEvt?.payloadJson?.notes || '');
+    setNotes(payload.notes || '');
     setErrorMsg('');
     setActiveField(null);
     setSuggestions([]);
@@ -208,11 +228,28 @@ export function EditBookingModal({ booking, onClose, onSuccess }: EditBookingMod
     }
   };
 
+  const handleTabChange = (tab: AdminTripTab) => {
+    setUiTripTab(tab);
+    const mappedType: TripType =
+      tab === 'ROUND' || tab === 'TOUR'
+        ? TripType.ROUND
+        : tab === 'LOCAL'
+        ? TripType.LOCAL
+        : tab === 'AIRPORT'
+        ? TripType.AIRPORT
+        : TripType.ONEWAY;
+    setTripType(mappedType);
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!booking) return;
-    if (!pickupAddress.trim() || !dropAddress.trim()) {
-      setErrorMsg('Pickup and drop addresses are required.');
+    if (!pickupAddress.trim() || (uiTripTab !== 'LOCAL' && !dropAddress.trim())) {
+      setErrorMsg(
+        uiTripTab === 'LOCAL'
+          ? 'Pickup address is required.'
+          : 'Pickup and drop addresses are required.'
+      );
       return;
     }
     setSaving(true);
@@ -224,14 +261,20 @@ export function EditBookingModal({ booking, onClose, onSuccess }: EditBookingMod
           ? new Date(`${pickupDate}T${pickupTime}:00`).toISOString()
           : booking.scheduledAt;
 
+      const effectiveDropAddress =
+        uiTripTab === 'LOCAL'
+          ? dropAddress.trim() || `Local Rental (${parseFloat(distanceKm) <= 40 ? 4 : parseFloat(distanceKm) <= 80 ? 8 : 12} Hours)`
+          : dropAddress.trim();
+
       const res = await fetch(`/api/admin/bookings/${booking.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           tripType,
+          bookingMode: uiTripTab,
           pickupAddress: pickupAddress.trim(),
           ...(pickupCoords ? { pickupLat: pickupCoords.lat, pickupLng: pickupCoords.lng } : {}),
-          dropAddress: dropAddress.trim(),
+          dropAddress: effectiveDropAddress,
           ...(dropCoords ? { dropLat: dropCoords.lat, dropLng: dropCoords.lng } : {}),
           viaStops: viaStops.filter((s) => s.label.trim().length > 0),
           scheduledAt: scheduledIso,
@@ -284,24 +327,30 @@ export function EditBookingModal({ booking, onClose, onSuccess }: EditBookingMod
           )}
 
           {/* Trip Type */}
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-bold text-slate-800 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
               <IconMapPin className="w-3.5 h-3.5 text-slate-500" />
               <span>Trip Route</span>
             </span>
-            <div className="flex items-center bg-slate-100 p-0.5 rounded-lg text-[10px] font-bold">
-              {[
-                { id: TripType.ONEWAY, label: 'One Way' },
-                { id: TripType.ROUND, label: 'Round Trip' },
-                { id: TripType.AIRPORT, label: 'Airport' },
-                { id: TripType.LOCAL, label: 'Local Rental' },
-              ].map((t) => (
+            <div className="flex flex-wrap items-center bg-slate-200 p-0.5 rounded-lg text-[10px] font-bold gap-0.5">
+              {(
+                [
+                  { id: 'ONEWAY', label: 'ONE WAY' },
+                  { id: 'ROUND', label: 'ROUND TRIP' },
+                  { id: 'LOCAL', label: 'LOCAL RENTAL' },
+                  { id: 'AIRPORT', label: 'AIRPORT' },
+                  { id: 'CORPORATE', label: 'CORPORATE' },
+                  { id: 'TOUR', label: 'TOUR' },
+                ] as Array<{ id: AdminTripTab; label: string }>
+              ).map((t) => (
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() => setTripType(t.id)}
+                  onClick={() => handleTabChange(t.id)}
                   className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
-                    tripType === t.id ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                    uiTripTab === t.id
+                      ? 'bg-orange-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
                   }`}
                 >
                   {t.label}
@@ -358,11 +407,11 @@ export function EditBookingModal({ booking, onClose, onSuccess }: EditBookingMod
 
             <div className="relative">
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                Drop Address <span className="text-rose-500">*</span>
+                Drop Address {uiTripTab !== 'LOCAL' ? <span className="text-rose-500">*</span> : <span className="text-slate-400">(Optional)</span>}
               </label>
               <input
                 type="text"
-                required
+                required={uiTripTab !== 'LOCAL'}
                 value={dropAddress}
                 onFocus={() => setActiveField('drop')}
                 onChange={(e) => {
