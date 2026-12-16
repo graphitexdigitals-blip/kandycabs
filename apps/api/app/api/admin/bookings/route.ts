@@ -636,13 +636,12 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    if (isAdvancePaid) {
-      triggerExotelVoiceReminder({
-        eventType: 'BOOKING_CONFIRMED',
-        bookingId: newBooking.id,
-        preferredLanguageOverride: preferredLanguage,
-      }).catch(() => {});
-    }
+    // Always trigger confirmation voice reminder for admin-created bookings (both advance PAID and PENDING)
+    triggerExotelVoiceReminder({
+      eventType: 'BOOKING_CONFIRMED',
+      bookingId: newBooking.id,
+      preferredLanguageOverride: preferredLanguage,
+    }).catch(() => {});
 
     return NextResponse.json(
       {

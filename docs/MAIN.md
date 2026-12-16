@@ -22,6 +22,8 @@ driver-app ─┘
 - [cms/blog-seo.md](cms/blog-seo.md): Admin CMS, blog engine, sitemap & SEO schema
 
 ## Change log
+- **2026-12-16: Admin Booking Exotel Voice Confirmation & Payment Status Context.**
+  - Updated `POST /api/admin/bookings` (`apps/api/app/api/admin/bookings/route.ts`) and `apps/api/lib/exotel-voice.ts` so Admin manual bookings always dispatch `BOOKING_CONFIRMED` calls (both `PAID` and `PENDING` advance), fixing `advance_paid` (`₹0` when `PENDING`) and adding `advance_payment_status`, `advance_received`, and `payment_summary` to `/api/webhooks/exotel/ride-context`.
 - **2026-12-16: Local Rental Extra-Hour Calculation & Admin Breakdown.**
   - Added shared `apps/api/lib/local-rental.ts` helper used by `driver/trip/complete`, `web/driver/trip/complete`, and `driver/status` to resolve `PricingRule` / `FleetCategory` `extraHourRate` (default ₹150/hr after 15-min grace) and persisted `packageHours` in `BOOKING_CREATED`.
   - Updated `apps/admin/components/BookingDetailDrawer.tsx` to itemize booked package fare vs extra-hour / extra-km charges, and aligned `apps/driver-app/app/trip/complete.tsx`.

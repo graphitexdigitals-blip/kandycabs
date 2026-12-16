@@ -42,6 +42,9 @@ export interface VoiceCallContext {
   total_fare: string;
   advance_paid: string;
   balance_due: string;
+  advance_payment_status: 'PAID' | 'PENDING';
+  advance_received: boolean;
+  payment_summary: string;
   distance_km: string;
   passengers: string;
   cancellation_reason: string;
@@ -378,16 +381,22 @@ export async function triggerExotelVoiceReminder(params: {
       return { dispatched: false, reason: 'Booking not found' };
     }
 
-    // Never place a booking-confirmation call while advance payment is still pending
-    if (eventType === 'BOOKING_CONFIRMED' && booking.advancePaymentStatus !== 'PAID') {
+    const createdPayload = (booking.tripEvents?.[0]?.payloadJson as any) || {};
+    const isAdminCreated =
+      createdPayload.source === 'admin-panel' || Boolean(createdPayload.bookedByAdmin);
+
+    // Skip BOOKING_CONFIRMED call for soft-deleted/abandoned checkouts or unpaid non-admin bookings
+    if (
+      eventType === 'BOOKING_CONFIRMED' &&
+      (booking.deletedAt !== null || (!isAdminCreated && booking.advancePaymentStatus !== 'PAID'))
+    ) {
       inFlightCallLock.delete(memKey);
       return {
         dispatched: false,
-        reason: `Skipped BOOKING_CONFIRMED call because advancePaymentStatus is ${booking.advancePaymentStatus}`,
+        reason: `Skipped BOOKING_CONFIRMED call (advancePaymentStatus=${booking.advancePaymentStatus}, admin=${isAdminCreated})`,
       };
     }
 
-    const createdPayload = (booking.tripEvents?.[0]?.payloadJson as any) || {};
     const rawCustomerPhone =
       booking.customer?.user?.phone || createdPayload.passengerPhone || '';
     const dialNumber = formatExotelDialNumber(rawCustomerPhone);
@@ -424,6 +433,18 @@ export async function triggerExotelVoiceReminder(params: {
     const bookingRef = booking.humanReadableRef || booking.id;
     const contextId = `kc_${eventType.slice(0, 4).toLowerCase()}_${Date.now()}_${phone10.slice(-4)}`;
 
+    const isAdvancePaid = booking.advancePaymentStatus === 'PAID';
+    const totalFareNum = booking.estimatedFare ? Math.round(Number(booking.estimatedFare)) : 0;
+    const actualAdvancePaidNum =
+      isAdvancePaid && booking.advanceAmount ? Math.round(Number(booking.advanceAmount)) : 0;
+    const balanceDueNum = Math.round(Number(booking.balanceAmount || 0));
+
+    const paymentSummary = isAdvancePaid
+      ? balanceDueNum > 0
+        ? `Advance payment of ₹${actualAdvancePaidNum} is received, and remaining balance of ₹${balanceDueNum} is due after the trip ends.`
+        : `Full payment of ₹${totalFareNum || actualAdvancePaidNum} has been received.`
+      : `Advance payment is not received yet. Kindly pay ₹${balanceDueNum || totalFareNum} after the trip ends.`;
+
     const context: VoiceCallContext = {
       contextId,
       bookingId: booking.id,
@@ -444,12 +465,12 @@ export async function triggerExotelVoiceReminder(params: {
       vehicle_model: vehicleCategory,
       plate_number: plateNumber,
       trip_otp: String(booking.pickupOtp || ''),
-      total_fare: booking.estimatedFare ? `₹${Math.round(Number(booking.estimatedFare))}` : '',
-      advance_paid: booking.advanceAmount ? `₹${Math.round(Number(booking.advanceAmount))}` : '',
-      balance_due:
-        Number(booking.balanceAmount || 0) > 0
-          ? `₹${Math.round(Number(booking.balanceAmount))}`
-          : '₹0 (Fully Paid)',
+      total_fare: totalFareNum > 0 ? `₹${totalFareNum}` : '',
+      advance_paid: isAdvancePaid ? `₹${actualAdvancePaidNum}` : '₹0',
+      balance_due: balanceDueNum > 0 ? `₹${balanceDueNum}` : '₹0 (Fully Paid)',
+      advance_payment_status: isAdvancePaid ? 'PAID' : 'PENDING',
+      advance_received: isAdvancePaid,
+      payment_summary: paymentSummary,
       distance_km: booking.distanceKm ? `${Math.round(Number(booking.distanceKm))} km` : '',
       passengers: createdPayload.passengers ? String(createdPayload.passengers) : '',
       cancellation_reason: cancellationReason ? String(cancellationReason).trim() : '',
