@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { TripType, VehicleCategory, PaymentStatus } from '@kandy-cabs/shared';
+import { TripType, VehicleCategory, PaymentStatus, PricingBreakdown } from '@kandy-cabs/shared';
 import { ALL_LOCATIONS, PlaceLocation, calculateGeoDistanceKm } from '@/lib/locations';
 import { calculateRouteDistance } from '@/lib/distance';
 import {
@@ -241,6 +241,10 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
   const [advancePaymentStatus, setAdvancePaymentStatus] = useState<PaymentStatus>(PaymentStatus.PENDING);
   const [driverPayeeAmount, setDriverPayeeAmount] = useState<string>('');
   const [showFareBreakdown, setShowFareBreakdown] = useState(false);
+  const [liveQuotes, setLiveQuotes] = useState<Record<string, { ratePerKm: number; pricing: PricingBreakdown }>>({});
+  const [quotesLoading, setQuotesLoading] = useState(false);
+  const [fareSource, setFareSource] = useState<'AUTO' | 'MANUAL'>('AUTO');
+  const [petRates, setPetRates] = useState<Record<string, number>>({ dog: 500, cat: 500, bird: 500 });
 
   // Additional Requirements
   const [passengers, setPassengers] = useState<number>(1);
@@ -301,6 +305,8 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
       setAdvanceAmount('');
       setDriverPayeeAmount('');
       setDistanceSource('AUTO');
+      setFareSource('AUTO');
+      setLiveQuotes({});
       setPassengers(1);
       setSmallBags(0);
       setMediumBags(0);
@@ -322,6 +328,14 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
         .then((data) => {
           if (data && Array.isArray(data.drivers)) {
             setAvailableDrivers(data.drivers);
+          }
+        })
+        .catch(() => {});
+      fetch('/api/settings/pet-rates')
+        .then((res) => res.json())
+        .then((data) => {
+          if (data?.success && data?.petRates) {
+            setPetRates(data.petRates);
           }
         })
         .catch(() => {});
@@ -492,16 +506,147 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
     notes,
   ]);
 
+  const selectedLiveQuote = useMemo(
+    () => liveQuotes[selectedFleet.id] || liveQuotes[selectedFleet.category] || null,
+    [liveQuotes, selectedFleet]
+  );
+
+  // Fetch live server-authoritative pricing quotes from /api/pricing/quote (matches Customer App & Website 100%)
+  const manualDistanceKey = distanceSource === 'MANUAL' ? distanceKm : 'AUTO';
+  useEffect(() => {
+    if (!isOpen) return;
+    const isLocal = uiTripTab === 'LOCAL';
+    const manualKmVal = manualDistanceKey !== 'AUTO' ? parseFloat(manualDistanceKey) || 0 : 0;
+    const hasPinnedRoute = Boolean(
+      pickupPlace?.lat && pickupPlace?.lng && dropPlace?.lat && dropPlace?.lng
+    );
+    const hasManualRoute = manualDistanceKey !== 'AUTO' && manualKmVal > 0;
+    if (!isLocal && !hasPinnedRoute && !hasManualRoute) return;
+
+    let cancelled = false;
+    const calcDurationDays =
+      (uiTripTab === 'ROUND' || uiTripTab === 'TOUR') && returnDate && pickupDate
+        ? Math.max(
+            1,
+            Math.ceil(
+              (new Date(returnDate).getTime() - new Date(pickupDate).getTime()) / 86400000
+            ) + 1
+          )
+        : 1;
+    const currentPetFee = isPetFriendly ? (petRates[selectedPetType] ?? 500) : 0;
+    const resolvedStopsForQuote = viaStops
+      .filter((s) => s.label.trim().length > 0 && typeof s.lat === 'number' && typeof s.lng === 'number')
+      .map((s) => ({ label: s.label.trim(), lat: s.lat!, lng: s.lng! }));
+
+    const timer = setTimeout(() => {
+      if (cancelled) return;
+      setQuotesLoading(true);
+      fetch('/api/pricing/quote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({
+          pickupAddress: pickupAddress.trim() || pickupPlace?.label || 'Mangaluru',
+          pickupLat: pickupPlace?.lat || 12.9141,
+          pickupLng: pickupPlace?.lng || 74.856,
+          dropAddress: isLocal
+            ? `Local Rental (${localRentalHours} Hours / ${localRentalHours * 10} km)`
+            : dropAddress.trim() || dropPlace?.label || 'Destination',
+          dropLat: isLocal ? (pickupPlace?.lat || 12.9141) : (dropPlace?.lat || 12.9141),
+          dropLng: isLocal ? (pickupPlace?.lng || 74.856) : (dropPlace?.lng || 74.856),
+          viaStops: resolvedStopsForQuote,
+          tripType,
+          scheduledAt: pickupDate ? `${pickupDate}T${pickupTime || '09:00'}:00.000+05:30` : new Date().toISOString(),
+          durationDays: calcDurationDays,
+          packageHours: localRentalHours,
+          hasPet: isPetFriendly,
+          petFee: currentPetFee,
+          ...(hasManualRoute && !isLocal ? { manualDistanceKm: manualKmVal } : {}),
+        }),
+      })
+        .then((res) => res.json())
+        .then((data) => {
+          if (cancelled || !data?.success || !Array.isArray(data.quotes)) return;
+          const map: Record<string, { ratePerKm: number; pricing: PricingBreakdown }> = {};
+          for (const q of data.quotes) {
+            if (q?.category && q?.pricing) {
+              map[q.category] = {
+                ratePerKm: Number(q.ratePerKm || 0),
+                pricing: q.pricing,
+              };
+            }
+          }
+          setLiveQuotes(map);
+          if (!isLocal && distanceSource === 'AUTO' && typeof data.distanceKm === 'number' && data.distanceKm > 0) {
+            setDistanceKm(String(Math.round(data.distanceKm * 10) / 10));
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setQuotesLoading(false);
+        });
+    }, distanceSource === 'MANUAL' ? 250 : 50);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [
+    isOpen,
+    uiTripTab,
+    tripType,
+    pickupAddress,
+    pickupPlace,
+    dropAddress,
+    dropPlace,
+    viaStops,
+    pickupDate,
+    pickupTime,
+    returnDate,
+    localRentalHours,
+    isPetFriendly,
+    selectedPetType,
+    petRates,
+    distanceSource,
+    manualDistanceKey,
+  ]);
+
+  // Keep fare inputs synced with live Customer App / Website quote unless Admin manually edited Customer Total Fare
+  useEffect(() => {
+    if (!isOpen || fareSource === 'MANUAL') return;
+    if (!selectedLiveQuote?.pricing) return;
+    const total = Math.round(Number(selectedLiveQuote.pricing.totalFare || 0));
+    if (total <= 0) return;
+    const adv = Math.round(Number(selectedLiveQuote.pricing.advanceAmount ?? Math.round(total * 0.3)));
+    const drvPayout = Math.round(
+      Number(selectedLiveQuote.pricing.driverPayeeAmount || Math.round(total * 0.77))
+    );
+    setEstimatedFare(String(total));
+    setAdvanceAmount(String(adv));
+    setDriverPayeeAmount(String(drvPayout));
+  }, [isOpen, fareSource, selectedLiveQuote]);
+
   // Recalculate default fare when distance or fleet changes
   const handleDistanceChange = (kmStr: string) => {
     setDistanceKm(kmStr);
+    setFareSource('AUTO');
     const km = parseFloat(kmStr) || 0;
     if (km > 0) {
-      const calculatedTotal = calculateFleetFare(selectedFleet, km, tripType);
+      const liveTotal = selectedLiveQuote?.pricing?.totalFare;
+      const calculatedTotal =
+        distanceSource === 'AUTO' && liveTotal
+          ? Math.round(Number(liveTotal))
+          : calculateFleetFare(selectedFleet, km, tripType);
       setEstimatedFare(String(calculatedTotal));
-      const calcAdv = Math.round(calculatedTotal * 0.3);
+      const calcAdv =
+        distanceSource === 'AUTO' && selectedLiveQuote?.pricing?.advanceAmount !== undefined
+          ? Math.round(Number(selectedLiveQuote.pricing.advanceAmount))
+          : Math.round(calculatedTotal * 0.3);
       setAdvanceAmount(String(calcAdv));
-      const calcDriver = Math.round(calculatedTotal * 0.77);
+      const calcDriver =
+        distanceSource === 'AUTO' && selectedLiveQuote?.pricing?.driverPayeeAmount
+          ? Math.round(Number(selectedLiveQuote.pricing.driverPayeeAmount))
+          : Math.round(calculatedTotal * 0.77);
       setDriverPayeeAmount(String(calcDriver));
     } else {
       setEstimatedFare('');
@@ -513,11 +658,22 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
   const handleSelectFleet = (fleet: FleetOption) => {
     setSelectedFleetId(fleet.id);
     setCategory(fleet.category);
+    setFareSource('AUTO');
     if (passengers > fleet.passengers) {
       setPassengers(fleet.passengers);
     }
     if (!fleet.hasCarrier && requestCarrier) {
       setRequestCarrier(false);
+    }
+    const fleetQuote = liveQuotes[fleet.id] || liveQuotes[fleet.category];
+    if (fleetQuote?.pricing?.totalFare) {
+      const total = Math.round(Number(fleetQuote.pricing.totalFare));
+      const adv = Math.round(Number(fleetQuote.pricing.advanceAmount ?? Math.round(total * 0.3)));
+      const drv = Math.round(Number(fleetQuote.pricing.driverPayeeAmount || Math.round(total * 0.77)));
+      setEstimatedFare(String(total));
+      setAdvanceAmount(String(adv));
+      setDriverPayeeAmount(String(drv));
+      return;
     }
     const km = parseFloat(distanceKm) || 0;
     if (km > 0) {
@@ -530,11 +686,14 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
 
   const applyLocalPackage = (hours: 4 | 8 | 12) => {
     setLocalRentalHours(hours);
+    setFareSource('AUTO');
     const pkgKm = hours * 10;
     setDistanceKm(String(pkgKm));
     setDistanceSource('AUTO');
     setRouteOneWayKm(null);
-    const calculatedTotal = calculateFleetFare(selectedFleet, pkgKm, TripType.LOCAL);
+    const calculatedTotal = selectedLiveQuote?.pricing?.totalFare
+      ? Math.round(Number(selectedLiveQuote.pricing.totalFare))
+      : calculateFleetFare(selectedFleet, pkgKm, TripType.LOCAL);
     setEstimatedFare(String(calculatedTotal));
     setAdvanceAmount(String(Math.round(calculatedTotal * 0.3)));
     setDriverPayeeAmount(String(Math.round(calculatedTotal * 0.77)));
@@ -542,6 +701,8 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
 
   const handleUiTripTabChange = (tab: AdminTripTab) => {
     setUiTripTab(tab);
+    setFareSource('AUTO');
+    setDistanceSource('AUTO');
     const mappedType: TripType =
       tab === 'ROUND' || tab === 'TOUR'
         ? TripType.ROUND
@@ -1035,6 +1196,7 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
         estimatedFare: parsedFare,
         advanceAmount: parseFloat(advanceAmount) || 0,
         advancePaymentStatus,
+        driverAllowance: selectedLiveQuote?.pricing?.driverAllowance ?? undefined,
         driverPayeeAmount: parseFloat(driverPayeeAmount) || undefined,
         assignedDriverId: assignedDriverId || undefined,
         passengers,
@@ -2173,7 +2335,7 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                 <span>3. Registered Fleet Selection</span>
               </span>
               <span className="text-[10px] text-slate-500 font-medium">
-                {REGISTERED_FLEETS.length} Registered Models
+                {quotesLoading ? 'Syncing Live Rates...' : `${REGISTERED_FLEETS.length} Registered Models`}
               </span>
             </div>
 
@@ -2182,7 +2344,13 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
               {REGISTERED_FLEETS.map((f) => {
                 const isSelected = selectedFleetId === f.id;
                 const km = parseFloat(distanceKm) || 0;
-                const cardFare = km > 0 ? calculateFleetFare(f, km, tripType) : null;
+                const q = liveQuotes[f.id] || liveQuotes[f.category];
+                const displayKmRate = q?.ratePerKm || f.baseKmRate;
+                const cardFare = q?.pricing?.totalFare
+                  ? Math.round(Number(q.pricing.totalFare))
+                  : km > 0
+                  ? calculateFleetFare(f, km, tripType)
+                  : null;
                 return (
                   <button
                     key={f.id}
@@ -2215,7 +2383,7 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                       </div>
                       <div className="flex items-center justify-between text-[10px]">
                         <span className="text-slate-500 truncate text-[9px] font-semibold">{f.fuel}</span>
-                        <span className="font-bold text-amber-700">₹{f.baseKmRate}/km</span>
+                        <span className="font-bold text-amber-700">₹{displayKmRate}/km</span>
                       </div>
                       {cardFare !== null && (
                         <div className="text-right text-[11px] font-extrabold text-emerald-700 pt-0.5">
@@ -2657,6 +2825,7 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                   placeholder="Auto or enter ₹"
                   value={estimatedFare}
                   onChange={(e) => {
+                    setFareSource('MANUAL');
                     setEstimatedFare(e.target.value);
                     const total = parseFloat(e.target.value) || 0;
                     setAdvanceAmount(total > 0 ? String(Math.round(total * 0.3)) : '');
@@ -2743,32 +2912,59 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
             </div>
 
             {/* Collapsible itemized pricing breakdown */}
-            {showFareBreakdown && (
+            {showFareBreakdown && (() => {
+              const lp = selectedLiveQuote?.pricing;
+              const dispRate = selectedLiveQuote?.ratePerKm || selectedFleet.baseKmRate;
+              const dispKm = lp?.billableDistanceKm ?? Math.max(parseFloat(distanceKm) || 0, selectedFleet.minKm);
+              const baseAndExtra = lp
+                ? Math.round(Number(lp.baseFare || 0) + Number(lp.extraKmCharge || 0))
+                : Math.round(dispKm * dispRate);
+              const driverBataAmt = lp
+                ? Math.round(Number(lp.driverAllowance || 0))
+                : (tripType !== TripType.AIRPORT && tripType !== TripType.LOCAL ? 350 : 0);
+              const nightAmt = lp ? Math.round(Number(lp.nightCharge || 0)) : 0;
+              const petAmt = lp
+                ? Math.round(Number(lp.petCharge || 0))
+                : (isPetFriendly ? (petRates[selectedPetType] ?? 500) : 0);
+              const gstAmt = lp
+                ? Math.round(Number(lp.gstAmount || 0))
+                : Math.round((parseFloat(estimatedFare) || 0) * 0.05 / 1.05);
+              return (
               <div className="bg-white p-3 rounded-xl border border-slate-200 text-xs text-slate-700 space-y-2 animate-in fade-in duration-150">
                 <div className="font-bold text-slate-900 border-b border-slate-100 pb-1 flex items-center justify-between">
                   <span>Itemized Fare Breakdown & Allowances</span>
-                  <span className="text-[10px] text-slate-500 font-normal">Pricing Engine Formula</span>
+                  <span className="text-[10px] text-slate-500 font-normal">
+                    {lp ? 'Live Pricing Rule' : 'Fallback Estimate'}
+                  </span>
                 </div>
                 <div className="space-y-1.5 text-[11px]">
                   <div className="flex justify-between">
-                    <span className="text-slate-600">1. Base Distance Fare ({Math.max(parseFloat(distanceKm) || 0, selectedFleet.minKm)} KM @ ₹{selectedFleet.baseKmRate}/km):</span>
-                    <span className="font-semibold text-slate-900">₹{Math.round(Math.max(parseFloat(distanceKm) || 0, selectedFleet.minKm) * selectedFleet.baseKmRate)}</span>
+                    <span className="text-slate-600">
+                      1. {tripType === TripType.LOCAL ? `Local Package Fare (${localRentalHours} hrs / ${dispKm} km)` : `Base Distance Fare (${dispKm} KM @ ₹${dispRate}/km)`}:
+                    </span>
+                    <span className="font-semibold text-slate-900">₹{baseAndExtra}</span>
                   </div>
-                  {tripType !== TripType.AIRPORT && tripType !== TripType.LOCAL && (
+                  {driverBataAmt > 0 && (
                     <div className="flex justify-between">
-                      <span className="text-slate-600">2. Driver Allowance (Chauffeur Day Bata / Food):</span>
-                      <span className="font-semibold text-slate-900">₹350</span>
+                      <span className="text-slate-600">2. Driver Allowance (Chauffeur Day Bata):</span>
+                      <span className="font-semibold text-slate-900">₹{driverBataAmt}</span>
                     </div>
                   )}
-                  {isPetFriendly && (
+                  {nightAmt > 0 && (
                     <div className="flex justify-between">
-                      <span className="text-slate-600">3. Pet Friendly Surcharge (Sanitization):</span>
-                      <span className="font-semibold text-slate-900">₹500</span>
+                      <span className="text-slate-600">Night Driving Allowance:</span>
+                      <span className="font-semibold text-slate-900">₹{nightAmt}</span>
+                    </div>
+                  )}
+                  {petAmt > 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-slate-600">Pet Friendly Surcharge (Sanitization):</span>
+                      <span className="font-semibold text-slate-900">₹{petAmt}</span>
                     </div>
                   )}
                   <div className="flex justify-between">
-                    <span className="text-slate-600">4. Applicable GST (5% Transport Service Tax):</span>
-                    <span className="font-semibold text-slate-900">₹{Math.round((parseFloat(estimatedFare) || 0) * 0.05 / 1.05)}</span>
+                    <span className="text-slate-600">Applicable GST (5% Transport Service Tax):</span>
+                    <span className="font-semibold text-slate-900">₹{gstAmt}</span>
                   </div>
                   <div className="flex justify-between pt-1 border-t border-slate-200 font-bold text-xs text-slate-900">
                     <span>= Customer Total Fare:</span>
@@ -2782,16 +2978,19 @@ export function CreateBookingModal({ isOpen, onClose, onSuccess }: CreateBooking
                     <span className="font-bold text-slate-800">₹{advanceAmount || '0'}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span>• Balance Payable at Trip Completion (70%):</span>
-                    <span className="font-bold text-slate-800">₹{Math.round((parseFloat(estimatedFare) || 0) * 0.70)}</span>
+                    <span>• Balance Payable at Drop:</span>
+                    <span className="font-bold text-slate-800">
+                      ₹{Math.max(0, (parseFloat(estimatedFare) || 0) - (parseFloat(advanceAmount) || 0))}
+                    </span>
                   </div>
                   <div className="flex justify-between">
-                    <span>• Driver Payee Settlement (77% payout):</span>
+                    <span>• Driver Payee Settlement:</span>
                     <span className="font-bold text-emerald-700">₹{driverPayeeAmount || '0'}</span>
                   </div>
                 </div>
               </div>
-            )}
+              );
+            })()}
           </div>
 
           {/* 6. DRIVER ASSIGNMENT (OPTIONAL) & DISPATCH */}

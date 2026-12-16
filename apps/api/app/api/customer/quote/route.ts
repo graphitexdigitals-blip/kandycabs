@@ -104,15 +104,23 @@ export async function POST(req: NextRequest) {
       petFee = 0,
       pickupAddress,
       dropAddress,
+      manualDistanceKm,
     } = body;
 
     const allStops = Array.isArray(viaStops) && viaStops.length > 0 ? viaStops : (Array.isArray(stops) ? stops : []);
 
-    // 1. Calculate server-authoritative route distance (OSRM highway routing)
-    let distanceKm = tripType === TripType.LOCAL ? (packageHours === 4 ? 40 : packageHours === 8 ? 80 : 120) : 50;
-    let durationMins = 60;
+    // 1. Calculate server-authoritative route distance (OSRM highway routing), or honor explicit admin manual override
+    const hasManualKm = typeof manualDistanceKm === 'number' && Number.isFinite(manualDistanceKm) && manualDistanceKm > 0;
+    let distanceKm =
+      hasManualKm && tripType !== TripType.LOCAL
+        ? Math.round(manualDistanceKm * 10) / 10
+        : tripType === TripType.LOCAL
+        ? (packageHours === 4 ? 40 : packageHours === 8 ? 80 : 120)
+        : 50;
+    let durationMins = hasManualKm ? Math.round((distanceKm / 45) * 60) : 60;
 
     if (
+      !hasManualKm &&
       typeof pickupLat === 'number' &&
       typeof pickupLng === 'number' &&
       typeof dropLat === 'number' &&
