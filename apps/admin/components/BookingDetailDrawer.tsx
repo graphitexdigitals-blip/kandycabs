@@ -2059,13 +2059,15 @@ Exclusions (If applicable):
             {/* Financial Overview */}
             {(() => {
               const fMeta = getBookingMetadata(booking);
+              const createdEvent = booking.tripEvents?.find((e: any) => e.type === 'BOOKING_CREATED');
+              const createdPayload = (createdEvent?.payloadJson as any) || {};
               const completeEvent = booking.tripEvents?.find((e: any) => e.type === 'TRIP_COMPLETED');
               const completedPayload = (completeEvent?.payloadJson as any) || {};
               const tollAmt = Number(booking.tollAmount || completedPayload.tollAmount || 0);
               const parkingAmt = Number(booking.parkingAmount || completedPayload.parkingAmount || 0);
               const chargingAmt = Number(completedPayload.chargingAmount || 0);
-              const foodAmt = Number(completedPayload.foodCharges || 0);
-              const generalAmt = Number(completedPayload.generalCharges || 0);
+              const foodAmt = Number(completedPayload.foodCharges || completedPayload.foodAmount || 0);
+              const generalAmt = Number(completedPayload.generalCharges || completedPayload.generalAmount || 0);
               const extraAddons = tollAmt + parkingAmt + chargingAmt + foodAmt + generalAmt;
               const finalTotalFare = Number(booking.estimatedFare || 0) + extraAddons;
               const finalBalanceToBill = Number(booking.balanceAmount || 0) + extraAddons;
@@ -2076,15 +2078,65 @@ Exclusions (If applicable):
               const extraKmRateAmt = Number(completedPayload.extraKmRate || 0);
               const extraKmChargeAmt = Number(completedPayload.extraKmCharge || 0);
               const baseBookedTotal = Number(completedPayload.baseBookedFare || 0);
-              const pkgHoursLabel = Number(completedPayload.packageHours || 0);
+              const isLocalBooking = String(booking.tripType || '').toUpperCase() === 'LOCAL';
+              const pkgHoursLabel = Number(
+                completedPayload.packageHours ||
+                  createdPayload.packageHours ||
+                  createdPayload.localHours ||
+                  (isLocalBooking
+                    ? Number(booking.distanceKm || 0) <= 40
+                      ? 4
+                      : Number(booking.distanceKm || 0) <= 80
+                      ? 8
+                      : 12
+                    : 0)
+              );
+              const bookedTotalForSplit = baseBookedTotal > 0 ? baseBookedTotal : Number(booking.estimatedFare || 0);
+              const bookedSubtotal = Math.round(bookedTotalForSplit / 1.05);
+              const bookedGstAmt = Math.max(0, bookedTotalForSplit - bookedSubtotal);
+              const rawDriverAllowance = Number(booking.driverAllowance || 0);
+              const rawPetFee = fMeta.hasPet ? Number(fMeta.petFee || 500) : 0;
+              const splitAllowanceAmt = Math.min(rawDriverAllowance, bookedSubtotal);
+              const splitPetFeeAmt = Math.min(rawPetFee, Math.max(0, bookedSubtotal - splitAllowanceAmt));
+              const splitBaseFareAmt = Math.max(0, bookedSubtotal - splitAllowanceAmt - splitPetFeeAmt);
               return (
                 <div className="p-3 sm:p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-1.5 sm:space-y-2 text-xs">
                   <h4 className="font-bold text-slate-700 uppercase tracking-wider mb-1.5">Fare & Invoice Breakdown</h4>
-                  {(extraHourChargeAmt > 0 || extraKmChargeAmt > 0) && baseBookedTotal > 0 && (
+                  {bookedTotalForSplit > 0 && (
                     <>
                       <div className="flex justify-between">
                         <span className="text-slate-500">
-                          Booked Package Fare{pkgHoursLabel > 0 ? ` (${pkgHoursLabel} hrs)` : ''}:
+                          {isLocalBooking && pkgHoursLabel > 0
+                            ? `Package Fare (${pkgHoursLabel} hrs / ${Number(booking.distanceKm || 0)} km):`
+                            : 'Base Fare:'}
+                        </span>
+                        <span className="font-semibold text-slate-800">₹{splitBaseFareAmt.toFixed(2)}</span>
+                      </div>
+                      {splitAllowanceAmt > 0 && (
+                        <div className="flex justify-between">
+                          <span className="text-slate-500">Driver Bata (Allowance):</span>
+                          <span className="font-semibold text-slate-800">+₹{splitAllowanceAmt.toFixed(2)}</span>
+                        </div>
+                      )}
+                      {splitPetFeeAmt > 0 && (
+                        <div className="flex justify-between text-amber-800">
+                          <span>Pet Convenience Fee{fMeta.petType ? ` (${fMeta.petType.charAt(0).toUpperCase() + fMeta.petType.slice(1).toLowerCase()})` : ''}:</span>
+                          <span className="font-semibold">+₹{splitPetFeeAmt.toFixed(2)}</span>
+                        </div>
+                      )}
+                      {bookedGstAmt > 0 && (
+                        <div className="flex justify-between">
+                          <span className="text-slate-500">GST (5%):</span>
+                          <span className="font-semibold text-slate-800">+₹{bookedGstAmt.toFixed(2)}</span>
+                        </div>
+                      )}
+                    </>
+                  )}
+                  {(extraHourChargeAmt > 0 || extraKmChargeAmt > 0) && baseBookedTotal > 0 && (
+                    <>
+                      <div className="flex justify-between pt-1 border-t border-slate-200/80">
+                        <span className="text-slate-600 font-medium">
+                          Booked Package Total{pkgHoursLabel > 0 ? ` (${pkgHoursLabel} hrs)` : ''}:
                         </span>
                         <span className="font-semibold text-slate-800">₹{baseBookedTotal.toFixed(2)}</span>
                       </div>
@@ -2106,16 +2158,10 @@ Exclusions (If applicable):
                       )}
                     </>
                   )}
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Base Estimated Total:</span>
+                  <div className="flex justify-between pt-1 border-t border-slate-200">
+                    <span className="text-slate-600 font-semibold">Base Estimated Total:</span>
                     <span className="font-bold text-slate-900">₹{Number(booking.estimatedFare).toFixed(2)}</span>
                   </div>
-                  {fMeta.hasPet && (
-                    <div className="flex justify-between text-amber-800">
-                      <span>Pet Convenience Fee{fMeta.petType ? ` (${fMeta.petType.charAt(0).toUpperCase() + fMeta.petType.slice(1).toLowerCase()})` : ''}:</span>
-                      <span className="font-bold">+₹{(fMeta.petFee || 500).toFixed(2)} (Included in Total)</span>
-                    </div>
-                  )}
                   <div className={`p-2.5 rounded-lg border flex flex-col gap-1.5 my-1.5 ${
                     booking.advancePaymentStatus === 'PAID'
                       ? 'bg-emerald-50/80 border-emerald-200'
