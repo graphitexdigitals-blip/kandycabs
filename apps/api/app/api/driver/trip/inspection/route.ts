@@ -3,6 +3,7 @@ import { prisma } from '@kandy-cabs/db';
 import { getDriverSession } from '@/lib/driver-auth';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 import { uploadTripPhoto } from '@/lib/supabase-storage';
+import { isCoordinateFallback, reverseGeocodeCoordinates } from '@/lib/web/geocoding';
 
 export const dynamic = 'force-dynamic';
 
@@ -73,6 +74,36 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    let resolvedPhotoLocations: any = Array.isArray(photoLocations) ? photoLocations : null;
+    if (Array.isArray(photoLocations) && photoLocations.length > 0) {
+      resolvedPhotoLocations = [];
+      for (const item of photoLocations) {
+        if (!item || typeof item !== 'object') {
+          resolvedPhotoLocations.push(item);
+          continue;
+        }
+        const nLat = typeof item.lat === 'number' ? item.lat : parseFloat(String(item.lat));
+        const nLng = typeof item.lng === 'number' ? item.lng : parseFloat(String(item.lng));
+        const existingAddr = typeof item.address === 'string' ? item.address.trim() : '';
+        if (
+          Number.isFinite(nLat) &&
+          Number.isFinite(nLng) &&
+          !(nLat === 0 && nLng === 0) &&
+          (!existingAddr || isCoordinateFallback(existingAddr))
+        ) {
+          const { address } = await reverseGeocodeCoordinates(nLat, nLng).catch(() => ({
+            address: '',
+          }));
+          resolvedPhotoLocations.push({
+            ...item,
+            address: address && !isCoordinateFallback(address) ? address : existingAddr || undefined,
+          });
+        } else {
+          resolvedPhotoLocations.push(item);
+        }
+      }
+    }
+
     await prisma.tripEvent.create({
       data: {
         bookingId,
@@ -80,7 +111,7 @@ export async function POST(req: NextRequest) {
         payloadJson: {
           driverId: session.driverId,
           photosCount: vehicleInspectionPhotos.length,
-          photoLocations: Array.isArray(photoLocations) ? photoLocations : null,
+          photoLocations: resolvedPhotoLocations,
           timestamp: new Date().toISOString(),
         },
       },

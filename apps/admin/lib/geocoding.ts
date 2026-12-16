@@ -8,10 +8,21 @@ const geocodeCache = new Map<string, GeocodeCacheEntry>();
 const inFlightGeocodes = new Map<string, Promise<string>>();
 const GEOCODE_TTL_MS = 2 * 60 * 60 * 1000; // 2 Hours
 
+export function getCoordCacheKey(lat: number, lng: number): string {
+  return `rev_geo:${lat.toFixed(4)},${lng.toFixed(4)}`;
+}
+
+export function isCoordinateFallback(value?: string | null): boolean {
+  if (!value) return true;
+  return /^-?\d+(?:\.\d+)?\s*°?\s*[NS]?\s*,\s*-?\d+(?:\.\d+)?\s*°?\s*[EW]?$/i.test(
+    String(value).trim()
+  );
+}
+
 export async function reverseGeocodeLocation(lat: number, lng: number): Promise<string> {
   if (!lat || !lng || isNaN(lat) || isNaN(lng)) return 'Unknown Location';
 
-  const key = `rev_geo:${lat.toFixed(4)},${lng.toFixed(4)}`;
+  const key = getCoordCacheKey(lat, lng);
 
   // 1. Fast in-memory cache lookup
   const cached = geocodeCache.get(key);
@@ -25,6 +36,29 @@ export async function reverseGeocodeLocation(lat: number, lng: number): Promise<
   }
 
   const fetchPromise = (async (): Promise<string> => {
+    // 2a. Prefer backend /api/geocode/reverse (shared cache + Nominatim + Ola Maps fallback)
+    if (typeof window !== 'undefined') {
+      try {
+        const apiController = new AbortController();
+        const apiTimer = setTimeout(() => apiController.abort(), 4500);
+        const apiRes = await fetch(
+          `/api/geocode/reverse?lat=${encodeURIComponent(String(lat))}&lng=${encodeURIComponent(String(lng))}`,
+          { signal: apiController.signal }
+        );
+        clearTimeout(apiTimer);
+        if (apiRes.ok) {
+          const apiData = await apiRes.json();
+          const addr = typeof apiData?.address === 'string' ? apiData.address.trim() : '';
+          if (addr && !isCoordinateFallback(addr)) {
+            geocodeCache.set(key, { address: addr, expiresAt: Date.now() + GEOCODE_TTL_MS });
+            return addr;
+          }
+        }
+      } catch (_) {
+        // Fall through to direct Nominatim lookup
+      }
+    }
+
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 3500);
@@ -33,7 +67,6 @@ export async function reverseGeocodeLocation(lat: number, lng: number): Promise<
         `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`,
         {
           headers: {
-            'User-Agent': 'KandyCabs-Admin/1.0',
             'Accept-Language': 'en',
           },
           signal: controller.signal,
@@ -60,16 +93,16 @@ export async function reverseGeocodeLocation(lat: number, lng: number): Promise<
         }
 
         const formatted = parts.length > 0 ? parts.join(', ') : `${lat.toFixed(4)}°, ${lng.toFixed(4)}°`;
-        geocodeCache.set(key, { address: formatted, expiresAt: Date.now() + GEOCODE_TTL_MS });
+        if (!isCoordinateFallback(formatted)) {
+          geocodeCache.set(key, { address: formatted, expiresAt: Date.now() + GEOCODE_TTL_MS });
+        }
         return formatted;
       }
     } catch (_) {
       // Fallback on timeout or network error
     }
 
-    const fallback = `${lat.toFixed(4)}°, ${lng.toFixed(4)}°`;
-    geocodeCache.set(key, { address: fallback, expiresAt: Date.now() + GEOCODE_TTL_MS });
-    return fallback;
+    return `${lat.toFixed(4)}°, ${lng.toFixed(4)}°`;
   })();
 
   inFlightGeocodes.set(key, fetchPromise);

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { BookingStatus, getSupabaseClient } from '@kandy-cabs/shared';
@@ -11,6 +11,7 @@ import { CreateBookingModal } from '@/components/CreateBookingModal';
 import { EditBookingModal } from '@/components/EditBookingModal';
 import { AdminNavbar } from '@/components/AdminNavbar';
 import { parseIntermediateStops, getBookingMetadata, getTripVerificationPhotos, getPhotoGpsLocations, getTripTimingMilestones, isBookingMissed } from '@/lib/bookingHelpers';
+import { useResolvedPhotoAddresses, getResolvedPhotoAddress } from '@/lib/useResolvedPhotoLocations';
 import { resolveImageUrl } from '@/lib/resolveImageUrl';
 import {
   IconMap,
@@ -216,6 +217,12 @@ export default function AdminBookingsPage() {
   // Quick View All Images Gallery Modal State
   const [galleryBooking, setGalleryBooking] = useState<any | null>(null);
   const [previewImage, setPreviewImage] = useState<{ url: string; title: string } | null>(null);
+  const galleryPhotoGps = useMemo(() => getPhotoGpsLocations(galleryBooking), [galleryBooking]);
+  const galleryResolvedAddrs = useResolvedPhotoAddresses([
+    ...galleryPhotoGps.inspection,
+    galleryPhotoGps.startOdometer,
+    galleryPhotoGps.finalOdometer,
+  ]);
 
   // Accordion state for mobile/tablet bookings
   const [expandedMobileCards, setExpandedMobileCards] = useState<Record<string, boolean>>({});
@@ -1849,7 +1856,7 @@ export default function AdminBookingsPage() {
               {/* 1. Pre-Trip Verification & Vehicle Condition (4 Photos) */}
               {(() => {
                 const verificationData = getTripVerificationPhotos(galleryBooking);
-                const photoGps = getPhotoGpsLocations(galleryBooking);
+                const photoGps = galleryPhotoGps;
                 return (
                   <div className="space-y-2 sm:space-y-3">
                     <div className="flex items-center justify-between">
@@ -1898,18 +1905,21 @@ export default function AdminBookingsPage() {
                                     ✓ Verified
                                   </div>
                                 </div>
-                                {gps && (
-                                  <a
-                                    href={gps.mapsUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    title={`Open exact GPS location on Google Maps${gps.address ? ` (${gps.address})` : ''}`}
-                                    className="mt-1.5 w-full flex items-center justify-center gap-1 px-1.5 py-1 rounded-md bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[9px] sm:text-[10px] font-semibold text-blue-700 transition truncate"
-                                  >
-                                    <span className="shrink-0">📍</span>
-                                    <span className="truncate">{gps.label}{gps.time ? ` • ${gps.time}` : ''}</span>
-                                  </a>
-                                )}
+                                {gps && (() => {
+                                  const resolvedLoc = getResolvedPhotoAddress(gps, galleryResolvedAddrs);
+                                  return (
+                                    <a
+                                      href={gps.mapsUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      title={`Open exact GPS location on Google Maps (${resolvedLoc} • ${gps.label})`}
+                                      className="mt-1.5 w-full flex items-center justify-center gap-1 px-1.5 py-1 rounded-md bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[9px] sm:text-[10px] font-semibold text-blue-700 transition truncate"
+                                    >
+                                      <span className="shrink-0">📍</span>
+                                      <span className="truncate">{resolvedLoc}{gps.time ? ` • ${gps.time}` : ''}</span>
+                                    </a>
+                                  );
+                                })()}
                               </>
                             ) : (
                               <div className="w-full h-24 sm:h-32 bg-slate-100 rounded-lg border border-dashed border-slate-300 flex flex-col items-center justify-center text-[11px] text-slate-400 p-2">
@@ -1927,7 +1937,7 @@ export default function AdminBookingsPage() {
 
               {/* 2. Odometer Readings & Verification */}
               {(() => {
-                const photoGps = getPhotoGpsLocations(galleryBooking);
+                const photoGps = galleryPhotoGps;
                 return (
               <div className="space-y-2.5 sm:space-y-3 pt-3 sm:pt-4 border-t border-slate-200">
                 <div className="flex items-center space-x-1.5">
@@ -1966,21 +1976,24 @@ export default function AdminBookingsPage() {
                             Click to Zoom
                           </div>
                         </div>
-                        {photoGps.startOdometer && (
-                          <a
-                            href={photoGps.startOdometer.mapsUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="mt-2 flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-[10px] sm:text-[11px] font-semibold text-emerald-800 transition"
-                          >
-                            <span className="shrink-0">📍</span>
-                            <span className="truncate">
-                              {photoGps.startOdometer.address ? `${photoGps.startOdometer.address} • ` : ''}
-                              {photoGps.startOdometer.label}
-                              {photoGps.startOdometer.time ? ` • ${photoGps.startOdometer.time}` : ''}
-                            </span>
-                          </a>
-                        )}
+                        {photoGps.startOdometer && (() => {
+                          const resolvedLoc = getResolvedPhotoAddress(photoGps.startOdometer, galleryResolvedAddrs);
+                          return (
+                            <a
+                              href={photoGps.startOdometer.mapsUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={`Open exact GPS location on Google Maps (${resolvedLoc} • ${photoGps.startOdometer.label})`}
+                              className="mt-2 flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-[10px] sm:text-[11px] font-semibold text-emerald-800 transition"
+                            >
+                              <span className="shrink-0">📍</span>
+                              <span className="truncate">
+                                {resolvedLoc}
+                                {photoGps.startOdometer.time ? ` • ${photoGps.startOdometer.time}` : ''}
+                              </span>
+                            </a>
+                          );
+                        })()}
                       </>
                     ) : (
                       <div className="w-full h-20 sm:h-28 bg-slate-100 rounded-lg border border-dashed border-slate-300 flex items-center justify-center text-xs text-slate-400">
@@ -2017,21 +2030,24 @@ export default function AdminBookingsPage() {
                             Click to Zoom
                           </div>
                         </div>
-                        {photoGps.finalOdometer && (
-                          <a
-                            href={photoGps.finalOdometer.mapsUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="mt-2 flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-[10px] sm:text-[11px] font-semibold text-indigo-800 transition"
-                          >
-                            <span className="shrink-0">📍</span>
-                            <span className="truncate">
-                              {photoGps.finalOdometer.address ? `${photoGps.finalOdometer.address} • ` : ''}
-                              {photoGps.finalOdometer.label}
-                              {photoGps.finalOdometer.time ? ` • ${photoGps.finalOdometer.time}` : ''}
-                            </span>
-                          </a>
-                        )}
+                        {photoGps.finalOdometer && (() => {
+                          const resolvedLoc = getResolvedPhotoAddress(photoGps.finalOdometer, galleryResolvedAddrs);
+                          return (
+                            <a
+                              href={photoGps.finalOdometer.mapsUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={`Open exact GPS location on Google Maps (${resolvedLoc} • ${photoGps.finalOdometer.label})`}
+                              className="mt-2 flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-[10px] sm:text-[11px] font-semibold text-indigo-800 transition"
+                            >
+                              <span className="shrink-0">📍</span>
+                              <span className="truncate">
+                                {resolvedLoc}
+                                {photoGps.finalOdometer.time ? ` • ${photoGps.finalOdometer.time}` : ''}
+                              </span>
+                            </a>
+                          );
+                        })()}
                       </>
                     ) : (
                       <div className="w-full h-20 sm:h-28 bg-slate-100 rounded-lg border border-dashed border-slate-300 flex items-center justify-center text-xs text-slate-400">

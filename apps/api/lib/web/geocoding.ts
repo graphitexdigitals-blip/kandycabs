@@ -21,6 +21,19 @@ export function getGeocodeCacheKey(lat: number, lng: number): string {
   return `rev_geo:${lat.toFixed(4)},${lng.toFixed(4)}`;
 }
 
+const OLA_MAPS_API_KEY =
+  process.env.OLA_MAPS_API_KEY ||
+  process.env.EXPO_PUBLIC_OLA_MAPS_API_KEY ||
+  process.env.NEXT_PUBLIC_OLA_MAPS_API_KEY ||
+  'VthnkL2YubtYXT4Q81L2m5dEmksdA9FIUy52rfi4';
+
+export function isCoordinateFallback(value?: string | null): boolean {
+  if (!value) return true;
+  return /^-?\d+(?:\.\d+)?\s*°?\s*[NS]?\s*,\s*-?\d+(?:\.\d+)?\s*°?\s*[EW]?$/i.test(
+    String(value).trim()
+  );
+}
+
 function getFromCache(key: string): string | null {
   const entry = geocodeMemoryCache.get(key);
   if (!entry) return null;
@@ -132,8 +145,10 @@ export async function reverseGeocodeCoordinates(
             ? parts.join(', ')
             : `${lat.toFixed(4)}°, ${lng.toFixed(4)}°`;
 
-        saveToCache(cacheKey, formatted);
-        return formatted;
+        if (!isCoordinateFallback(formatted)) {
+          saveToCache(cacheKey, formatted);
+          return formatted;
+        }
       }
     } catch (_) {
       // Nominatim timeout, network error, or rate limit
@@ -141,10 +156,36 @@ export async function reverseGeocodeCoordinates(
       clearTimeout(timeout);
     }
 
-    // Fail-safe graceful fallback
-    const fallback = `${lat.toFixed(4)}°, ${lng.toFixed(4)}°`;
-    saveToCache(cacheKey, fallback);
-    return fallback;
+    // Fallback to Ola Maps Reverse Geocode API
+    try {
+      const olaController = new AbortController();
+      const olaTimer = setTimeout(() => olaController.abort(), 3500);
+      const olaRes = await fetch(
+        `https://api.olamaps.io/places/v1/reverse-geocode?latlng=${lat},${lng}&api_key=${OLA_MAPS_API_KEY}`,
+        {
+          headers: { Accept: 'application/json' },
+          signal: olaController.signal,
+        }
+      );
+      clearTimeout(olaTimer);
+      if (olaRes.ok) {
+        const olaData = await olaRes.json();
+        const first = olaData?.results?.[0];
+        const formatted = first?.formatted_address || first?.name || '';
+        if (formatted && !isCoordinateFallback(formatted)) {
+          const shortOla = String(formatted).split(',').slice(0, 3).join(', ').trim();
+          if (shortOla && !isCoordinateFallback(shortOla)) {
+            saveToCache(cacheKey, shortOla);
+            return shortOla;
+          }
+        }
+      }
+    } catch (_) {
+      // Ignore Ola reverse-geocode failure
+    }
+
+    // Fail-safe graceful fallback (not cached so next attempt can resolve a real address)
+    return `${lat.toFixed(4)}°, ${lng.toFixed(4)}°`;
   })();
 
   inFlightGeocodes.set(cacheKey, fetchPromise);

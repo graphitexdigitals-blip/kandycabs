@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { BookingStatus, PaymentStatus, calculateTripChauffeurAllowance } from '@kandy-cabs/shared';
 import { reverseGeocodeLocation } from '@/lib/geocoding';
+import { useResolvedPhotoAddresses, getResolvedPhotoAddress } from '@/lib/useResolvedPhotoLocations';
 import { calculateGeoDistanceKm } from '@/lib/locations';
 import {
   parseIntermediateStops,
@@ -438,13 +439,19 @@ Exclusions (If applicable):
     };
   }, [isOpen, booking?.pickupLat, booking?.pickupLng, booking?.status, nearbyActiveDrivers]);
 
+  const photoGps = useMemo(() => getPhotoGpsLocations(booking), [booking]);
+  const resolvedPhotoAddrs = useResolvedPhotoAddresses([
+    ...photoGps.inspection,
+    photoGps.startOdometer,
+    photoGps.finalOdometer,
+  ]);
+
   if (!isOpen || !bookingId) return null;
 
   const auditLogs = data?.auditLogs || [];
   const assignedDriver = booking?.assignedDriver;
   const bookingMeta = getBookingMetadata(booking);
   const verificationData = getTripVerificationPhotos(booking);
-  const photoGps = getPhotoGpsLocations(booking);
   const timingData = getTripTimingMilestones(booking);
   const pickupTiming = formatPickupDateTime(booking?.scheduledAt || booking?.createdAt);
   const bookedTiming = formatPickupDateTime(booking?.createdAt);
@@ -1962,17 +1969,21 @@ Exclusions (If applicable):
                                     View Full
                                   </div>
                                 </div>
-                                {gps && (
-                                  <a
-                                    href={gps.mapsUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="mt-1 w-full flex items-center justify-center gap-0.5 px-1 py-0.5 rounded bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[8.5px] font-semibold text-blue-700 truncate"
-                                  >
-                                    <span>📍</span>
-                                    <span className="truncate">{gps.label}</span>
-                                  </a>
-                                )}
+                                {gps && (() => {
+                                  const resolvedLoc = getResolvedPhotoAddress(gps, resolvedPhotoAddrs);
+                                  return (
+                                    <a
+                                      href={gps.mapsUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      title={`Open exact GPS location on Google Maps (${resolvedLoc} • ${gps.label})`}
+                                      className="mt-1 w-full flex items-center justify-center gap-0.5 px-1 py-0.5 rounded bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[8.5px] font-semibold text-blue-700 truncate"
+                                    >
+                                      <span>📍</span>
+                                      <span className="truncate">{resolvedLoc}{gps.time ? ` • ${gps.time}` : ''}</span>
+                                    </a>
+                                  );
+                                })()}
                               </>
                             ) : (
                               <div className="w-full h-20 bg-slate-100 rounded border border-dashed border-slate-300 flex flex-col items-center justify-center text-[10px] text-slate-400 p-1">
