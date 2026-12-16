@@ -69,6 +69,9 @@ export interface KandyInvoiceFinancials {
   extraKmAmount?: number;
   extraKm?: number;
   extraKmRate?: number;
+  extraHourAmount?: number;
+  extraHours?: number;
+  extraHourRate?: number;
   waitingCharges?: number;
   waitingMinutes?: number;
   additionalChargeItems?: Array<{ label: string; amount: number }>;
@@ -352,26 +355,52 @@ export function buildKandyInvoiceData(booking: any): KandyInvoiceData {
   const foodCharges = Number(completedPayload.foodCharges || completedPayload.foodAmount || 0);
   const generalCharges = Number(completedPayload.generalCharges || completedPayload.generalAmount || 0);
   const driverAllowance = Number(booking.driverAllowance || 0);
+  const extraHourAmount = Number(completedPayload.extraHourCharge || 0);
+  const extraHours = Number(completedPayload.extraHours || 0);
+  const extraHourRate = Number(completedPayload.extraHourRate || 0);
+  const completedExtraKmAmount = Number(completedPayload.extraKmCharge || 0);
+  const extraKmAmount = Number(payload.extraKmAmount || booking.extraKmAmount || completedExtraKmAmount || 0);
+  const extraKm = Number(completedPayload.extraKm || 0);
+  const extraKmRate = Number(completedPayload.extraKmRate || 0);
 
   // Grand total including driver-entered additional charges (toll, parking, charging, food, other)
   const driverExtraAddons = tollAmount + parkingAmount + chargingAmount + foodCharges + generalCharges;
   const totalWithExtras = estimatedFare + driverExtraAddons;
 
-  // Reverse calculate 5% GST (Taxable Value + 2.5% CGST + 2.5% SGST)
-  const taxableValue = Math.round((estimatedFare / 1.05) * 100) / 100;
-  const gstTotal = Math.round((estimatedFare - taxableValue) * 100) / 100;
+  // Base booked fare (excluding post-booking overtime / extra-km charges that are itemized separately)
+  const baseBookedFareForTax = Number(
+    completedPayload.baseBookedFare ||
+      Math.max(0, estimatedFare - extraHourAmount - completedExtraKmAmount)
+  );
+
+  // Reverse calculate 5% GST on the booked package/base fare (Taxable Value + 2.5% CGST + 2.5% SGST)
+  const taxableValue = Math.round(baseBookedFareForTax / 1.05);
+  const gstTotal = Math.max(0, Math.round((baseBookedFareForTax - taxableValue) * 100) / 100);
   const cgst = Math.round((gstTotal / 2) * 100) / 100;
   const sgst = Math.round((gstTotal - cgst) * 100) / 100;
 
   // Base service fare (taxable minus chauffeur allowance)
   const serviceAmount = Math.max(0, Math.round((taxableValue - driverAllowance) * 100) / 100);
 
-  const distanceKm = Math.round(Number(booking.distanceKm || booking.actualDistanceKm || payload.distanceKm || 100));
+  const distanceKm = Math.round(
+    Number(completedPayload.bookedDistanceKm || booking.distanceKm || booking.actualDistanceKm || payload.distanceKm || 100)
+  );
 
   // Extract trip parameters
   const tripTypeKey = String(booking.tripType || payload.tripType || 'ONEWAY').toUpperCase();
   const viaStopsList: any[] = Array.isArray(payload.viaStops) ? payload.viaStops : (Array.isArray(payload.stops) ? payload.stops : []);
-  const localHours = Number(payload.localHours || payload.packageHours || (tripTypeKey.includes('LOCAL') ? 8 : 0));
+  const localHours = Number(
+    completedPayload.packageHours ||
+      payload.localHours ||
+      payload.packageHours ||
+      (tripTypeKey.includes('LOCAL')
+        ? distanceKm <= 40
+          ? 4
+          : distanceKm <= 80
+          ? 8
+          : 12
+        : 0)
+  );
   const flightNumber = payload.flightNumber || '';
   const airportDirection = payload.airportDirection || '';
   const durationDays = Number(payload.durationDays || (tripTypeKey.includes('ROUND') ? 1 : 1));
@@ -505,12 +534,9 @@ export function buildKandyInvoiceData(booking: any): KandyInvoiceData {
   const specialPermitAmount = Number(completedPayload.specialPermitAmount || 0);
   const statePermitAmount = Number(completedPayload.statePermitAmount || 0);
   const airportFeeAmount = Number(completedPayload.airportFeeAmount || 0);
-  const extraKmAmount = Number(payload.extraKmAmount || booking.extraKmAmount || completedPayload.extraKmCharge || 0);
-  const extraKm = Number(completedPayload.extraKm || 0);
-  const extraKmRate = Number(completedPayload.extraKmRate || 0);
   const waitingCharges = Number(completedPayload.waitingCharges || completedPayload.waitingAmount || booking.waitingCharges || 0);
   const waitingMinutes = Number(completedPayload.waitingMinutes || 0);
-  const totalAdditionalCharges = driverExtraAddons + extraKmAmount + waitingCharges;
+  const totalAdditionalCharges = driverExtraAddons + extraKmAmount + extraHourAmount + waitingCharges;
 
   const additionalChargeItems: Array<{ label: string; amount: number }> = [];
   if (nhTollAmount > 0) additionalChargeItems.push({ label: 'NH Toll Charges', amount: nhTollAmount });
@@ -544,6 +570,14 @@ export function buildKandyInvoiceData(booking: any): KandyInvoiceData {
     additionalChargeItems.push({
       label: extraKm > 0 ? `Additional Distance (${extraKm} km)` : 'Additional Distance Charges',
       amount: extraKmAmount,
+    });
+  }
+  if (extraHourAmount > 0) {
+    additionalChargeItems.push({
+      label: extraHours > 0
+        ? `Extra Time (${extraHours} hr${extraHours === 1 ? '' : 's'}${extraHourRate > 0 ? ` × ₹${extraHourRate}/hr` : ''})`
+        : 'Extra Time Charges',
+      amount: extraHourAmount,
     });
   }
 
@@ -690,6 +724,9 @@ export function buildKandyInvoiceData(booking: any): KandyInvoiceData {
       extraKmAmount,
       extraKm,
       extraKmRate,
+      extraHourAmount,
+      extraHours,
+      extraHourRate,
       waitingCharges,
       waitingMinutes,
       additionalChargeItems,
