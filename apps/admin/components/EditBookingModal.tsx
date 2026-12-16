@@ -24,6 +24,15 @@ interface EditBookingModalProps {
 
 type AdminTripTab = 'ONEWAY' | 'ROUND' | 'LOCAL' | 'AIRPORT' | 'CORPORATE' | 'TOUR';
 
+const TRIP_TAB_LABELS: Record<AdminTripTab, string> = {
+  ONEWAY: 'ONE WAY',
+  ROUND: 'ROUND TRIP',
+  LOCAL: 'LOCAL RENTAL',
+  AIRPORT: 'AIRPORT',
+  CORPORATE: 'CORPORATE',
+  TOUR: 'TOUR',
+};
+
 function parseInitialStops(booking: any): StopDraft[] {
   const createdEvt = Array.isArray(booking?.tripEvents)
     ? booking.tripEvents.find((e: any) => e.type === 'BOOKING_CREATED')
@@ -67,7 +76,6 @@ function addDaysIso(isoDate: string, days: number): string {
 
 export function EditBookingModal({ booking, onClose, onSuccess }: EditBookingModalProps) {
   const [uiTripTab, setUiTripTab] = useState<AdminTripTab>('ONEWAY');
-  const [tripType, setTripType] = useState<TripType>(TripType.ONEWAY);
   const [localRentalHours, setLocalRentalHours] = useState<4 | 8 | 12>(8);
   const [pickupAddress, setPickupAddress] = useState('');
   const [pickupCoords, setPickupCoords] = useState<{ lat: number; lng: number } | null>(null);
@@ -102,7 +110,6 @@ export function EditBookingModal({ booking, onClose, onSuccess }: EditBookingMod
       : null;
     const payload = createdEvt?.payloadJson || {};
     const rawType = (booking.tripType as TripType) || TripType.ONEWAY;
-    setTripType(rawType);
 
     if (payload.bookingMode === 'CORPORATE' || payload.corporateMode) {
       setUiTripTab('CORPORATE');
@@ -418,19 +425,6 @@ export function EditBookingModal({ booking, onClose, onSuccess }: EditBookingMod
     }
   };
 
-  const handleTabChange = (tab: AdminTripTab) => {
-    setUiTripTab(tab);
-    setTripType(mapTabToTripType(tab));
-    recalcRouteAndFare({
-      tab,
-      pkgHours: localRentalHours,
-      pCoords: pickupCoords,
-      dCoords: dropCoords,
-      stopsList: viaStops,
-      retDate: returnDate,
-    });
-  };
-
   const handleLocalPackageChange = (hrs: 4 | 8 | 12) => {
     setLocalRentalHours(hrs);
     setDistanceKm(String(hrs * 10));
@@ -503,8 +497,6 @@ export function EditBookingModal({ booking, onClose, onSuccess }: EditBookingMod
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          tripType,
-          bookingMode: uiTripTab,
           packageHours: uiTripTab === 'LOCAL' ? localRentalHours : undefined,
           pickupAddress: pickupAddress.trim(),
           ...(pickupCoords ? { pickupLat: pickupCoords.lat, pickupLng: pickupCoords.lng } : {}),
@@ -560,7 +552,7 @@ export function EditBookingModal({ booking, onClose, onSuccess }: EditBookingMod
           <div>
             <h2 className="text-base font-bold">Edit Trip — {booking.humanReadableRef}</h2>
             <p className="text-xs text-slate-300">
-              Update trip type, route, schedule, distance, or fare
+              Update route, intermediate stops, schedule, distance, or fare
             </p>
           </div>
           <button
@@ -579,37 +571,15 @@ export function EditBookingModal({ booking, onClose, onSuccess }: EditBookingMod
             </div>
           )}
 
-          {/* Trip Type Tabs (All 6 customer trip types) */}
+          {/* Fixed Trip Type Display (trip type cannot be changed after booking) */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-bold text-slate-800 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
               <IconMapPin className="w-3.5 h-3.5 text-slate-500" />
               <span>Trip Route & Schedule</span>
             </span>
-            <div className="flex flex-wrap items-center bg-slate-200 p-0.5 rounded-lg text-[10px] font-bold gap-0.5">
-              {(
-                [
-                  { id: 'ONEWAY', label: 'ONE WAY' },
-                  { id: 'ROUND', label: 'ROUND TRIP' },
-                  { id: 'LOCAL', label: 'LOCAL RENTAL' },
-                  { id: 'AIRPORT', label: 'AIRPORT' },
-                  { id: 'CORPORATE', label: 'CORPORATE' },
-                  { id: 'TOUR', label: 'TOUR' },
-                ] as Array<{ id: AdminTripTab; label: string }>
-              ).map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => handleTabChange(t.id)}
-                  className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
-                    uiTripTab === t.id
-                      ? 'bg-orange-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
+            <span className="px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200 text-slate-700 text-[10px] font-bold tracking-wide">
+              {TRIP_TAB_LABELS[uiTripTab]}
+            </span>
           </div>
 
           {/* Corporate Mode Selector: Book Once vs Daily Rides */}
