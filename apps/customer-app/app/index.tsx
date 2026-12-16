@@ -2070,28 +2070,28 @@ export default function HomeScreen() {
 
             <View style={styles.quickContactRow}>
               <TouchableOpacity
-                style={[styles.quickContactCard, { backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' }]}
+                style={[styles.quickContactCard, { backgroundColor: '#16a34a', borderColor: '#16a34a' }]}
                 onPress={() => {
                   const msg = encodeURIComponent(
                     'Hello Kandy Cabs! 🚖 I would like to book a cab. Please share the fare quote and vehicle options.'
                   );
                   Linking.openURL(`https://wa.me/${SUPPORT_CONFIG.whatsappPhone}?text=${msg}`).catch(() => {});
                 }}
-                activeOpacity={0.8}
+                activeOpacity={0.85}
               >
-                <Ionicons name="logo-whatsapp" size={17} color="#16a34a" />
-                <Text style={styles.quickContactTitle}>WhatsApp</Text>
+                <Ionicons name="logo-whatsapp" size={17} color="#ffffff" />
+                <Text style={[styles.quickContactTitle, { color: '#ffffff' }]}>WhatsApp</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={[styles.quickContactCard, { backgroundColor: '#f8fafc', borderColor: '#cbd5e1' }]}
+                style={[styles.quickContactCard, { backgroundColor: '#dc2626', borderColor: '#dc2626' }]}
                 onPress={() => {
                   Linking.openURL(`tel:${SUPPORT_CONFIG.phone}`).catch(() => {});
                 }}
-                activeOpacity={0.8}
+                activeOpacity={0.85}
               >
-                <Ionicons name="call" size={16} color="#0f172a" />
-                <Text style={styles.quickContactTitle}>Call</Text>
+                <Ionicons name="call" size={16} color="#ffffff" />
+                <Text style={[styles.quickContactTitle, { color: '#ffffff' }]}>Call</Text>
               </TouchableOpacity>
             </View>
           </View>
