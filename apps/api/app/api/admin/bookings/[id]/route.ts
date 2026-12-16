@@ -162,6 +162,15 @@ export async function PATCH(
       tripType,
       bookingMode,
       packageHours,
+      returnDate,
+      returnTime,
+      corporateMode,
+      corporateFromDate,
+      corporateToDate,
+      corporateIncludedDates,
+      corporateExcludedDates,
+      corporatePickupTimes,
+      corporateTotalRides,
       distanceKm,
       estimatedFare,
       notes,
@@ -375,8 +384,17 @@ export async function PATCH(
         }
       }
 
-      // Sync BOOKING_CREATED payloadJson when stops/notes/tripType/bookingMode are edited
-      if (isTripDetailsEdited && (hasStopsUpdate || notes !== undefined || tripType !== undefined || bookingMode !== undefined || packageHours !== undefined)) {
+      // Sync BOOKING_CREATED payloadJson when stops/notes/tripType/bookingMode/schedule metadata are edited
+      if (
+        isTripDetailsEdited &&
+        (hasStopsUpdate ||
+          notes !== undefined ||
+          tripType !== undefined ||
+          bookingMode !== undefined ||
+          packageHours !== undefined ||
+          returnDate !== undefined ||
+          corporateMode !== undefined)
+      ) {
         const createdEvent = currentBooking.tripEvents?.find((e: any) => e.type === 'BOOKING_CREATED');
         if (createdEvent) {
           const existingPayload =
@@ -391,6 +409,15 @@ export async function PATCH(
                 ...(tripType !== undefined ? { tripType } : {}),
                 ...(bookingMode !== undefined ? { bookingMode } : {}),
                 ...(packageHours !== undefined ? { packageHours: Number(packageHours) || undefined } : {}),
+                ...(returnDate !== undefined ? { returnDate } : {}),
+                ...(returnTime !== undefined ? { returnTime } : {}),
+                ...(corporateMode !== undefined ? { corporateMode } : {}),
+                ...(corporateFromDate !== undefined ? { corporateFromDate } : {}),
+                ...(corporateToDate !== undefined ? { corporateToDate } : {}),
+                ...(corporateIncludedDates !== undefined ? { corporateIncludedDates } : {}),
+                ...(corporateExcludedDates !== undefined ? { corporateExcludedDates } : {}),
+                ...(corporatePickupTimes !== undefined ? { corporatePickupTimes } : {}),
+                ...(corporateTotalRides !== undefined ? { corporateTotalRides } : {}),
                 ...(hasStopsUpdate ? { viaStops: resolvedStops, stops: resolvedStops } : {}),
                 ...(notes !== undefined ? { notes: String(notes).trim() || undefined } : {}),
               },
