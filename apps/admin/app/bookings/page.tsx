@@ -2069,7 +2069,7 @@ export default function AdminBookingsPage() {
       {/* Fullscreen Photo Lightbox Modal */}
       {previewImage && (
         <div
-          className="fixed inset-0 z-60 bg-black/85 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 animate-fade-in"
+          className="fixed inset-0 z-[70] bg-black/85 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 animate-fade-in"
           onClick={() => setPreviewImage(null)}
         >
           <div

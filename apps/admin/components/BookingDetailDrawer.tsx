@@ -2608,7 +2608,7 @@ Exclusions (If applicable):
       {/* Record Customer Balance Payment Modal */}
       {showRecordPaymentModal && booking && (
         <div
-          className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
+          className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
           onClick={() => setShowRecordPaymentModal(false)}
         >
           <div
@@ -2738,7 +2738,7 @@ Exclusions (If applicable):
       {/* Fullscreen Photo Lightbox Modal */}
       {previewImage && (
         <div
-          className="fixed inset-0 z-60 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
+          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
           onClick={() => setPreviewImage(null)}
         >
           <div
@@ -2772,7 +2772,7 @@ Exclusions (If applicable):
       {/* Record Customer Refund Modal (From Details Drawer) */}
       {showDrawerRefundModal && (
         <div
-          className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
+          className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
           onClick={() => setShowDrawerRefundModal(false)}
         >
           <div
