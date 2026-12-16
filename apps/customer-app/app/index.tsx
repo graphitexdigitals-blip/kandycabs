@@ -2568,15 +2568,15 @@ const styles = StyleSheet.create({
   },
   quickBookingDividerLine: {
     flex: 1,
-    height: 1,
-    backgroundColor: '#e2e8f0',
+    height: 1.5,
+    backgroundColor: '#94a3b8',
   },
   quickBookingDividerText: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: '#64748b',
-    marginHorizontal: 8,
-    letterSpacing: 0.3,
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0f172a',
+    marginHorizontal: 10,
+    letterSpacing: 0.2,
   },
   quickContactRow: {
     flexDirection: 'row',
