@@ -2098,7 +2098,7 @@ export default function HomeScreen() {
                 }}
                 activeOpacity={0.85}
               >
-                <Ionicons name="logo-whatsapp" size={17} color="#ffffff" />
+                <Ionicons name="logo-whatsapp" size={19} color="#ffffff" />
                 <Text style={[styles.quickContactTitle, { color: '#ffffff' }]}>WhatsApp</Text>
               </TouchableOpacity>
 
@@ -2109,7 +2109,7 @@ export default function HomeScreen() {
                 }}
                 activeOpacity={0.85}
               >
-                <Ionicons name="call" size={16} color="#ffffff" />
+                <Ionicons name="call" size={18} color="#ffffff" />
                 <Text style={[styles.quickContactTitle, { color: '#ffffff' }]}>Call</Text>
               </TouchableOpacity>
             </View>
@@ -2601,14 +2601,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#f8fafc',
     borderRadius: 10,
-    paddingVertical: 8,
+    paddingVertical: 9,
     paddingHorizontal: 10,
     borderWidth: 1,
     borderColor: '#e2e8f0',
-    gap: 6,
+    gap: 7,
   },
   quickContactTitle: {
-    fontSize: 12.5,
+    fontSize: 15,
     fontWeight: '800',
     color: '#0f172a',
   },
