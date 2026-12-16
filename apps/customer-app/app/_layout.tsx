@@ -7,7 +7,6 @@ import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useFonts } from 'expo-font';
 import { GlobalTripReviewWatcher } from '../components/GlobalTripReviewWatcher';
-import { QuickBookingFab } from '../components/QuickBookingFab';
 import { customerApiClient, customerTokenStorage } from '../lib/api';
 import { APP_FONT, resolveRobotoStyle } from '../constants/typography';
 
@@ -136,7 +135,6 @@ export default function RootLayout() {
         <Stack.Screen name="+not-found" />
       </Stack>
       <GlobalTripReviewWatcher />
-      <QuickBookingFab />
     </View>
   );
 }

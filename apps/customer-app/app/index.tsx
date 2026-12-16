@@ -42,6 +42,7 @@ import {
   saveUserLanguagePreference,
 } from '../lib/i18n';
 import { formatTitleCase } from '../constants/typography';
+import { SUPPORT_CONFIG } from '../constants/supportConfig';
 
 const { width, height } = Dimensions.get('window');
 const isSmallScreen = height < 700 || width < 380;
@@ -2068,6 +2069,59 @@ export default function HomeScreen() {
               <Ionicons name="chevron-forward" size={12} color="#ffffff" />
             </View>
           </TouchableOpacity>
+
+          {/* Direct Contact Numbers Below Help & Support */}
+          <View
+            style={[
+              styles.quickContactRow,
+              {
+                marginHorizontal: responsiveSizes.cardMarginHorizontal,
+              },
+            ]}
+          >
+            <TouchableOpacity
+              style={styles.quickContactCard}
+              onPress={() => {
+                const msg = encodeURIComponent(
+                  'Hello Kandy Cabs! 🚖 I would like to book a cab. Please share the fare quote and vehicle options.'
+                );
+                Linking.openURL(`https://wa.me/${SUPPORT_CONFIG.whatsappPhone}?text=${msg}`).catch(() => {});
+              }}
+              activeOpacity={0.8}
+            >
+              <View style={[styles.quickContactIconCircle, { backgroundColor: '#dcfce7' }]}>
+                <Ionicons name="logo-whatsapp" size={16} color="#16a34a" />
+              </View>
+              <View style={styles.quickContactTextCol}>
+                <Text style={styles.quickContactTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+                  WhatsApp KandyCabs
+                </Text>
+                <Text style={styles.quickContactNumber} numberOfLines={1}>
+                  {SUPPORT_CONFIG.whatsappDisplay}
+                </Text>
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.quickContactCard}
+              onPress={() => {
+                Linking.openURL(`tel:${SUPPORT_CONFIG.phone}`).catch(() => {});
+              }}
+              activeOpacity={0.8}
+            >
+              <View style={[styles.quickContactIconCircle, { backgroundColor: '#e2e8f0' }]}>
+                <Ionicons name="call" size={15} color="#0f172a" />
+              </View>
+              <View style={styles.quickContactTextCol}>
+                <Text style={styles.quickContactTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+                  Call KandyCabs
+                </Text>
+                <Text style={styles.quickContactNumber} numberOfLines={1}>
+                  {SUPPORT_CONFIG.phoneDisplay}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          </View>
       </ScrollView>
 
       {/* Persistent Bottom Navigation Dock (In-flow flex layout to guarantee 0% overlap with Help & Support) */}
@@ -2544,6 +2598,64 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 12.5,
     fontWeight: '800',
+  },
+  quickContactRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 4,
+    marginBottom: 10,
+  },
+  quickContactCard: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FEFEFE',
+    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    gap: 8,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#0f172a',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.08,
+        shadowRadius: 4,
+      },
+      android: {
+        elevation: 2,
+        shadowColor: '#000000',
+      },
+      default: {
+        shadowColor: '#0f172a',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.08,
+        shadowRadius: 4,
+      },
+    }),
+  },
+  quickContactIconCircle: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickContactTextCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  quickContactTitle: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  quickContactNumber: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: '#64748b',
+    marginTop: 1,
   },
   homeBodyCard: {
     flex: 1,
