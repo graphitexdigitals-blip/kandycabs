@@ -2065,7 +2065,6 @@ export default function HomeScreen() {
                   24/7 Help & Support
                 </Text>
               </View>
-              <Ionicons name="chevron-forward" size={15} color="#64748b" />
             </TouchableOpacity>
 
             <View style={styles.quickContactRow}>
