@@ -403,6 +403,7 @@ export async function POST(req: NextRequest) {
             fleetName: body.fleetName || body.selectedVehicleName || undefined,
             selectedVehicleName: body.selectedVehicleName || body.fleetName || undefined,
             tripType,
+            packageHours: tripType === TripType.LOCAL ? packageHours : undefined,
             viaStops: resolvedStops,
             stops: resolvedStops,
             passengers: passengerCount,

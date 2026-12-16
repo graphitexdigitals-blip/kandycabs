@@ -2069,9 +2069,43 @@ Exclusions (If applicable):
               const extraAddons = tollAmt + parkingAmt + chargingAmt + foodAmt + generalAmt;
               const finalTotalFare = Number(booking.estimatedFare || 0) + extraAddons;
               const finalBalanceToBill = Number(booking.balanceAmount || 0) + extraAddons;
+              const extraHoursCount = Number(completedPayload.extraHours || 0);
+              const extraHourRateAmt = Number(completedPayload.extraHourRate || 0);
+              const extraHourChargeAmt = Number(completedPayload.extraHourCharge || 0);
+              const extraKmCount = Number(completedPayload.extraKm || 0);
+              const extraKmRateAmt = Number(completedPayload.extraKmRate || 0);
+              const extraKmChargeAmt = Number(completedPayload.extraKmCharge || 0);
+              const baseBookedTotal = Number(completedPayload.baseBookedFare || 0);
+              const pkgHoursLabel = Number(completedPayload.packageHours || 0);
               return (
                 <div className="p-3 sm:p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-1.5 sm:space-y-2 text-xs">
                   <h4 className="font-bold text-slate-700 uppercase tracking-wider mb-1.5">Fare & Invoice Breakdown</h4>
+                  {(extraHourChargeAmt > 0 || extraKmChargeAmt > 0) && baseBookedTotal > 0 && (
+                    <>
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">
+                          Booked Package Fare{pkgHoursLabel > 0 ? ` (${pkgHoursLabel} hrs)` : ''}:
+                        </span>
+                        <span className="font-semibold text-slate-800">₹{baseBookedTotal.toFixed(2)}</span>
+                      </div>
+                      {extraHourChargeAmt > 0 && (
+                        <div className="flex justify-between text-indigo-700">
+                          <span>
+                            Extra Time ({extraHoursCount} hr{extraHoursCount === 1 ? '' : 's'} × ₹{extraHourRateAmt}/hr):
+                          </span>
+                          <span className="font-bold">+₹{extraHourChargeAmt.toFixed(2)}</span>
+                        </div>
+                      )}
+                      {extraKmChargeAmt > 0 && (
+                        <div className="flex justify-between text-indigo-700">
+                          <span>
+                            Extra Distance ({extraKmCount} km × ₹{extraKmRateAmt}/km):
+                          </span>
+                          <span className="font-bold">+₹{extraKmChargeAmt.toFixed(2)}</span>
+                        </div>
+                      )}
+                    </>
+                  )}
                   <div className="flex justify-between">
                     <span className="text-slate-500">Base Estimated Total:</span>
                     <span className="font-bold text-slate-900">₹{Number(booking.estimatedFare).toFixed(2)}</span>

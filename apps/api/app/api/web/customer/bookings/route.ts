@@ -324,6 +324,7 @@ export async function POST(req: NextRequest) {
             source: 'customer-app',
             category,
             tripType,
+            packageHours: tripType === TripType.LOCAL ? packageHours : undefined,
             viaStops: Array.isArray(body.viaStops) ? body.viaStops : (Array.isArray(body.stops) ? body.stops : []),
             stops: Array.isArray(body.viaStops) ? body.viaStops : (Array.isArray(body.stops) ? body.stops : []),
             passengers: passengerCount,

@@ -5,6 +5,7 @@ import { BookingStatus, PaymentStatus, PaymentType } from '@kandy-cabs/shared';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 import { RealtimeEvents } from '@/lib/realtime-events';
 import { uploadTripPhoto } from '@/lib/supabase-storage';
+import { calculateLocalOverage } from '@/lib/local-rental';
 
 export const dynamic = 'force-dynamic';
 
@@ -104,73 +105,23 @@ export async function POST(req: NextRequest) {
     const bookedDistanceKm = Number(booking.distanceKm || 0);
     const baseBookedFare = Number(booking.estimatedFare || 0);
 
-    // Determine extra KM rate & Local Rental extra hour rate from PricingRule when available
-    const isLocalTrip = String(booking.tripType || '').toUpperCase() === 'LOCAL';
-    let packageHours = 0;
-    let elapsedMinutes = 0;
-    let extraHours = 0;
-    let extraHourRate = 0;
-    let extraHourCharge = 0;
-
     // Proportional unit rate fallback (e.g. ₹2,565 / 171 km = ₹15/km) or fallback to 15
     const unitRate = bookedDistanceKm > 0 ? (baseBookedFare / bookedDistanceKm) : 15;
-    let extraKmRate = Math.round(unitRate) || 15;
+    const fallbackExtraKmRate = Math.round(unitRate) || 15;
 
-    if (isLocalTrip) {
-      // Infer booked package hours from dropAddress/tripEvents or bookedDistanceKm
-      const metaEvt = booking.tripEvents?.find((e: any) => e.type === 'BOOKING_METADATA');
-      const metaPayload = (metaEvt?.payloadJson as any) || {};
-      const addrNotes = `${booking.dropAddress || ''} ${metaPayload?.notes || metaPayload?.localPackage || ''}`;
-      const hrMatch = addrNotes.match(/\b(4|8|12)\s*(?:hr|hrs|hour|hours|_)/i);
-      packageHours = hrMatch
-        ? parseInt(hrMatch[1], 10)
-        : bookedDistanceKm > 0 && bookedDistanceKm <= 45
-        ? 4
-        : bookedDistanceKm > 0 && bookedDistanceKm <= 90
-        ? 8
-        : 12;
-
-      const vehicleCategory = booking.vehicle?.category || metaPayload?.vehicleCategory || undefined;
-      const localRule = vehicleCategory
-        ? await prisma.pricingRule
-            .findFirst({
-              where: {
-                category: vehicleCategory as any,
-                tripType: booking.tripType,
-              },
-            })
-            .catch(() => null)
-        : null;
-
-      extraHourRate =
-        localRule?.extraHourRate !== null && localRule?.extraHourRate !== undefined
-          ? Number(localRule.extraHourRate)
-          : 200;
-
-      const ruleExtraKm =
-        packageHours <= 4
-          ? localRule?.localPackage4hrExtraKmRate ?? localRule?.extraKmRate
-          : packageHours <= 8
-          ? localRule?.localPackage8hrExtraKmRate ?? localRule?.extraKmRate
-          : localRule?.localPackage12hrExtraKmRate ?? localRule?.extraKmRate;
-      if (ruleExtraKm !== null && ruleExtraKm !== undefined && Number(ruleExtraKm) > 0) {
-        extraKmRate = Number(ruleExtraKm);
-      }
-
-      const startedEvt = booking.tripEvents?.find((e: any) => e.type === 'TRIP_STARTED');
-      const startedAt = booking.actualStartedAt
-        ? new Date(booking.actualStartedAt)
-        : startedEvt?.createdAt
-        ? new Date(startedEvt.createdAt)
-        : booking.scheduledAt
-        ? new Date(booking.scheduledAt)
-        : now;
-      elapsedMinutes = Math.max(0, Math.round((now.getTime() - startedAt.getTime()) / 60000));
-      const extraMinutes = Math.max(0, elapsedMinutes - packageHours * 60);
-      // 15-minute grace period before charging an extra hour
-      extraHours = extraMinutes > 15 ? Math.ceil(extraMinutes / 60) : 0;
-      extraHourCharge = Math.round(extraHours * extraHourRate);
-    }
+    const {
+      isLocalTrip,
+      packageHours,
+      elapsedMinutes,
+      extraHours,
+      extraHourRate,
+      extraHourCharge,
+      extraKmRate,
+    } = await calculateLocalOverage({
+      booking,
+      completedAt: now,
+      fallbackExtraKmRate,
+    });
 
     let extraKm = 0;
     let extraKmCharge = 0;

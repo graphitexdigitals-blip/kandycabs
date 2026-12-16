@@ -6,6 +6,7 @@ import { setCorsHeaders, handleOptions } from '@/lib/cors';
 import { getExpiringDocuments } from '@/lib/documentExpiry';
 import { parseSafeScheduledDate, isBookingPhoneReleased } from '@/lib/phoneRelease';
 import { resolveStoredAssetUrl } from '@/lib/supabase-storage';
+import { resolveLocalPackageHours, resolveLocalPricingRates } from '@/lib/local-rental';
 
 export const dynamic = 'force-dynamic';
 
@@ -74,7 +75,7 @@ export async function GET(req: NextRequest) {
     // Keep all assigned bookings (including trips whose scheduled pickup time has already passed)
     const activeAssignedBookings = assignedBookings;
 
-    const parsedAssignedBookings = activeAssignedBookings.map((b) => {
+    const parsedAssignedBookings = await Promise.all(activeAssignedBookings.map(async (b) => {
       const bAny = b as any;
       const createdPayload = (b?.tripEvents?.find((e: any) => e.type === 'BOOKING_CREATED')?.payloadJson as any) || {};
       const vehicleAny = (b?.vehicle || (driverRecord.vehicles && driverRecord.vehicles.length > 0 ? driverRecord.vehicles[0] : null)) as any;
@@ -83,6 +84,14 @@ export async function GET(req: NextRequest) {
       const fleetName = createdPayload.fleetName || createdPayload.selectedVehicleName || bAny.fleetName || bAny.selectedVehicleName || vehicleModel || null;
       const selectedVehicleName = createdPayload.selectedVehicleName || createdPayload.fleetName || bAny.selectedVehicleName || null;
       const fleetId = createdPayload.fleetId || bAny.fleetId || category || null;
+
+      let extraHourRate: number | undefined;
+      let packageHours: number | undefined;
+      if (String(b?.tripType || '').toUpperCase() === 'LOCAL') {
+        packageHours = resolveLocalPackageHours(b);
+        const rates = await resolveLocalPricingRates(b, packageHours, 15);
+        extraHourRate = rates.extraHourRate;
+      }
 
       let assignedVehicle = b.vehicle;
       if (!assignedVehicle && driverRecord.vehicles?.length > 0) {
@@ -142,8 +151,10 @@ export async function GET(req: NextRequest) {
         petType: createdPayload.petType || bAny.petType || null,
         flightNumber: createdPayload.flightNumber || bAny.flightNumber || null,
         scheduledAt: b.scheduledAt || createdPayload.scheduledAt,
+        ...(packageHours ? { packageHours } : {}),
+        ...(extraHourRate ? { extraHourRate } : {}),
       };
-    });
+    }));
 
     // Determine primary active booking:
     // 1. Prioritize live trip in progress (TRIP_STARTED / DRIVER_EN_ROUTE)

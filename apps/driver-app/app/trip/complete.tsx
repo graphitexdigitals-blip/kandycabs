@@ -567,17 +567,21 @@ export default function DriverTripCompleteScreen() {
     let extraHourCharge = 0;
 
     if (isLocalTrip) {
+      const explicitPkg = Number(booking?.packageHours || 0);
       const addrNotes = `${booking?.dropAddress || ''} ${booking?.notes || ''}`;
       const hrMatch = addrNotes.match(/\b(4|8|12)\s*(?:hr|hrs|hour|hours)\b/i);
-      packageHours = hrMatch
-        ? parseInt(hrMatch[1], 10)
-        : bookedDistanceKm > 0 && bookedDistanceKm <= 45
-        ? 4
-        : bookedDistanceKm > 0 && bookedDistanceKm <= 90
-        ? 8
-        : 12;
+      packageHours =
+        explicitPkg === 4 || explicitPkg === 8 || explicitPkg === 12
+          ? explicitPkg
+          : hrMatch
+          ? parseInt(hrMatch[1], 10)
+          : bookedDistanceKm > 0 && bookedDistanceKm <= 45
+          ? 4
+          : bookedDistanceKm > 0 && bookedDistanceKm <= 90
+          ? 8
+          : 12;
 
-      extraHourRate = Number(booking?.extraHourRate) > 0 ? Number(booking.extraHourRate) : 200;
+      extraHourRate = Number(booking?.extraHourRate) > 0 ? Number(booking.extraHourRate) : 150;
 
       const startedEvt = Array.isArray(booking?.tripEvents)
         ? booking.tripEvents.find((e: any) => e?.type === 'TRIP_STARTED')

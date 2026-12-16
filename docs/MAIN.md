@@ -22,6 +22,9 @@ driver-app ─┘
 - [cms/blog-seo.md](cms/blog-seo.md): Admin CMS, blog engine, sitemap & SEO schema
 
 ## Change log
+- **2026-12-16: Local Rental Extra-Hour Calculation & Admin Breakdown.**
+  - Added shared `apps/api/lib/local-rental.ts` helper used by `driver/trip/complete`, `web/driver/trip/complete`, and `driver/status` to resolve `PricingRule` / `FleetCategory` `extraHourRate` (default ₹150/hr after 15-min grace) and persisted `packageHours` in `BOOKING_CREATED`.
+  - Updated `apps/admin/components/BookingDetailDrawer.tsx` to itemize booked package fare vs extra-hour / extra-km charges, and aligned `apps/driver-app/app/trip/complete.tsx`.
 - **2026-12-15: Exotel AI Voice Reminders & Preferred Language Sync.**
   - Added `apps/api/lib/exotel-voice.ts` and public `/api/webhooks/exotel/*` routes (`ride-context`, `voicebot-url`, `status`) to trigger automated Exotel Voice Agent calls (`Kandy Cabs Bot`) once payment is confirmed (`PAID` via `/api/payments/verify`, `/api/payments/webhook`, `pay-advance`, paid bookings, or Admin payment update), on cancellation, and on trip start in `en`, `kn`, or `hi`.
   - Online Razorpay checkouts (`POST /api/customer/bookings`) stay hidden (`deletedAt != null`) until verified in `/api/payments/verify` or `/api/payments/webhook`, and unpaid abandoned checkouts are filtered from Admin and Customer booking lists.

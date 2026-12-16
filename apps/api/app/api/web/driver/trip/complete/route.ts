@@ -5,6 +5,7 @@ import { BookingStatus, PaymentStatus, PaymentType } from '@kandy-cabs/shared';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 import { RealtimeEvents } from '@/lib/web/realtime-events';
 import { uploadTripPhoto } from '@/lib/web/supabase-storage';
+import { calculateLocalOverage } from '@/lib/local-rental';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,8 +57,11 @@ export async function POST(req: NextRequest) {
         assignedDriverId: session.driverId,
       },
       include: {
+        vehicle: {
+          select: { category: true },
+        },
         tripEvents: {
-          select: { id: true, type: true, payloadJson: true },
+          select: { id: true, type: true, payloadJson: true, createdAt: true },
         },
       },
     });
@@ -94,19 +98,37 @@ export async function POST(req: NextRequest) {
     const bookedDistanceKm = Number(booking.distanceKm || 0);
     const baseBookedFare = Number(booking.estimatedFare || 0);
 
-    // Determine extra KM rate:
-    // Proportional unit rate (e.g. ₹2,565 / 171 km = ₹15/km) or fallback to 15
+    // Proportional unit rate fallback (e.g. ₹2,565 / 171 km = ₹15/km) or fallback to 15
     const unitRate = bookedDistanceKm > 0 ? (baseBookedFare / bookedDistanceKm) : 15;
-    const extraKmRate = Math.round(unitRate) || 15;
+    const fallbackExtraKmRate = Math.round(unitRate) || 15;
+
+    const {
+      isLocalTrip,
+      packageHours,
+      elapsedMinutes,
+      extraHours,
+      extraHourRate,
+      extraHourCharge,
+      extraKmRate,
+    } = await calculateLocalOverage({
+      booking,
+      completedAt: now,
+      fallbackExtraKmRate,
+    });
 
     let extraKm = 0;
     let extraKmCharge = 0;
     let finalTripFare = baseBookedFare;
 
-    // Minimum guaranteed distance rule:
-    // If actualDistanceKm <= bookedDistanceKm, keep full booked base fare (do not decrease).
-    // If actualDistanceKm > bookedDistanceKm, calculate extra km charge.
-    if (bookedDistanceKm > 0 && actualDistanceKm > bookedDistanceKm) {
+    if (isLocalTrip && extraHours > 0) {
+      // Local Rental rule: once package duration (+15 min grace) is exceeded,
+      // bill Extra Hour Rate ONLY (do not stack Extra KM Rate).
+      extraKm = 0;
+      extraKmCharge = 0;
+      finalTripFare = baseBookedFare + extraHourCharge;
+    } else if (bookedDistanceKm > 0 && actualDistanceKm > bookedDistanceKm) {
+      // Minimum guaranteed distance rule (or Local Rental within package time):
+      // If actualDistanceKm > bookedDistanceKm, calculate extra km charge.
       extraKm = Math.round((actualDistanceKm - bookedDistanceKm) * 10) / 10;
       extraKmCharge = Math.round(extraKm * extraKmRate);
       finalTripFare = baseBookedFare + extraKmCharge;
@@ -139,9 +161,9 @@ export async function POST(req: NextRequest) {
 
     const totalBalanceCollected = baseBalance + totalExtraCharges;
 
-    // Proportional driver payout update for extra km
+    // Proportional driver payout update for extra km & extra hours
     const originalDriverPayee = Number(booking.driverPayeeAmount || Math.round(baseBookedFare * 0.77));
-    const driverExtraShare = Math.round(extraKmCharge * 0.77);
+    const driverExtraShare = Math.round((extraKmCharge + extraHourCharge) * 0.77);
     const updatedDriverPayee = originalDriverPayee + driverExtraShare;
 
     // Atomic Transaction: complete trip, record odometer reconciliation, tolls/parking, actual drop location and balance Payment
@@ -220,6 +242,15 @@ export async function POST(req: NextRequest) {
               extraKm,
               extraKmRate,
               extraKmCharge,
+              ...(isLocalTrip
+                ? {
+                    packageHours,
+                    elapsedMinutes,
+                    extraHours,
+                    extraHourRate,
+                    extraHourCharge,
+                  }
+                : {}),
               baseBookedFare,
               finalTripFare,
               advancePaid,
