@@ -2615,7 +2615,7 @@ const styles = StyleSheet.create({
   helpSupportPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#dc2626',
+    backgroundColor: '#162232',
     paddingVertical: 6,
     paddingHorizontal: 11,
     borderRadius: 8,
