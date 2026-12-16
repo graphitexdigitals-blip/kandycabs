@@ -2037,26 +2037,24 @@ export default function HomeScreen() {
             />
           </View>
 
-          {/* 4. 24/7 Help & Support Card with Direct Contact Buttons */}
-          <View
+          {/* 4. 24/7 Help & Support Card */}
+          <TouchableOpacity
             style={[
               styles.helpSupportCard,
               {
                 marginHorizontal: responsiveSizes.cardMarginHorizontal,
                 paddingVertical: responsiveSizes.helpPaddingVertical,
-                marginBottom: 10,
+                marginBottom: 8,
               },
             ]}
+            onPress={() => {
+              safeNavigate(() => {
+                router.push('/support');
+              });
+            }}
+            activeOpacity={0.85}
           >
-            <TouchableOpacity
-              style={styles.helpSupportHeaderRow}
-              onPress={() => {
-                safeNavigate(() => {
-                  router.push('/support');
-                });
-              }}
-              activeOpacity={0.85}
-            >
+            <View style={styles.helpSupportHeaderRow}>
               <View style={styles.helpSupportLeftCol}>
                 <View style={[styles.helpSupportIconCircle, { width: responsiveSizes.helpIconCircleSize, height: responsiveSizes.helpIconCircleSize, borderRadius: responsiveSizes.helpIconCircleSize / 2 }]}>
                   <Ionicons name="call" size={responsiveSizes.helpIconSize} color="#16a34a" />
@@ -2069,8 +2067,20 @@ export default function HomeScreen() {
                 <Text style={styles.helpSupportPillText}>Get Help</Text>
                 <Ionicons name="chevron-forward" size={12} color="#ffffff" />
               </View>
-            </TouchableOpacity>
+            </View>
+          </TouchableOpacity>
 
+          {/* 5. Separate Quick Booking Card */}
+          <View
+            style={[
+              styles.helpSupportCard,
+              {
+                marginHorizontal: responsiveSizes.cardMarginHorizontal,
+                paddingVertical: responsiveSizes.helpPaddingVertical,
+                marginBottom: 10,
+              },
+            ]}
+          >
             <View style={styles.quickBookingDividerRow}>
               <View style={styles.quickBookingDividerLine} />
               <Text style={styles.quickBookingDividerText}>Quick Booking</Text>
@@ -2564,8 +2574,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 8,
-    marginBottom: 6,
+    marginTop: 0,
+    marginBottom: 7,
   },
   quickBookingDividerLine: {
     width: 44,
