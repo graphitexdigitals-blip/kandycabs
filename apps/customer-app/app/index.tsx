@@ -2071,6 +2071,12 @@ export default function HomeScreen() {
               </View>
             </TouchableOpacity>
 
+            <View style={styles.quickBookingDividerRow}>
+              <View style={styles.quickBookingDividerLine} />
+              <Text style={styles.quickBookingDividerText}>Quick Booking</Text>
+              <View style={styles.quickBookingDividerLine} />
+            </View>
+
             <View style={styles.quickContactRow}>
               <TouchableOpacity
                 style={[styles.quickContactCard, { backgroundColor: '#16a34a', borderColor: '#16a34a' }]}
@@ -2554,10 +2560,28 @@ const styles = StyleSheet.create({
     color: 'rgb(22, 34, 50)',
     letterSpacing: -0.1,
   },
+  quickBookingDividerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 8,
+    marginBottom: 6,
+  },
+  quickBookingDividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: '#e2e8f0',
+  },
+  quickBookingDividerText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#64748b',
+    marginHorizontal: 8,
+    letterSpacing: 0.3,
+  },
   quickContactRow: {
     flexDirection: 'row',
     gap: 8,
-    marginTop: 8,
+    marginTop: 0,
   },
   quickContactCard: {
     flex: 1,
