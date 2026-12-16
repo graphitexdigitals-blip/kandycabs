@@ -214,8 +214,19 @@ export default function DriverTripActiveScreen() {
     }
   };
 
+  const rawTripType = String(booking?.tripType || '').toUpperCase();
+  const createdEvtPayload = Array.isArray(booking?.tripEvents)
+    ? booking.tripEvents.find((e: any) => e?.type === 'BOOKING_CREATED')?.payloadJson
+    : undefined;
+  const bookingMode = String(createdEvtPayload?.bookingMode || '').toUpperCase();
+  const isOneWayOnly =
+    rawTripType === 'ONEWAY' &&
+    bookingMode !== 'CORPORATE' &&
+    bookingMode !== 'TOUR' &&
+    !createdEvtPayload?.corporateMode;
+
   const handleProceedToComplete = () => {
-    if (isWaitingActive) {
+    if (isOneWayOnly && isWaitingActive) {
       setSliderKey((k) => k + 1);
       Alert.alert(
         t('active_trip.stop_waiting_title', 'Stop Waiting First'),
@@ -893,9 +904,13 @@ export default function DriverTripActiveScreen() {
 
             {/* Floating inside map at bottom, to the right of Full Map button */}
             <View style={styles.mapBottomOverlayRow} pointerEvents="box-none">
-              {/* 1. Breakdown Pill */}
+              {/* 1. Breakdown Pill (full width on non-One-Way trips where Customer Waiting is hidden) */}
               <TouchableOpacity
-                style={styles.breakdownPillButton}
+                style={
+                  isOneWayOnly
+                    ? styles.breakdownPillButton
+                    : [styles.breakdownPillButton, { flex: 1, paddingHorizontal: 16 }]
+                }
                 onPress={handleVehicleBreakdown}
                 activeOpacity={0.82}
               >
@@ -909,59 +924,61 @@ export default function DriverTripActiveScreen() {
                 <Ionicons name="chevron-forward" size={13} color="#64748b" style={{ marginLeft: 'auto' }} />
               </TouchableOpacity>
 
-              {/* 2. Customer Waiting + Start Capsule */}
-              <View style={styles.waitingCapsuleCombined}>
-                <TouchableOpacity
-                  style={styles.waitingCapsuleNavySide}
-                  onPress={isWaitingActive ? handleStopWaiting : handleStartWaiting}
-                  activeOpacity={0.85}
-                >
-                  <Ionicons
-                    name={isWaitingActive ? 'time' : 'time-outline'}
-                    size={15}
-                    color="#FF6500"
-                    style={{ marginRight: 5 }}
-                  />
-                  <Text
-                    style={styles.waitingCapsuleNavyLabel}
-                    numberOfLines={1}
-                  >
-                    {isWaitingActive
-                      ? `${getOrdinal(waitingSessions.length + 1)}: ${formatTimerDisplay(currentSessionSeconds)}`
-                      : waitingSessions.length > 0
-                      ? `Waiting (${formatTimerDisplay(totalAccumulatedSeconds)})`
-                      : 'Customer Waiting'}
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  onPress={isWaitingActive ? handleStopWaiting : handleStartWaiting}
-                  activeOpacity={0.88}
-                  style={styles.waitingStartBtnTouchWrap}
-                >
-                  <LinearGradient
-                    colors={isWaitingActive ? ['#ef4444', '#dc2626'] : ['#FFA000', '#FF4E00']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 0.8 }}
-                    style={styles.waitingStartBtnGradient}
+              {/* 2. Customer Waiting + Start Capsule (One-Way trips only) */}
+              {isOneWayOnly && (
+                <View style={styles.waitingCapsuleCombined}>
+                  <TouchableOpacity
+                    style={styles.waitingCapsuleNavySide}
+                    onPress={isWaitingActive ? handleStopWaiting : handleStartWaiting}
+                    activeOpacity={0.85}
                   >
                     <Ionicons
-                      name={isWaitingActive ? 'stop' : 'play'}
-                      size={11}
-                      color="#ffffff"
-                      style={{ marginRight: 3 }}
+                      name={isWaitingActive ? 'time' : 'time-outline'}
+                      size={15}
+                      color="#FF6500"
+                      style={{ marginRight: 5 }}
                     />
-                    <Text style={styles.waitingCapsuleActionLabel}>
-                      {isWaitingActive ? 'Stop' : 'Start'}
+                    <Text
+                      style={styles.waitingCapsuleNavyLabel}
+                      numberOfLines={1}
+                    >
+                      {isWaitingActive
+                        ? `${getOrdinal(waitingSessions.length + 1)}: ${formatTimerDisplay(currentSessionSeconds)}`
+                        : waitingSessions.length > 0
+                        ? `Waiting (${formatTimerDisplay(totalAccumulatedSeconds)})`
+                        : 'Customer Waiting'}
                     </Text>
-                  </LinearGradient>
-                </TouchableOpacity>
-              </View>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={isWaitingActive ? handleStopWaiting : handleStartWaiting}
+                    activeOpacity={0.88}
+                    style={styles.waitingStartBtnTouchWrap}
+                  >
+                    <LinearGradient
+                      colors={isWaitingActive ? ['#ef4444', '#dc2626'] : ['#FFA000', '#FF4E00']}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 0.8 }}
+                      style={styles.waitingStartBtnGradient}
+                    >
+                      <Ionicons
+                        name={isWaitingActive ? 'stop' : 'play'}
+                        size={11}
+                        color="#ffffff"
+                        style={{ marginRight: 3 }}
+                      />
+                      <Text style={styles.waitingCapsuleActionLabel}>
+                        {isWaitingActive ? 'Stop' : 'Start'}
+                      </Text>
+                    </LinearGradient>
+                  </TouchableOpacity>
+                </View>
+              )}
             </View>
           </View>
 
-          {/* Recorded Sessions Breakdown (below map, swipe down to view) */}
-          {waitingSessions.length > 0 && (
+          {/* Recorded Sessions Breakdown (below map, One-Way only) */}
+          {isOneWayOnly && waitingSessions.length > 0 && (
             <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 16 }}>
               <View style={[styles.waitingRecordedDrawer, { marginTop: 0 }]}>
                 <View style={styles.waitingRecordedLeftBar} />
