@@ -2535,7 +2535,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   helpHeaderLine: {
-    flex: 1,
+    width: 28,
     height: 1.5,
     backgroundColor: '#cbd5e1',
     borderRadius: 1,
