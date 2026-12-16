@@ -60,10 +60,21 @@ const MAX_STORED_CONTEXTS = 100;
 
 const globalForExotelLock = globalThis as unknown as {
   __kandyExotelCallLock?: Map<string, number>;
+  __kandyVoiceContextCache?: VoiceCallContext[];
 };
 const inFlightCallLock =
   globalForExotelLock.__kandyExotelCallLock ||
   (globalForExotelLock.__kandyExotelCallLock = new Map<string, number>());
+
+function getMemoryContexts(): VoiceCallContext[] | null {
+  return Array.isArray(globalForExotelLock.__kandyVoiceContextCache)
+    ? globalForExotelLock.__kandyVoiceContextCache
+    : null;
+}
+
+function setMemoryContexts(list: VoiceCallContext[]): void {
+  globalForExotelLock.__kandyVoiceContextCache = list.slice(0, MAX_STORED_CONTEXTS);
+}
 
 function readEnvFileValues(): Record<string, string> {
   const candidates = [
@@ -194,12 +205,18 @@ export async function syncCustomerPreferredLanguage(
 }
 
 async function readStoredContexts(): Promise<VoiceCallContext[]> {
+  const mem = getMemoryContexts();
+  if (mem && mem.length > 0) {
+    return mem;
+  }
   try {
     const row = await prisma.systemSetting.findUnique({
       where: { key: CONTEXT_SETTING_KEY },
     });
     if (row && Array.isArray(row.value)) {
-      return row.value as unknown as VoiceCallContext[];
+      const parsed = row.value as unknown as VoiceCallContext[];
+      setMemoryContexts(parsed);
+      return parsed;
     }
   } catch (err) {
     console.warn('[ExotelVoice] Failed reading context store:', err);
@@ -208,10 +225,11 @@ async function readStoredContexts(): Promise<VoiceCallContext[]> {
 }
 
 async function saveVoiceContext(ctx: VoiceCallContext): Promise<void> {
+  const base = getMemoryContexts() ?? (await readStoredContexts());
+  const filtered = base.filter((c) => c.contextId !== ctx.contextId);
+  const next = [ctx, ...filtered].slice(0, MAX_STORED_CONTEXTS);
+  setMemoryContexts(next);
   try {
-    const existing = await readStoredContexts();
-    const filtered = existing.filter((c) => c.contextId !== ctx.contextId);
-    const next = [ctx, ...filtered].slice(0, MAX_STORED_CONTEXTS);
     await prisma.systemSetting.upsert({
       where: { key: CONTEXT_SETTING_KEY },
       update: { value: next as any },
@@ -223,11 +241,10 @@ async function saveVoiceContext(ctx: VoiceCallContext): Promise<void> {
 }
 
 export async function attachCallSidToContext(contextId: string, callSid: string): Promise<void> {
+  const base = getMemoryContexts() ?? (await readStoredContexts());
+  const updated = base.map((c) => (c.contextId === contextId ? { ...c, callSid } : c));
+  setMemoryContexts(updated);
   try {
-    const existing = await readStoredContexts();
-    const updated = existing.map((c) =>
-      c.contextId === contextId ? { ...c, callSid } : c
-    );
     await prisma.systemSetting.upsert({
       where: { key: CONTEXT_SETTING_KEY },
       update: { value: updated as any },
@@ -238,13 +255,15 @@ export async function attachCallSidToContext(contextId: string, callSid: string)
   }
 }
 
-export async function findVoiceContext(lookup: {
-  callSid?: string | null;
-  contextId?: string | null;
-  bookingRef?: string | null;
-  phone?: string | null;
-}): Promise<VoiceCallContext | null> {
-  const contexts = await readStoredContexts();
+function matchVoiceContext(
+  contexts: VoiceCallContext[],
+  lookup: {
+    callSid?: string | null;
+    contextId?: string | null;
+    bookingRef?: string | null;
+    phone?: string | null;
+  }
+): VoiceCallContext | null {
   if (lookup.callSid) {
     const bySid = contexts.find((c) => c.callSid === lookup.callSid);
     if (bySid) return bySid;
@@ -266,6 +285,23 @@ export async function findVoiceContext(lookup: {
     }
   }
   return null;
+}
+
+export async function findVoiceContext(lookup: {
+  callSid?: string | null;
+  contextId?: string | null;
+  bookingRef?: string | null;
+  phone?: string | null;
+}): Promise<VoiceCallContext | null> {
+  const mem = getMemoryContexts();
+  if (mem) {
+    const hit = matchVoiceContext(mem, lookup);
+    if (hit) return hit;
+  }
+  // Cache miss or fresh server boot: reload from Postgres
+  globalForExotelLock.__kandyVoiceContextCache = undefined;
+  const contexts = await readStoredContexts();
+  return matchVoiceContext(contexts, lookup);
 }
 
 function shortLocation(addr?: string | null): string {
