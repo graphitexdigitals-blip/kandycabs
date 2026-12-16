@@ -202,6 +202,9 @@ export default function BookingFunnelPage() {
 
   // Live Fleet List synced from Admin Panel (/api/fleets), with instant fallback to FLEET_LIST
   const [fleetList, setFleetList] = useState<FleetOption[]>(FLEET_LIST);
+  // Live server-authoritative pricing quotes synced from /api/pricing/quote (Admin PricingRules + FleetCategory)
+  const [liveQuotes, setLiveQuotes] = useState<Record<string, PricingBreakdown>>({});
+  const [quotesLoading, setQuotesLoading] = useState(false);
   // Selected Cab State
   const [selectedFleet, setSelectedFleet] = useState<FleetOption>(FLEET_LIST[0]);
   const [expandedDetailsId, setExpandedDetailsId] = useState<string | null>(null);
@@ -492,16 +495,123 @@ export default function BookingFunnelPage() {
     }
   }, []);
 
+  // Fetch live server-authoritative quotes from /api/pricing/quote (matches Customer App & Admin Pricing Rules)
+  useEffect(() => {
+    if (!pickupAddress && tripType !== TripType.LOCAL) return;
+    if (tripType === TripType.LOCAL && !pickupAddress && !localPackage) return;
+
+    let cancelled = false;
+    const pkgHours = localPackage === '4_40' ? 4 : localPackage === '12_120' ? 12 : 8;
+    const pkgKm = pkgHours === 4 ? 40 : pkgHours === 12 ? 120 : 80;
+    const calcDurationDays =
+      tripType === TripType.ROUND && returnDate && scheduledDate
+        ? Math.max(1, Math.ceil((new Date(returnDate).getTime() - new Date(scheduledDate).getTime()) / 86400000) + 1)
+        : 1;
+    const petFeeVal = additionalReqs.petFriendly
+      ? (petRates[additionalReqs.petType || 'dog'] ?? 500)
+      : 0;
+
+    setQuotesLoading(true);
+    fetch('/api/pricing/quote', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      body: JSON.stringify({
+        pickupAddress: pickupAddress || 'Mangaluru',
+        pickupLat: pickupLat || 12.9141,
+        pickupLng: pickupLng || 74.856,
+        dropAddress: tripType === TripType.LOCAL ? `Local Rental (${pkgHours} Hrs / ${pkgKm} km)` : dropAddress,
+        dropLat: tripType === TripType.LOCAL ? (pickupLat || 12.9141) : (dropLat || 12.9141),
+        dropLng: tripType === TripType.LOCAL ? (pickupLng || 74.856) : (dropLng || 74.856),
+        tripType,
+        scheduledAt: scheduledDate ? `${scheduledDate}T${scheduledTime || '09:00'}:00` : new Date().toISOString(),
+        durationDays: calcDurationDays,
+        packageHours: pkgHours,
+        couponCode: appliedCoupon || undefined,
+        hasPet: additionalReqs.petFriendly,
+        petFee: petFeeVal,
+      }),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled || !data?.success || !Array.isArray(data.quotes)) return;
+        const map: Record<string, PricingBreakdown> = {};
+        for (const q of data.quotes) {
+          if (q?.category && q?.pricing) {
+            map[q.category] = q.pricing;
+          }
+        }
+        setLiveQuotes(map);
+        if (tripType !== TripType.LOCAL && typeof data.distanceKm === 'number' && data.distanceKm > 0) {
+          setDistanceKm(data.distanceKm);
+        }
+      })
+      .catch((err) => console.warn('Could not fetch live pricing quotes, using fallback:', err))
+      .finally(() => {
+        if (!cancelled) setQuotesLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    tripType,
+    pickupAddress,
+    pickupLat,
+    pickupLng,
+    dropAddress,
+    dropLat,
+    dropLng,
+    scheduledDate,
+    scheduledTime,
+    returnDate,
+    localPackage,
+    additionalReqs.petFriendly,
+    additionalReqs.petType,
+    petRates,
+    appliedCoupon,
+  ]);
+
   // Pricing Calculation Helper for any Fleet
   const calculateFare = (fleet: FleetOption) => {
     const currentPetFee = additionalReqs.petFriendly
       ? (petRates[additionalReqs.petType || 'dog'] ?? 500)
       : 0;
 
+    const livePricing = liveQuotes[fleet.id] || liveQuotes[fleet.category];
+    if (livePricing) {
+      const baseDistanceFare =
+        Number(livePricing.baseFare || 0) +
+        Number(livePricing.extraKmCharge || 0) +
+        Number(livePricing.nightCharge || 0);
+      const chauffeurAllowance = Number(livePricing.driverAllowance || 0);
+      const subtotal = Math.round(Number(livePricing.subtotal || baseDistanceFare + chauffeurAllowance + currentPetFee));
+      const gst = Math.round(Number(livePricing.gstAmount || 0));
+      const totalFare = Math.round(Number(livePricing.totalFare || subtotal + gst));
+      const advancePayable = Math.round(Number(livePricing.advanceAmount || Math.round(totalFare * 0.3)));
+      const balanceToDriver = Math.round(
+        Number(livePricing.balanceAmount !== undefined ? livePricing.balanceAmount : Math.max(0, totalFare - advancePayable))
+      );
+
+      return {
+        billedKm: Number(livePricing.billableDistanceKm || distanceKm),
+        ratePerKm: Number(livePricing.ratePerKm || fleet.baseRatePerKm),
+        baseDistanceFare,
+        chauffeurAllowance,
+        tollStateTax: 'Included',
+        petFee: Number(livePricing.petCharge ?? currentPetFee),
+        subtotal,
+        gst,
+        totalFare,
+        advancePayable,
+        balanceToDriver,
+      };
+    }
+
     if (tripType === TripType.LOCAL) {
       const packageKm = localPackage === '4_40' ? 40 : localPackage === '12_120' ? 120 : 80;
       const effectiveKm = packageKm;
-      const baseDistanceFare = Math.round(effectiveKm * fleet.baseRatePerKm);
+      const baseDistanceFare = localPackage === '4_40' ? 1200 : localPackage === '12_120' ? 3200 : 2200;
       const chauffeurAllowance = 350;
       const tollStateTax = 'Included';
       const subtotal = baseDistanceFare + chauffeurAllowance + currentPetFee;
@@ -512,6 +622,7 @@ export default function BookingFunnelPage() {
 
       return {
         billedKm: effectiveKm,
+        ratePerKm: fleet.baseRatePerKm,
         baseDistanceFare,
         chauffeurAllowance,
         tollStateTax,
@@ -538,6 +649,7 @@ export default function BookingFunnelPage() {
 
     return {
       billedKm: effectiveKm,
+      ratePerKm: fleet.baseRatePerKm,
       baseDistanceFare,
       chauffeurAllowance,
       tollStateTax,
@@ -702,6 +814,23 @@ export default function BookingFunnelPage() {
         return;
       }
 
+      const petFeeVal = additionalReqs.petFriendly
+        ? (petRates[additionalReqs.petType || 'dog'] ?? 500)
+        : 0;
+      const pkgHours = localPackage === '4_40' ? 4 : localPackage === '12_120' ? 12 : 8;
+      const calcDurationDays =
+        tripType === TripType.ROUND && returnDate && scheduledDate
+          ? Math.max(1, Math.ceil((new Date(returnDate).getTime() - new Date(scheduledDate).getTime()) / 86400000) + 1)
+          : 1;
+      const safePickupLat = pickupLat || 12.9141;
+      const safePickupLng = pickupLng || 74.856;
+      const safeDropLat = tripType === TripType.LOCAL ? safePickupLat : (dropLat || 12.9141);
+      const safeDropLng = tripType === TripType.LOCAL ? safePickupLng : (dropLng || 74.856);
+      const safeDropAddress =
+        tripType === TripType.LOCAL
+          ? `Local Rental (${pkgHours} Hrs / ${pkgHours === 4 ? 40 : pkgHours === 8 ? 80 : 120} km)`
+          : dropAddress;
+
       // 2. Create Razorpay order via server API
       let orderId = '';
       let keyId = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || 'rzp_test_U3IkpH9yGG0oyk';
@@ -790,14 +919,19 @@ export default function BookingFunnelPage() {
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 pickupAddress,
-                pickupLat,
-                pickupLng,
-                dropAddress,
-                dropLat,
-                dropLng,
+                pickupLat: safePickupLat,
+                pickupLng: safePickupLng,
+                dropAddress: safeDropAddress,
+                dropLat: safeDropLat,
+                dropLng: safeDropLng,
                 category: selectedFleet.category,
                 tripType,
                 scheduledAt,
+                packageHours: pkgHours,
+                durationDays: calcDurationDays,
+                exactDistanceKm: selectedPricing.billedKm,
+                exactTotalFare: selectedPricing.totalFare,
+                exactAdvanceAmount: selectedPricing.advancePayable,
                 passengerName,
                 passengerPhone: `+91${cleanPhone}`,
                 passengerEmail,
@@ -807,7 +941,7 @@ export default function BookingFunnelPage() {
                 hasPet: additionalReqs.petFriendly,
                 isPetFriendly: additionalReqs.petFriendly,
                 petType: additionalReqs.petFriendly ? additionalReqs.petType : undefined,
-                petFee: selectedPricing.petFee,
+                petFee: petFeeVal,
                 totalFare: selectedPricing.totalFare,
                 advancePayable: selectedPricing.advancePayable,
                 paymentMode,
@@ -907,20 +1041,22 @@ export default function BookingFunnelPage() {
                     </span>
                   </div>
 
-                  {/* Vertical Dotted Connector */}
-                  <div className="w-2.5 flex justify-center py-0.5">
-                    <div className="w-0.5 h-2 border-l border-dashed border-slate-300" />
-                  </div>
+                  {tripType !== TripType.LOCAL && (
+                    <>
+                      {/* Vertical Dotted Connector */}
+                      <div className="w-2.5 flex justify-center py-0.5">
+                        <div className="w-0.5 h-2 border-l border-dashed border-slate-300" />
+                      </div>
 
-                  {/* Drop Line */}
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-red-500 flex-shrink-0 ring-2 ring-red-100" />
-                    <span className="text-xs sm:text-sm font-bold text-slate-900 truncate">
-                      {tripType === TripType.LOCAL && (!dropAddress || dropAddress.includes('Local') || dropAddress.includes('Railway') || dropAddress.includes('Airport'))
-                        ? `${localPackage === '4_40' ? '4 Hours' : localPackage === '12_120' ? '12 Hours' : '8 Hours'} Package Area`
-                        : dropAddress}
-                    </span>
-                  </div>
+                      {/* Drop Line */}
+                      <div className="flex items-center gap-2">
+                        <span className="w-2.5 h-2.5 rounded-full bg-red-500 flex-shrink-0 ring-2 ring-red-100" />
+                        <span className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                          {dropAddress}
+                        </span>
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 {/* Right: Date & Time Badges */}
@@ -974,9 +1110,16 @@ export default function BookingFunnelPage() {
 
             {/* Our Fleets Header with Sort */}
             <div className="flex items-center justify-between px-0.5 pt-0.5">
-              <h2 className="text-sm sm:text-base font-black text-slate-900">
-                Our Fleets
-              </h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm sm:text-base font-black text-slate-900">
+                  Our Fleets
+                </h2>
+                {quotesLoading && (
+                  <span className="text-[10.5px] font-semibold text-[#f0750f] animate-pulse">
+                    Syncing live rates...
+                  </span>
+                )}
+              </div>
               <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 cursor-pointer hover:text-slate-700 transition-colors">
                 <svg className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M7 16V4m0 0L3 8m4-4l4 4m6 4v12m0 0l4-4m-4 4l-4-4" />
@@ -1165,12 +1308,20 @@ export default function BookingFunnelPage() {
                     {isExpanded && (
                       <div className="mt-2 p-3.5 rounded-2xl bg-slate-50 text-xs space-y-2 border border-slate-100 animate-in fade-in duration-150">
                         <div className="flex justify-between text-slate-600">
-                          <span>Base Outstation Rate:</span>
-                          <span className="font-semibold text-slate-800">₹{fleet.baseRatePerKm} / km</span>
+                          <span>{tripType === TripType.LOCAL ? `Package Base Fare (${fare.billedKm} km):` : 'Base Outstation Rate:'}</span>
+                          <span className="font-semibold text-slate-800">
+                            {tripType === TripType.LOCAL
+                              ? `₹${fare.baseDistanceFare.toLocaleString('en-IN')}`
+                              : `₹${fare.ratePerKm} / km`}
+                          </span>
                         </div>
                         <div className="flex justify-between text-slate-600">
-                          <span>Extra Km Charges:</span>
-                          <span className="font-semibold text-slate-800">₹{fleet.baseRatePerKm} / km beyond included</span>
+                          <span>{tripType === TripType.LOCAL ? 'Extra Hr / Km Charges:' : 'Extra Km Charges:'}</span>
+                          <span className="font-semibold text-slate-800">
+                            {tripType === TripType.LOCAL
+                              ? `Beyond package limits`
+                              : `₹${fare.ratePerKm} / km beyond included`}
+                          </span>
                         </div>
                         <div className="flex justify-between text-slate-600">
                           <span>Chauffeur Allowance:</span>
@@ -1288,11 +1439,15 @@ export default function BookingFunnelPage() {
                     <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" />
                     <span className="font-semibold text-slate-800 text-[11.5px] sm:text-xs truncate">{pickupAddress}</span>
                   </div>
-                  <span className="text-slate-400 flex-shrink-0 text-xs">→</span>
-                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                    <span className="w-2 h-2 rounded-full bg-red-500 flex-shrink-0" />
-                    <span className="font-semibold text-slate-800 text-[11.5px] sm:text-xs truncate">{dropAddress}</span>
-                  </div>
+                  {tripType !== TripType.LOCAL && (
+                    <>
+                      <span className="text-slate-400 flex-shrink-0 text-xs">→</span>
+                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                        <span className="w-2 h-2 rounded-full bg-red-500 flex-shrink-0" />
+                        <span className="font-semibold text-slate-800 text-[11.5px] sm:text-xs truncate">{dropAddress}</span>
+                      </div>
+                    </>
+                  )}
                 </div>
                 <div className="flex items-center gap-3 text-slate-500 text-[11px] sm:text-xs font-medium">
                   <span className="flex items-center gap-1">
@@ -1861,17 +2016,21 @@ export default function BookingFunnelPage() {
                     </div>
                   </div>
 
-                  <span className="text-slate-300 hidden sm:inline">→</span>
+                  {tripType !== TripType.LOCAL && (
+                    <>
+                      <span className="text-slate-300 hidden sm:inline">→</span>
 
-                  <div className="flex items-center gap-2 min-w-0 flex-1 sm:justify-end">
-                    <svg className="w-4 h-4 text-red-500 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                      <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" />
-                    </svg>
-                    <div className="min-w-0 sm:text-right">
-                      <p className="font-bold text-slate-900 truncate text-xs sm:text-sm">{dropAddress}</p>
-                      <p className="text-[9.5px] text-slate-400 font-medium leading-tight">Drop Location</p>
-                    </div>
-                  </div>
+                      <div className="flex items-center gap-2 min-w-0 flex-1 sm:justify-end">
+                        <svg className="w-4 h-4 text-red-500 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                          <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" />
+                        </svg>
+                        <div className="min-w-0 sm:text-right">
+                          <p className="font-bold text-slate-900 truncate text-xs sm:text-sm">{dropAddress}</p>
+                          <p className="text-[9.5px] text-slate-400 font-medium leading-tight">Drop Location</p>
+                        </div>
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 {/* Pickup Date & Time Grid */}
@@ -2549,7 +2708,7 @@ export default function BookingFunnelPage() {
                 <div className="flex justify-between">
                   <span className="text-slate-500 font-medium">Route:</span>
                   <span className="font-bold text-slate-900 truncate max-w-[200px]">
-                    {pickupAddress} → {dropAddress}
+                    {tripType === TripType.LOCAL ? pickupAddress : `${pickupAddress} → ${dropAddress}`}
                   </span>
                 </div>
                 <div className="flex justify-between">

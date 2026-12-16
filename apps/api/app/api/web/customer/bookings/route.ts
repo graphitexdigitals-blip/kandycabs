@@ -158,8 +158,11 @@ export async function POST(req: NextRequest) {
     }
 
     // 2. Authoritative server distance calculation
-    const route = await calculateRouteDistance(pickupLat, pickupLng, dropLat, dropLng);
-    const distanceKm = route.distanceKm;
+    let distanceKm = tripType === TripType.LOCAL ? (packageHours === 4 ? 40 : packageHours === 8 ? 80 : 120) : 50;
+    if (tripType !== TripType.LOCAL) {
+      const route = await calculateRouteDistance(pickupLat, pickupLng, dropLat, dropLng);
+      distanceKm = route.distanceKm;
+    }
 
     // 3. Authoritative server fare calculation (with pet friendly convenience fee if requested)
     const rawFlightNumber = body.flightNumber || 

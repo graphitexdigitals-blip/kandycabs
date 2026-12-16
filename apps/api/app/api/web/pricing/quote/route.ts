@@ -81,12 +81,17 @@ async function getCachedPricingData() {
 
 export async function POST(req: NextRequest) {
   try {
-    const body: QuoteRequest = await req.json();
+    const body: QuoteRequest & {
+      hasPet?: boolean;
+      petFee?: number;
+      viaStops?: { address?: string; lat: number; lng: number }[];
+    } = await req.json();
     const {
       pickupLat,
       pickupLng,
       dropLat,
       dropLng,
+      viaStops = [],
       stops = [],
       tripType = TripType.ONEWAY,
       scheduledAt = new Date().toISOString(),
@@ -95,31 +100,46 @@ export async function POST(req: NextRequest) {
       category,
       fuelType,
       couponCode,
+      hasPet = false,
+      petFee = 0,
     } = body;
 
+    const allStops = Array.isArray(viaStops) && viaStops.length > 0 ? viaStops : (Array.isArray(stops) ? stops : []);
+
     // 1. Calculate server-authoritative distance (never trust client)
-    let distanceKm = 50; // default for local
+    let distanceKm = tripType === TripType.LOCAL ? (packageHours === 4 ? 40 : packageHours === 8 ? 80 : 120) : 50;
     let durationMins = 60;
 
     if (
       typeof pickupLat === 'number' &&
       typeof pickupLng === 'number' &&
       typeof dropLat === 'number' &&
-      typeof dropLng === 'number'
+      typeof dropLng === 'number' &&
+      tripType !== TripType.LOCAL
     ) {
       if (tripType === TripType.ROUND) {
         // Construct waypoint path: Pickup -> Stop 1 -> Stop 2 -> Drop -> Pickup (return)
         const waypoints: { lat: number; lng: number }[] = [{ lat: pickupLat, lng: pickupLng }];
-        if (Array.isArray(stops) && stops.length > 0) {
-          for (const s of stops) {
-            if (typeof s.lat === 'number' && typeof s.lng === 'number') {
-              waypoints.push({ lat: s.lat, lng: s.lng });
-            }
+        for (const s of allStops) {
+          if (s && typeof s.lat === 'number' && typeof s.lng === 'number') {
+            waypoints.push({ lat: s.lat, lng: s.lng });
           }
         }
         waypoints.push({ lat: dropLat, lng: dropLng });
         // Return leg to pickup
         waypoints.push({ lat: pickupLat, lng: pickupLng });
+
+        const route = await calculateMultiPointRouteDistance(waypoints);
+        distanceKm = route.distanceKm;
+        durationMins = route.durationMins;
+      } else if (allStops.length > 0) {
+        const waypoints: { lat: number; lng: number }[] = [{ lat: pickupLat, lng: pickupLng }];
+        for (const s of allStops) {
+          if (s && typeof s.lat === 'number' && typeof s.lng === 'number') {
+            waypoints.push({ lat: s.lat, lng: s.lng });
+          }
+        }
+        waypoints.push({ lat: dropLat, lng: dropLng });
 
         const route = await calculateMultiPointRouteDistance(waypoints);
         distanceKm = route.distanceKm;
@@ -239,6 +259,8 @@ export async function POST(req: NextRequest) {
             durationDays,
             packageHours,
             couponCode,
+            hasPet,
+            petFee,
             overrides,
             pickupAddress: body.pickupAddress,
             dropAddress: body.dropAddress,
@@ -248,16 +270,18 @@ export async function POST(req: NextRequest) {
 
           return {
             fuelType: f.fuelType,
-            ratePerKm: f.rate,
+            ratePerKm: overrides.ratePerKm,
             pricing,
             isEnabled: true,
           };
         });
 
-      // Selected fuel option (match requested fuelType or fallback to first available)
+      const preferredFuel = cat === VehicleCategory.HATCHBACK ? FuelType.CNG : FuelType.DIESEL;
+
+      // Selected fuel option (match requested fuelType or preferred fuel or fallback to first available)
       const selectedOption =
         (fuelType && fuelOptions.find((fo) => fo.fuelType === fuelType)) ||
-        fuelOptions.find((fo) => fo.fuelType === (cat === VehicleCategory.HATCHBACK ? FuelType.PETROL : FuelType.DIESEL)) ||
+        fuelOptions.find((fo) => fo.fuelType === preferredFuel) ||
         fuelOptions[0] || {
           fuelType: FuelType.DIESEL,
           ratePerKm: 14.0,
