@@ -2037,90 +2037,81 @@ export default function HomeScreen() {
             />
           </View>
 
-          {/* 4. Quick Help & Support Bar */}
-          <TouchableOpacity
+          {/* 4. 24/7 Help & Support Card with Direct Contact Buttons */}
+          <View
             style={[
               styles.helpSupportCard,
               {
                 marginHorizontal: responsiveSizes.cardMarginHorizontal,
                 paddingVertical: responsiveSizes.helpPaddingVertical,
-                marginBottom: 4,
-              },
-            ]}
-            onPress={() => {
-              safeNavigate(() => {
-                router.push('/support');
-              });
-            }}
-            activeOpacity={0.85}
-          >
-            <View style={styles.helpSupportLeftCol}>
-              <View style={[styles.helpSupportIconCircle, { width: responsiveSizes.helpIconCircleSize, height: responsiveSizes.helpIconCircleSize, borderRadius: responsiveSizes.helpIconCircleSize / 2 }]}>
-                <Ionicons name="call" size={responsiveSizes.helpIconSize} color="#16a34a" />
-              </View>
-              <View style={styles.helpSupportTextCol}>
-                <Text style={[styles.helpSupportTitle, { fontSize: responsiveSizes.helpTitleSize }]}>24/7 Help & Support</Text>
-                <Text style={[styles.helpSupportSubtitle, { fontSize: responsiveSizes.helpSubtitleSize }]}>Need assistance with your ride?</Text>
-              </View>
-            </View>
-
-            <View style={styles.helpSupportPill}>
-              <Text style={styles.helpSupportPillText}>Get Help</Text>
-              <Ionicons name="chevron-forward" size={12} color="#ffffff" />
-            </View>
-          </TouchableOpacity>
-
-          {/* Direct Contact Numbers Below Help & Support */}
-          <View
-            style={[
-              styles.quickContactRow,
-              {
-                marginHorizontal: responsiveSizes.cardMarginHorizontal,
+                marginBottom: 10,
               },
             ]}
           >
             <TouchableOpacity
-              style={styles.quickContactCard}
+              style={styles.helpSupportHeaderRow}
               onPress={() => {
-                const msg = encodeURIComponent(
-                  'Hello Kandy Cabs! 🚖 I would like to book a cab. Please share the fare quote and vehicle options.'
-                );
-                Linking.openURL(`https://wa.me/${SUPPORT_CONFIG.whatsappPhone}?text=${msg}`).catch(() => {});
+                safeNavigate(() => {
+                  router.push('/support');
+                });
               }}
-              activeOpacity={0.8}
+              activeOpacity={0.85}
             >
-              <View style={[styles.quickContactIconCircle, { backgroundColor: '#dcfce7' }]}>
-                <Ionicons name="logo-whatsapp" size={16} color="#16a34a" />
-              </View>
-              <View style={styles.quickContactTextCol}>
-                <Text style={styles.quickContactTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
-                  WhatsApp KandyCabs
-                </Text>
-                <Text style={styles.quickContactNumber} numberOfLines={1}>
-                  {SUPPORT_CONFIG.whatsappDisplay}
+              <View style={styles.helpSupportLeftCol}>
+                <View style={[styles.helpSupportIconCircle, { width: responsiveSizes.helpIconCircleSize, height: responsiveSizes.helpIconCircleSize, borderRadius: responsiveSizes.helpIconCircleSize / 2 }]}>
+                  <Ionicons name="call" size={responsiveSizes.helpIconSize} color="#16a34a" />
+                </View>
+                <Text style={[styles.helpSupportTitle, { fontSize: responsiveSizes.helpTitleSize }]}>
+                  24/7 Help & Support
                 </Text>
               </View>
+              <Ionicons name="chevron-forward" size={15} color="#64748b" />
             </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.quickContactCard}
-              onPress={() => {
-                Linking.openURL(`tel:${SUPPORT_CONFIG.phone}`).catch(() => {});
-              }}
-              activeOpacity={0.8}
-            >
-              <View style={[styles.quickContactIconCircle, { backgroundColor: '#e2e8f0' }]}>
-                <Ionicons name="call" size={15} color="#0f172a" />
-              </View>
-              <View style={styles.quickContactTextCol}>
-                <Text style={styles.quickContactTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
-                  Call KandyCabs
-                </Text>
-                <Text style={styles.quickContactNumber} numberOfLines={1}>
-                  {SUPPORT_CONFIG.phoneDisplay}
-                </Text>
-              </View>
-            </TouchableOpacity>
+            <View style={styles.quickContactRow}>
+              <TouchableOpacity
+                style={[styles.quickContactCard, { backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' }]}
+                onPress={() => {
+                  const msg = encodeURIComponent(
+                    'Hello Kandy Cabs! 🚖 I would like to book a cab. Please share the fare quote and vehicle options.'
+                  );
+                  Linking.openURL(`https://wa.me/${SUPPORT_CONFIG.whatsappPhone}?text=${msg}`).catch(() => {});
+                }}
+                activeOpacity={0.8}
+              >
+                <View style={[styles.quickContactIconCircle, { backgroundColor: '#dcfce7' }]}>
+                  <Ionicons name="logo-whatsapp" size={16} color="#16a34a" />
+                </View>
+                <View style={styles.quickContactTextCol}>
+                  <Text style={styles.quickContactTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                    WhatsApp KandyCabs
+                  </Text>
+                  <Text style={styles.quickContactNumber} numberOfLines={1}>
+                    {SUPPORT_CONFIG.whatsappDisplay}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.quickContactCard, { backgroundColor: '#f8fafc', borderColor: '#cbd5e1' }]}
+                onPress={() => {
+                  Linking.openURL(`tel:${SUPPORT_CONFIG.phone}`).catch(() => {});
+                }}
+                activeOpacity={0.8}
+              >
+                <View style={[styles.quickContactIconCircle, { backgroundColor: '#e2e8f0' }]}>
+                  <Ionicons name="call" size={15} color="#0f172a" />
+                </View>
+                <View style={styles.quickContactTextCol}>
+                  <Text style={styles.quickContactTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                    Call KandyCabs
+                  </Text>
+                  <Text style={styles.quickContactNumber} numberOfLines={1}>
+                    {SUPPORT_CONFIG.phoneDisplay}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            </View>
           </View>
       </ScrollView>
 
@@ -2533,11 +2524,8 @@ const styles = StyleSheet.create({
     marginBottom: 0,
     backgroundColor: '#FEFEFE',
     borderRadius: 12,
-    paddingVertical: 6,
+    paddingVertical: 8,
     paddingHorizontal: 11,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     borderWidth: 1,
     borderColor: '#e2e8f0',
     ...Platform.select({
@@ -2559,6 +2547,11 @@ const styles = StyleSheet.create({
       },
     }),
   },
+  helpSupportHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   helpSupportLeftCol: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2568,10 +2561,7 @@ const styles = StyleSheet.create({
   helpSupportIconCircle: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 9,
-  },
-  helpSupportTextCol: {
-    flex: 1,
+    marginRight: 7,
   },
   helpSupportTitle: {
     fontSize: 13.5,
@@ -2579,61 +2569,25 @@ const styles = StyleSheet.create({
     color: 'rgb(22, 34, 50)',
     letterSpacing: -0.1,
   },
-  helpSupportSubtitle: {
-    fontSize: 11.2,
-    fontWeight: '600',
-    color: '#64748b',
-    marginTop: 1,
-  },
-  helpSupportPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#dc2626',
-    paddingVertical: 6,
-    paddingHorizontal: 11,
-    borderRadius: 8,
-    gap: 3.5,
-  },
-  helpSupportPillText: {
-    color: '#ffffff',
-    fontSize: 12.5,
-    fontWeight: '800',
-  },
   quickContactRow: {
     flexDirection: 'row',
     gap: 8,
-    marginTop: 4,
-    marginBottom: 10,
+    marginTop: 7,
+    paddingTop: 7,
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9',
   },
   quickContactCard: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FEFEFE',
-    borderRadius: 12,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
+    backgroundColor: '#f8fafc',
+    borderRadius: 10,
+    paddingVertical: 7,
+    paddingHorizontal: 8,
     borderWidth: 1,
     borderColor: '#e2e8f0',
-    gap: 8,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#0f172a',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.08,
-        shadowRadius: 4,
-      },
-      android: {
-        elevation: 2,
-        shadowColor: '#000000',
-      },
-      default: {
-        shadowColor: '#0f172a',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.08,
-        shadowRadius: 4,
-      },
-    }),
+    gap: 7,
   },
   quickContactIconCircle: {
     width: 30,
