@@ -2079,17 +2079,8 @@ export default function HomeScreen() {
                 }}
                 activeOpacity={0.8}
               >
-                <View style={[styles.quickContactIconCircle, { backgroundColor: '#dcfce7' }]}>
-                  <Ionicons name="logo-whatsapp" size={16} color="#16a34a" />
-                </View>
-                <View style={styles.quickContactTextCol}>
-                  <Text style={styles.quickContactTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-                    WhatsApp KandyCabs
-                  </Text>
-                  <Text style={styles.quickContactNumber} numberOfLines={1}>
-                    {SUPPORT_CONFIG.whatsappDisplay}
-                  </Text>
-                </View>
+                <Ionicons name="logo-whatsapp" size={17} color="#16a34a" />
+                <Text style={styles.quickContactTitle}>WhatsApp</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -2099,17 +2090,8 @@ export default function HomeScreen() {
                 }}
                 activeOpacity={0.8}
               >
-                <View style={[styles.quickContactIconCircle, { backgroundColor: '#e2e8f0' }]}>
-                  <Ionicons name="call" size={15} color="#0f172a" />
-                </View>
-                <View style={styles.quickContactTextCol}>
-                  <Text style={styles.quickContactTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-                    Call KandyCabs
-                  </Text>
-                  <Text style={styles.quickContactNumber} numberOfLines={1}>
-                    {SUPPORT_CONFIG.phoneDisplay}
-                  </Text>
-                </View>
+                <Ionicons name="call" size={16} color="#0f172a" />
+                <Text style={styles.quickContactTitle}>Call</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -2572,44 +2554,25 @@ const styles = StyleSheet.create({
   quickContactRow: {
     flexDirection: 'row',
     gap: 8,
-    marginTop: 7,
-    paddingTop: 7,
-    borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
+    marginTop: 8,
   },
   quickContactCard: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: '#f8fafc',
     borderRadius: 10,
-    paddingVertical: 7,
-    paddingHorizontal: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
     borderWidth: 1,
     borderColor: '#e2e8f0',
-    gap: 7,
-  },
-  quickContactIconCircle: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  quickContactTextCol: {
-    flex: 1,
-    minWidth: 0,
+    gap: 6,
   },
   quickContactTitle: {
-    fontSize: 11.5,
+    fontSize: 12.5,
     fontWeight: '800',
     color: '#0f172a',
-  },
-  quickContactNumber: {
-    fontSize: 10.5,
-    fontWeight: '600',
-    color: '#64748b',
-    marginTop: 1,
   },
   homeBodyCard: {
     flex: 1,
