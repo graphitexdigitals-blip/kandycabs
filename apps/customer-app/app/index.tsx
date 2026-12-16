@@ -2057,14 +2057,18 @@ export default function HomeScreen() {
               }}
               activeOpacity={0.85}
             >
-              <View style={styles.helpHeaderLine} />
-              <View style={styles.helpSupportCenterGroup}>
-                <Ionicons name="call" size={Math.max(13, responsiveSizes.helpIconSize - 1)} color="#16a34a" />
+              <View style={styles.helpSupportLeftCol}>
+                <View style={[styles.helpSupportIconCircle, { width: responsiveSizes.helpIconCircleSize, height: responsiveSizes.helpIconCircleSize, borderRadius: responsiveSizes.helpIconCircleSize / 2 }]}>
+                  <Ionicons name="call" size={responsiveSizes.helpIconSize} color="#16a34a" />
+                </View>
                 <Text style={[styles.helpSupportTitle, { fontSize: responsiveSizes.helpTitleSize }]}>
                   24/7 Help & Support
                 </Text>
               </View>
-              <View style={styles.helpHeaderLine} />
+              <View style={styles.helpSupportPill}>
+                <Text style={styles.helpSupportPillText}>Get Help</Text>
+                <Ionicons name="chevron-forward" size={12} color="#ffffff" />
+              </View>
             </TouchableOpacity>
 
             <View style={styles.quickContactRow}>
@@ -2531,20 +2535,18 @@ const styles = StyleSheet.create({
   helpSupportHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
+    justifyContent: 'space-between',
   },
-  helpHeaderLine: {
-    width: 28,
-    height: 1.5,
-    backgroundColor: '#cbd5e1',
-    borderRadius: 1,
-  },
-  helpSupportCenterGroup: {
+  helpSupportLeftCol: {
     flexDirection: 'row',
     alignItems: 'center',
+    flex: 1,
+    marginRight: 8,
+  },
+  helpSupportIconCircle: {
+    alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    marginRight: 7,
   },
   helpSupportTitle: {
     fontSize: 13.5,
@@ -2574,6 +2576,20 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '800',
     color: '#0f172a',
+  },
+  helpSupportPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#dc2626',
+    paddingVertical: 6,
+    paddingHorizontal: 11,
+    borderRadius: 8,
+    gap: 3.5,
+  },
+  helpSupportPillText: {
+    color: '#ffffff',
+    fontSize: 12.5,
+    fontWeight: '800',
   },
   homeBodyCard: {
     flex: 1,
