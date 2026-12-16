@@ -1,5 +1,6 @@
 import { prisma } from '@kandy-cabs/db';
 import { TripType, VehicleCategory } from '@kandy-cabs/shared';
+import { extractDriverPayoutOverrides } from '@/lib/driver-pricing';
 
 export interface LocalOverageResult {
   isLocalTrip: boolean;
@@ -9,6 +10,8 @@ export interface LocalOverageResult {
   extraHourRate: number;
   extraHourCharge: number;
   extraKmRate: number;
+  driverExtraHourRate: number | null;
+  driverExtraKmRate: number | null;
 }
 
 const VALID_CATEGORIES = new Set<string>(Object.values(VehicleCategory));
@@ -70,7 +73,12 @@ export async function resolveLocalPricingRates(
   booking: any,
   packageHours: number,
   fallbackExtraKmRate: number
-): Promise<{ extraHourRate: number; extraKmRate: number }> {
+): Promise<{
+  extraHourRate: number;
+  extraKmRate: number;
+  driverExtraHourRate: number | null;
+  driverExtraKmRate: number | null;
+}> {
   const createdPayload = getTripPayload(booking, 'BOOKING_CREATED');
   const metaPayload = getTripPayload(booking, 'BOOKING_METADATA');
 
@@ -80,9 +88,9 @@ export async function resolveLocalPricingRates(
     normalizeCategory(createdPayload.fleetId) ||
     normalizeCategory(metaPayload.vehicleCategory);
 
-  const [localRule, fleetRow] = vehicleCategory
-    ? await Promise.all([
-        prisma.pricingRule
+  const [localRule, fleetRow, driverRulesRow] = await Promise.all([
+    vehicleCategory
+      ? prisma.pricingRule
           .findFirst({
             where: {
               category: vehicleCategory,
@@ -91,14 +99,19 @@ export async function resolveLocalPricingRates(
             },
             orderBy: { updatedAt: 'desc' },
           })
-          .catch(() => null),
-        prisma.fleetCategory
+          .catch(() => null)
+      : Promise.resolve(null),
+    vehicleCategory
+      ? prisma.fleetCategory
           .findUnique({
             where: { category: vehicleCategory },
           })
-          .catch(() => null),
-      ])
-    : [null, null];
+          .catch(() => null)
+      : Promise.resolve(null),
+    prisma.systemSetting
+      .findUnique({ where: { key: 'driver_pricing_rules' } })
+      .catch(() => null),
+  ]);
 
   const ruleHourRate =
     localRule?.extraHourRate !== null && localRule?.extraHourRate !== undefined
@@ -134,7 +147,34 @@ export async function resolveLocalPricingRates(
       ? Number(pkgKmRate)
       : fallbackExtraKmRate;
 
-  return { extraHourRate, extraKmRate };
+  const driverRulesMap = (driverRulesRow?.value as Record<string, any>) || {};
+  const fuelCandidate = String(
+    booking?.vehicle?.fuelType || localRule?.fuelType || 'DIESEL'
+  ).toUpperCase();
+  const tripTypeStr = String(booking?.tripType || TripType.LOCAL).toUpperCase();
+  const dOverride = vehicleCategory
+    ? extractDriverPayoutOverrides(
+        driverRulesMap,
+        `${vehicleCategory}_${tripTypeStr}_${fuelCandidate}`
+      )
+    : {};
+
+  const driverExtraHourRate =
+    dOverride.driverExtraHourRate !== undefined && dOverride.driverExtraHourRate > 0
+      ? dOverride.driverExtraHourRate
+      : null;
+
+  const pkgDriverKm =
+    packageHours <= 4
+      ? dOverride.driverLocalPackage4hrExtraKmRate ?? dOverride.driverExtraKmRate
+      : packageHours <= 8
+      ? dOverride.driverLocalPackage8hrExtraKmRate ?? dOverride.driverExtraKmRate
+      : dOverride.driverLocalPackage12hrExtraKmRate ?? dOverride.driverExtraKmRate;
+
+  const driverExtraKmRate =
+    pkgDriverKm !== undefined && pkgDriverKm > 0 ? pkgDriverKm : null;
+
+  return { extraHourRate, extraKmRate, driverExtraHourRate, driverExtraKmRate };
 }
 
 /**
@@ -158,15 +198,14 @@ export async function calculateLocalOverage(params: {
       extraHourRate: 0,
       extraHourCharge: 0,
       extraKmRate: fallbackExtraKmRate,
+      driverExtraHourRate: null,
+      driverExtraKmRate: null,
     };
   }
 
   const packageHours = resolveLocalPackageHours(booking);
-  const { extraHourRate, extraKmRate } = await resolveLocalPricingRates(
-    booking,
-    packageHours,
-    fallbackExtraKmRate
-  );
+  const { extraHourRate, extraKmRate, driverExtraHourRate, driverExtraKmRate } =
+    await resolveLocalPricingRates(booking, packageHours, fallbackExtraKmRate);
 
   const startedEvt = Array.isArray(booking?.tripEvents)
     ? booking.tripEvents.find((e: any) => e?.type === 'TRIP_STARTED')
@@ -196,5 +235,7 @@ export async function calculateLocalOverage(params: {
     extraHourRate,
     extraHourCharge,
     extraKmRate,
+    driverExtraHourRate,
+    driverExtraKmRate,
   };
 }

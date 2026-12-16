@@ -22,6 +22,7 @@ import {
   syncCustomerPreferredLanguage,
   triggerExotelVoiceReminder,
 } from '@/lib/exotel-voice';
+import { extractDriverPayoutOverrides } from '@/lib/driver-pricing';
 
 export const dynamic = 'force-dynamic';
 
@@ -246,7 +247,10 @@ export async function POST(req: NextRequest) {
     const airportRates = airportRatesRow?.value as any;
     const chauffeurSettings = chauffeurSettingRow?.value as any;
     const driverRulesMap = (driverRulesSettingRow?.value as any) || {};
-    const dRule = driverRulesMap[`${category}_${tripType}_${fuelType}`] || {};
+    const driverOverrides = extractDriverPayoutOverrides(
+      driverRulesMap,
+      `${category}_${tripType}_${fuelType}`
+    );
 
     const overrides: any = dbRule
       ? {
@@ -266,17 +270,11 @@ export async function POST(req: NextRequest) {
           localPackage8hrKm: dbRule.localPackage8hrKm ? Number(dbRule.localPackage8hrKm) : undefined,
           localPackage12hrBase: dbRule.localPackage12hrBase ? Number(dbRule.localPackage12hrBase) : undefined,
           localPackage12hrKm: dbRule.localPackage12hrKm ? Number(dbRule.localPackage12hrKm) : undefined,
-          driverBaseRatePerKm: dRule.driverBaseRatePerKm !== undefined && dRule.driverBaseRatePerKm !== null ? Number(dRule.driverBaseRatePerKm) : undefined,
-          driverExtraKmRate: dRule.driverExtraKmRate !== undefined && dRule.driverExtraKmRate !== null ? Number(dRule.driverExtraKmRate) : undefined,
-          driverAllowanceDaily: dRule.driverAllowanceDaily !== undefined && dRule.driverAllowanceDaily !== null ? Number(dRule.driverAllowanceDaily) : undefined,
-          driverNightCharge: dRule.driverNightCharge !== undefined && dRule.driverNightCharge !== null ? Number(dRule.driverNightCharge) : undefined,
+          ...driverOverrides,
           chauffeurConfig: chauffeurSettings,
         }
       : {
-          driverBaseRatePerKm: dRule.driverBaseRatePerKm !== undefined && dRule.driverBaseRatePerKm !== null ? Number(dRule.driverBaseRatePerKm) : undefined,
-          driverExtraKmRate: dRule.driverExtraKmRate !== undefined && dRule.driverExtraKmRate !== null ? Number(dRule.driverExtraKmRate) : undefined,
-          driverAllowanceDaily: dRule.driverAllowanceDaily !== undefined && dRule.driverAllowanceDaily !== null ? Number(dRule.driverAllowanceDaily) : undefined,
-          driverNightCharge: dRule.driverNightCharge !== undefined && dRule.driverNightCharge !== null ? Number(dRule.driverNightCharge) : undefined,
+          ...driverOverrides,
           chauffeurConfig: chauffeurSettings,
         };
 

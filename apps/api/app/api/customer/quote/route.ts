@@ -10,6 +10,7 @@ import { prisma } from '@kandy-cabs/db';
 import { calculateRouteDistance, calculateMultiPointRouteDistance } from '@/lib/distance';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 import { getDefaultFuelFlags } from '@/lib/fleetDefaults';
+import { extractDriverPayoutOverrides } from '@/lib/driver-pricing';
 
 export const dynamic = 'force-dynamic';
 
@@ -236,7 +237,6 @@ export async function POST(req: NextRequest) {
         .map((f) => {
           const dbRuleKey = `${cat}_${tripType}_${f.fuelType}`;
           const dbRule = pricingRuleMap.get(dbRuleKey);
-          const dRule = driverPricingRules[dbRuleKey] || {};
 
           const overrides: any = {
             ratePerKm: dbRule ? Number(dbRule.baseRatePerKm) : f.defaultRate,
@@ -260,10 +260,7 @@ export async function POST(req: NextRequest) {
             localPackage12hrKm: dbRule?.localPackage12hrKm ? Number(dbRule.localPackage12hrKm) : dbFleet?.localPackage12hrKm ? Number(dbFleet.localPackage12hrKm) : 120,
             localPackage12hrExtraKmRate: dbRule?.localPackage12hrExtraKmRate ? Number(dbRule.localPackage12hrExtraKmRate) : undefined,
             extraHourRate: dbRule?.extraHourRate ? Number(dbRule.extraHourRate) : dbFleet?.extraHourRate ? Number(dbFleet.extraHourRate) : undefined,
-            driverBaseRatePerKm: dRule.driverBaseRatePerKm !== undefined && dRule.driverBaseRatePerKm !== null ? Number(dRule.driverBaseRatePerKm) : undefined,
-            driverExtraKmRate: dRule.driverExtraKmRate !== undefined && dRule.driverExtraKmRate !== null ? Number(dRule.driverExtraKmRate) : undefined,
-            driverAllowanceDaily: dRule.driverAllowanceDaily !== undefined && dRule.driverAllowanceDaily !== null ? Number(dRule.driverAllowanceDaily) : undefined,
-            driverNightCharge: dRule.driverNightCharge !== undefined && dRule.driverNightCharge !== null ? Number(dRule.driverNightCharge) : undefined,
+            ...extractDriverPayoutOverrides(driverPricingRules, dbRuleKey),
             chauffeurConfig: chauffeurSettings,
           };
 

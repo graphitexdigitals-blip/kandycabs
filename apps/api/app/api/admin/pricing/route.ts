@@ -134,6 +134,39 @@ export async function GET(req: NextRequest) {
         localPackage12hrKm: r.localPackage12hrKm !== null && r.localPackage12hrKm !== undefined ? Number(r.localPackage12hrKm) : null,
         localPackage12hrExtraKmRate: r.localPackage12hrExtraKmRate !== null && r.localPackage12hrExtraKmRate !== undefined ? Number(r.localPackage12hrExtraKmRate) : Number(r.extraKmRate),
         extraHourRate: r.extraHourRate !== null && r.extraHourRate !== undefined ? Number(r.extraHourRate) : null,
+        driverLocalPackage4hrBase: dRule.driverLocalPackage4hrBase !== undefined && dRule.driverLocalPackage4hrBase !== null
+          ? Number(dRule.driverLocalPackage4hrBase)
+          : r.localPackage4hrBase !== null && r.localPackage4hrBase !== undefined
+          ? Math.round(Number(r.localPackage4hrBase) * 0.77)
+          : null,
+        driverLocalPackage4hrExtraKmRate: dRule.driverLocalPackage4hrExtraKmRate !== undefined && dRule.driverLocalPackage4hrExtraKmRate !== null
+          ? Number(dRule.driverLocalPackage4hrExtraKmRate)
+          : dRule.driverExtraKmRate !== undefined && dRule.driverExtraKmRate !== null
+          ? Number(dRule.driverExtraKmRate)
+          : Math.max(8, Math.round((r.localPackage4hrExtraKmRate !== null && r.localPackage4hrExtraKmRate !== undefined ? Number(r.localPackage4hrExtraKmRate) : extraKm) * 0.77 * 10) / 10),
+        driverLocalPackage8hrBase: dRule.driverLocalPackage8hrBase !== undefined && dRule.driverLocalPackage8hrBase !== null
+          ? Number(dRule.driverLocalPackage8hrBase)
+          : r.localPackage8hrBase !== null && r.localPackage8hrBase !== undefined
+          ? Math.round(Number(r.localPackage8hrBase) * 0.77)
+          : null,
+        driverLocalPackage8hrExtraKmRate: dRule.driverLocalPackage8hrExtraKmRate !== undefined && dRule.driverLocalPackage8hrExtraKmRate !== null
+          ? Number(dRule.driverLocalPackage8hrExtraKmRate)
+          : dRule.driverExtraKmRate !== undefined && dRule.driverExtraKmRate !== null
+          ? Number(dRule.driverExtraKmRate)
+          : Math.max(8, Math.round((r.localPackage8hrExtraKmRate !== null && r.localPackage8hrExtraKmRate !== undefined ? Number(r.localPackage8hrExtraKmRate) : extraKm) * 0.77 * 10) / 10),
+        driverLocalPackage12hrBase: dRule.driverLocalPackage12hrBase !== undefined && dRule.driverLocalPackage12hrBase !== null
+          ? Number(dRule.driverLocalPackage12hrBase)
+          : r.localPackage12hrBase !== null && r.localPackage12hrBase !== undefined
+          ? Math.round(Number(r.localPackage12hrBase) * 0.77)
+          : null,
+        driverLocalPackage12hrExtraKmRate: dRule.driverLocalPackage12hrExtraKmRate !== undefined && dRule.driverLocalPackage12hrExtraKmRate !== null
+          ? Number(dRule.driverLocalPackage12hrExtraKmRate)
+          : dRule.driverExtraKmRate !== undefined && dRule.driverExtraKmRate !== null
+          ? Number(dRule.driverExtraKmRate)
+          : Math.max(8, Math.round((r.localPackage12hrExtraKmRate !== null && r.localPackage12hrExtraKmRate !== undefined ? Number(r.localPackage12hrExtraKmRate) : extraKm) * 0.77 * 10) / 10),
+        driverExtraHourRate: dRule.driverExtraHourRate !== undefined && dRule.driverExtraHourRate !== null
+          ? Number(dRule.driverExtraHourRate)
+          : Math.round(Number(r.extraHourRate || 200) * 0.77),
         inclusions: r.inclusions,
         exclusions: r.exclusions,
         isActive: r.isActive,
@@ -169,6 +202,13 @@ export async function POST(req: NextRequest) {
       driverExtraKmRate,
       driverAllowanceDaily,
       driverNightCharge,
+      driverLocalPackage4hrBase,
+      driverLocalPackage4hrExtraKmRate,
+      driverLocalPackage8hrBase,
+      driverLocalPackage8hrExtraKmRate,
+      driverLocalPackage12hrBase,
+      driverLocalPackage12hrExtraKmRate,
+      driverExtraHourRate,
       localPackage4hrBase,
       localPackage4hrKm,
       localPackage4hrExtraKmRate,
@@ -270,11 +310,54 @@ export async function POST(req: NextRequest) {
       }).catch(() => null);
       const driverRulesMap = (existingSetting?.value as any) || {};
 
+      const parseOptDriverNum = (val: unknown, fallback: number | null) =>
+        val !== undefined && val !== null && val !== '' ? Number(val) : fallback;
+
       savedDriverRule = {
-        driverBaseRatePerKm: driverBaseRatePerKm !== undefined && driverBaseRatePerKm !== null && driverBaseRatePerKm !== '' ? Number(driverBaseRatePerKm) : (driverRulesMap[ruleKey]?.driverBaseRatePerKm ?? Math.max(8, Math.round(Number(baseRatePerKm) * 0.77 * 10) / 10)),
-        driverExtraKmRate: driverExtraKmRate !== undefined && driverExtraKmRate !== null && driverExtraKmRate !== '' ? Number(driverExtraKmRate) : (driverRulesMap[ruleKey]?.driverExtraKmRate ?? Math.max(8, Math.round(Number(extraKmRate || baseRatePerKm) * 0.77 * 10) / 10)),
-        driverAllowanceDaily: driverAllowanceDaily !== undefined && driverAllowanceDaily !== null && driverAllowanceDaily !== '' ? Number(driverAllowanceDaily) : (driverRulesMap[ruleKey]?.driverAllowanceDaily ?? Number(driverAllowance || 300)),
-        driverNightCharge: driverNightCharge !== undefined && driverNightCharge !== null && driverNightCharge !== '' ? Number(driverNightCharge) : (driverRulesMap[ruleKey]?.driverNightCharge ?? Math.round(Number(nightCharge || 250) * 0.8)),
+        driverBaseRatePerKm: parseOptDriverNum(
+          driverBaseRatePerKm,
+          driverRulesMap[ruleKey]?.driverBaseRatePerKm ?? Math.max(8, Math.round(Number(baseRatePerKm) * 0.77 * 10) / 10)
+        ),
+        driverExtraKmRate: parseOptDriverNum(
+          driverExtraKmRate ?? driverLocalPackage8hrExtraKmRate,
+          driverRulesMap[ruleKey]?.driverExtraKmRate ?? Math.max(8, Math.round(Number(extraKmRate || baseRatePerKm) * 0.77 * 10) / 10)
+        ),
+        driverAllowanceDaily: parseOptDriverNum(
+          driverAllowanceDaily,
+          driverRulesMap[ruleKey]?.driverAllowanceDaily ?? Number(driverAllowance ?? 300)
+        ),
+        driverNightCharge: parseOptDriverNum(
+          driverNightCharge,
+          driverRulesMap[ruleKey]?.driverNightCharge ?? Math.round(Number(nightCharge ?? 250) * 0.8)
+        ),
+        driverLocalPackage4hrBase: parseOptDriverNum(
+          driverLocalPackage4hrBase,
+          driverRulesMap[ruleKey]?.driverLocalPackage4hrBase ?? null
+        ),
+        driverLocalPackage4hrExtraKmRate: parseOptDriverNum(
+          driverLocalPackage4hrExtraKmRate,
+          driverRulesMap[ruleKey]?.driverLocalPackage4hrExtraKmRate ?? null
+        ),
+        driverLocalPackage8hrBase: parseOptDriverNum(
+          driverLocalPackage8hrBase,
+          driverRulesMap[ruleKey]?.driverLocalPackage8hrBase ?? null
+        ),
+        driverLocalPackage8hrExtraKmRate: parseOptDriverNum(
+          driverLocalPackage8hrExtraKmRate,
+          driverRulesMap[ruleKey]?.driverLocalPackage8hrExtraKmRate ?? null
+        ),
+        driverLocalPackage12hrBase: parseOptDriverNum(
+          driverLocalPackage12hrBase,
+          driverRulesMap[ruleKey]?.driverLocalPackage12hrBase ?? null
+        ),
+        driverLocalPackage12hrExtraKmRate: parseOptDriverNum(
+          driverLocalPackage12hrExtraKmRate,
+          driverRulesMap[ruleKey]?.driverLocalPackage12hrExtraKmRate ?? null
+        ),
+        driverExtraHourRate: parseOptDriverNum(
+          driverExtraHourRate,
+          driverRulesMap[ruleKey]?.driverExtraHourRate ?? null
+        ),
       };
 
       driverRulesMap[ruleKey] = {

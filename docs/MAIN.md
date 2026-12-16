@@ -22,6 +22,9 @@ driver-app ─┘
 - [cms/blog-seo.md](cms/blog-seo.md): Admin CMS, blog engine, sitemap & SEO schema
 
 ## Change log
+- **2026-12-16: Driver Local Rental Package Payout Rates (`4h / 8h / 12h / Extra KM & Hour / Allowance / Night`).**
+  - Extended `DynamicRateOverrides` (`packages/shared/src/pricing/types.ts`) and `calculateFare` (`pricingEngine.ts`) to support explicit Driver Local package payouts (`driverLocalPackage4hrBase`, `8hrBase`, `12hrBase`, per-package `ExtraKmRate`, `driverExtraHourRate`), persisted via `driver_pricing_rules` (`apps/api/app/api/admin/pricing/route.ts` and `apps/api/lib/driver-pricing.ts`).
+  - Wired into quote routes, booking creation, `apps/api/lib/local-rental.ts` trip completion payouts, and Admin Fare Matrix (`apps/admin/app/pricing/page.tsx`).
 - **2026-12-16: Admin Booking Exotel Voice Confirmation & Payment Status Context.**
   - Updated `POST /api/admin/bookings` (`apps/api/app/api/admin/bookings/route.ts`) and `apps/api/lib/exotel-voice.ts` so Admin manual bookings always dispatch `BOOKING_CONFIRMED` calls (both `PAID` and `PENDING` advance), fixing `advance_paid` (`₹0` when `PENDING`) and adding `advance_payment_status`, `advance_received`, and `payment_summary` to `/api/webhooks/exotel/ride-context`.
 - **2026-12-16: Local Rental Extra-Hour Calculation & Admin Breakdown.**

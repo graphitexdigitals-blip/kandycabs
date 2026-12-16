@@ -46,6 +46,13 @@ export interface DynamicRateOverrides {
   driverExtraKmRate?: number;
   driverAllowanceDaily?: number;
   driverNightCharge?: number;
+  driverLocalPackage4hrBase?: number;
+  driverLocalPackage4hrExtraKmRate?: number;
+  driverLocalPackage8hrBase?: number;
+  driverLocalPackage8hrExtraKmRate?: number;
+  driverLocalPackage12hrBase?: number;
+  driverLocalPackage12hrExtraKmRate?: number;
+  driverExtraHourRate?: number;
   chauffeurConfig?: any;
 }
 

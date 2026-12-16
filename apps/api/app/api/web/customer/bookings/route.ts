@@ -19,6 +19,7 @@ import {
   syncCustomerPreferredLanguage,
   triggerExotelVoiceReminder,
 } from '@/lib/exotel-voice';
+import { extractDriverPayoutOverrides } from '@/lib/driver-pricing';
 
 export const dynamic = 'force-dynamic';
 
@@ -184,8 +185,8 @@ export async function POST(req: NextRequest) {
         ? FuelType.PETROL
         : FuelType.DIESEL);
 
-    // Fetch dynamic pricing rule & system settings for night charge, airport rates, and chauffeur allowance
-    const [dbRule, nightSettingRow, airportRatesRow, chauffeurSettingRow] = await Promise.all([
+    // Fetch dynamic pricing rule & system settings for night charge, airport rates, chauffeur allowance, and driver payout rules
+    const [dbRule, nightSettingRow, airportRatesRow, chauffeurSettingRow, driverRulesSettingRow] = await Promise.all([
       prisma.pricingRule.findFirst({
         where: { category, tripType, fuelType, isActive: true },
       }).catch(() => null),
@@ -198,11 +199,19 @@ export async function POST(req: NextRequest) {
       prisma.systemSetting.findUnique({
         where: { key: 'chauffeur_allowance_settings' },
       }).catch(() => null),
+      prisma.systemSetting.findUnique({
+        where: { key: 'driver_pricing_rules' },
+      }).catch(() => null),
     ]);
 
     const nightSettings = nightSettingRow?.value as any;
     const airportRates = airportRatesRow?.value as any;
     const chauffeurSettings = chauffeurSettingRow?.value as any;
+    const driverRulesMap = (driverRulesSettingRow?.value as any) || {};
+    const driverOverrides = extractDriverPayoutOverrides(
+      driverRulesMap,
+      `${category}_${tripType}_${fuelType}`
+    );
 
     const overrides: any = dbRule
       ? {
@@ -222,9 +231,11 @@ export async function POST(req: NextRequest) {
           localPackage8hrKm: dbRule.localPackage8hrKm ? Number(dbRule.localPackage8hrKm) : undefined,
           localPackage12hrBase: dbRule.localPackage12hrBase ? Number(dbRule.localPackage12hrBase) : undefined,
           localPackage12hrKm: dbRule.localPackage12hrKm ? Number(dbRule.localPackage12hrKm) : undefined,
+          ...driverOverrides,
           chauffeurConfig: chauffeurSettings,
         }
       : {
+          ...driverOverrides,
           chauffeurConfig: chauffeurSettings,
         };
 

@@ -1533,41 +1533,80 @@ export default function AdminPricingPage() {
                   {/* Card Main Price Highlight */}
                   <div className="p-3 sm:p-4 space-y-3 sm:space-y-4 flex-1">
                     {rule.tripType === 'LOCAL' || rule.tripType === 'PACKAGE' ? (
-                      <div className="bg-slate-50 border border-slate-200/80 rounded-lg sm:rounded-xl p-2.5 sm:p-3 space-y-2 sm:space-y-2.5">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[10px] font-black uppercase text-slate-500 tracking-wider flex items-center gap-1.5">
-                            <svg className="w-3.5 h-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                              <circle cx="12" cy="12" r="10" />
-                              <polyline points="12 6 12 12 16 14" />
-                            </svg>
-                            <span>Local Rental Packages</span>
-                          </span>
-                          <div className="flex items-center gap-1 flex-wrap justify-end">
-                            <span className="text-[10px] font-black text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">
-                              Extra: ₹{rule.extraKmRate}/km
+                      <div className="space-y-2">
+                        <div className="bg-slate-50 border border-slate-200/80 rounded-lg sm:rounded-xl p-2.5 sm:p-3 space-y-2 sm:space-y-2.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] font-black uppercase text-slate-500 tracking-wider flex items-center gap-1.5">
+                              <svg className="w-3.5 h-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <circle cx="12" cy="12" r="10" />
+                                <polyline points="12 6 12 12 16 14" />
+                              </svg>
+                              <span>Local Rental Packages</span>
                             </span>
-                            <span className="text-[10px] font-black text-indigo-800 bg-indigo-100 px-1.5 py-0.5 rounded">
-                              Extra Hr: ₹{rule.extraHourRate ?? 200}/hr
-                            </span>
+                            <div className="flex items-center gap-1 flex-wrap justify-end">
+                              <span className="text-[10px] font-black text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">
+                                Extra: ₹{rule.extraKmRate}/km
+                              </span>
+                              <span className="text-[10px] font-black text-indigo-800 bg-indigo-100 px-1.5 py-0.5 rounded">
+                                Extra Hr: ₹{rule.extraHourRate ?? 200}/hr
+                              </span>
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-3 gap-1.5 text-xs">
+                            <div className="bg-white border border-slate-200 rounded-lg p-1.5 sm:p-2 text-center">
+                              <div className="text-[9px] sm:text-[9.5px] font-bold text-slate-400">4h / {rule.localPackage4hrKm || 40}km</div>
+                              <div className="font-black text-slate-900 text-xs sm:text-sm mt-0.5">
+                                ₹{rule.localPackage4hrBase || (rule.category === 'HATCHBACK' ? 1000 : rule.category === 'SEDAN' ? 1200 : rule.category === 'SUV' ? 1600 : rule.category === 'SUV_PREMIUM' ? 2200 : 3000)}
+                              </div>
+                            </div>
+                            <div className="bg-white border border-slate-200 rounded-lg p-1.5 sm:p-2 text-center">
+                              <div className="text-[9px] sm:text-[9.5px] font-bold text-slate-400">8h / {rule.localPackage8hrKm || 80}km</div>
+                              <div className="font-black text-slate-900 text-xs sm:text-sm mt-0.5">
+                                ₹{rule.localPackage8hrBase || (rule.category === 'HATCHBACK' ? 1800 : rule.category === 'SEDAN' ? 2200 : rule.category === 'SUV' ? 2800 : rule.category === 'SUV_PREMIUM' ? 3800 : 5500)}
+                              </div>
+                            </div>
+                            <div className="bg-white border border-slate-200 rounded-lg p-1.5 sm:p-2 text-center">
+                              <div className="text-[9px] sm:text-[9.5px] font-bold text-slate-400">12h / {rule.localPackage12hrKm || 120}km</div>
+                              <div className="font-black text-slate-900 text-xs sm:text-sm mt-0.5">
+                                ₹{rule.localPackage12hrBase || (rule.category === 'HATCHBACK' ? 2600 : rule.category === 'SEDAN' ? 3200 : rule.category === 'SUV' ? 4000 : rule.category === 'SUV_PREMIUM' ? 5200 : 7500)}
+                              </div>
+                            </div>
                           </div>
                         </div>
-                        <div className="grid grid-cols-3 gap-1.5 text-xs">
-                          <div className="bg-white border border-slate-200 rounded-lg p-1.5 sm:p-2 text-center">
-                            <div className="text-[9px] sm:text-[9.5px] font-bold text-slate-400">4h / {rule.localPackage4hrKm || 40}km</div>
-                            <div className="font-black text-slate-900 text-xs sm:text-sm mt-0.5">
-                              ₹{rule.localPackage4hrBase || (rule.category === 'HATCHBACK' ? 1000 : rule.category === 'SEDAN' ? 1200 : rule.category === 'SUV' ? 1600 : rule.category === 'SUV_PREMIUM' ? 2200 : 3000)}
+
+                        {/* Driver Payout Local Summary */}
+                        <div className="bg-amber-50/70 border border-amber-200/80 rounded-lg p-2 sm:p-2.5 space-y-1.5 text-xs">
+                          <div className="flex items-center justify-between gap-1 flex-wrap">
+                            <span className="text-[9px] font-black uppercase text-amber-800 tracking-wider">
+                              Driver Payout (Local)
+                            </span>
+                            <div className="flex items-center gap-1 flex-wrap">
+                              <span className="text-[9.5px] font-bold text-amber-900 bg-amber-100 px-1.5 py-0.5 rounded">
+                                Extra: ₹{rule.driverLocalPackage8hrExtraKmRate ?? rule.driverExtraKmRate ?? 10}/km
+                              </span>
+                              <span className="text-[9.5px] font-bold text-amber-900 bg-amber-100 px-1.5 py-0.5 rounded">
+                                Hr: ₹{rule.driverExtraHourRate ?? Math.round((rule.extraHourRate ?? 200) * 0.77)}/hr
+                              </span>
                             </div>
                           </div>
-                          <div className="bg-white border border-slate-200 rounded-lg p-1.5 sm:p-2 text-center">
-                            <div className="text-[9px] sm:text-[9.5px] font-bold text-slate-400">8h / {rule.localPackage8hrKm || 80}km</div>
-                            <div className="font-black text-slate-900 text-xs sm:text-sm mt-0.5">
-                              ₹{rule.localPackage8hrBase || (rule.category === 'HATCHBACK' ? 1800 : rule.category === 'SEDAN' ? 2200 : rule.category === 'SUV' ? 2800 : rule.category === 'SUV_PREMIUM' ? 3800 : 5500)}
+                          <div className="grid grid-cols-3 gap-1.5 text-center">
+                            <div className="bg-white/90 border border-amber-200/80 rounded px-1.5 py-1">
+                              <div className="text-[8.5px] font-bold text-amber-700">4h Payout</div>
+                              <div className="font-black text-amber-950 text-[11px]">
+                                ₹{rule.driverLocalPackage4hrBase ?? Math.round((rule.localPackage4hrBase || 1200) * 0.77)}
+                              </div>
                             </div>
-                          </div>
-                          <div className="bg-white border border-slate-200 rounded-lg p-1.5 sm:p-2 text-center">
-                            <div className="text-[9px] sm:text-[9.5px] font-bold text-slate-400">12h / {rule.localPackage12hrKm || 120}km</div>
-                            <div className="font-black text-slate-900 text-xs sm:text-sm mt-0.5">
-                              ₹{rule.localPackage12hrBase || (rule.category === 'HATCHBACK' ? 2600 : rule.category === 'SEDAN' ? 3200 : rule.category === 'SUV' ? 4000 : rule.category === 'SUV_PREMIUM' ? 5200 : 7500)}
+                            <div className="bg-white/90 border border-amber-200/80 rounded px-1.5 py-1">
+                              <div className="text-[8.5px] font-bold text-amber-700">8h Payout</div>
+                              <div className="font-black text-amber-950 text-[11px]">
+                                ₹{rule.driverLocalPackage8hrBase ?? Math.round((rule.localPackage8hrBase || 2200) * 0.77)}
+                              </div>
+                            </div>
+                            <div className="bg-white/90 border border-amber-200/80 rounded px-1.5 py-1">
+                              <div className="text-[8.5px] font-bold text-amber-700">12h Payout</div>
+                              <div className="font-black text-amber-950 text-[11px]">
+                                ₹{rule.driverLocalPackage12hrBase ?? Math.round((rule.localPackage12hrBase || 3200) * 0.77)}
+                              </div>
                             </div>
                           </div>
                         </div>
@@ -2043,45 +2082,236 @@ export default function AdminPricingPage() {
                     </span>
                   </div>
                   <span className="text-[10px] font-bold text-amber-900 bg-amber-200/60 px-2 py-0.5 rounded">
-                    Margin: +₹{Math.max(0, (editingRule.baseRatePerKm || 0) - (editingRule.driverBaseRatePerKm !== undefined && editingRule.driverBaseRatePerKm !== null ? editingRule.driverBaseRatePerKm : Math.max(8, Math.round((editingRule.baseRatePerKm || 13) * 0.77 * 10) / 10))).toFixed(1)}/km
+                    {editingRule.tripType === 'LOCAL' || editingRule.tripType === 'PACKAGE'
+                      ? `8h Margin: +₹${Math.max(0, Number(editingRule.localPackage8hrBase || 0) - Number(editingRule.driverLocalPackage8hrBase ?? Math.round(Number(editingRule.localPackage8hrBase || 0) * 0.77)))}`
+                      : `Margin: +₹${Math.max(0, (editingRule.baseRatePerKm || 0) - (editingRule.driverBaseRatePerKm !== undefined && editingRule.driverBaseRatePerKm !== null ? editingRule.driverBaseRatePerKm : Math.max(8, Math.round((editingRule.baseRatePerKm || 13) * 0.77 * 10) / 10))).toFixed(1)}/km`}
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-slate-800 font-bold mb-1">
-                      Driver Base Rate / KM (₹)
-                    </label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      min="0"
-                      placeholder="e.g. 10"
-                      value={editingRule.driverBaseRatePerKm ?? ''}
-                      onChange={(e) => setEditingRule({ ...editingRule, driverBaseRatePerKm: e.target.value === '' ? '' : parseFloat(e.target.value) || 0 })}
-                      className="w-full bg-white border border-amber-300 rounded-lg p-2 text-slate-900 font-bold focus:ring-2 focus:ring-amber-500 focus:outline-none"
-                      required
-                    />
-                    <span className="text-[10px] text-amber-900/70 mt-0.5 block">Standard payout to driver</span>
-                  </div>
+                {editingRule.tripType === 'LOCAL' || editingRule.tripType === 'PACKAGE' ? (
+                  <div className="space-y-2.5">
+                    {/* Driver 4 Hours Package */}
+                    <div className="grid grid-cols-3 gap-2.5 bg-white p-2.5 rounded-lg border border-amber-200/90 shadow-2xs">
+                      <div>
+                        <label className="block text-slate-800 font-bold mb-1">4 Hours Price (₹)</label>
+                        <input
+                          type="number"
+                          step="10"
+                          min="0"
+                          placeholder="e.g. 950"
+                          value={editingRule.driverLocalPackage4hrBase ?? ''}
+                          onChange={(e) =>
+                            setEditingRule({
+                              ...editingRule,
+                              driverLocalPackage4hrBase: e.target.value === '' ? '' : parseFloat(e.target.value) || 0,
+                            })
+                          }
+                          className="w-full bg-amber-50/40 border border-amber-300 rounded-lg p-2 text-slate-900 font-bold focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                          required
+                        />
+                        <span className="text-[10px] text-amber-900/70 mt-0.5 block">Driver payout 4h</span>
+                      </div>
+                      <div>
+                        <label className="block text-slate-800 font-bold mb-1">4 Hours KM</label>
+                        <input
+                          type="number"
+                          value={editingRule.localPackage4hrKm ?? 40}
+                          readOnly
+                          className="w-full bg-slate-100 border border-slate-200 rounded-lg p-2 text-slate-500 font-bold cursor-not-allowed"
+                        />
+                        <span className="text-[10px] text-slate-400 mt-0.5 block">Included KM</span>
+                      </div>
+                      <div>
+                        <label className="block text-slate-800 font-bold mb-1">Extra KM Rate (₹)</label>
+                        <input
+                          type="number"
+                          step="0.1"
+                          min="0"
+                          placeholder="e.g. 10"
+                          value={editingRule.driverLocalPackage4hrExtraKmRate ?? editingRule.driverExtraKmRate ?? ''}
+                          onChange={(e) =>
+                            setEditingRule({
+                              ...editingRule,
+                              driverLocalPackage4hrExtraKmRate: e.target.value === '' ? '' : parseFloat(e.target.value) || 0,
+                            })
+                          }
+                          className="w-full bg-amber-50/40 border border-amber-300 rounded-lg p-2 text-slate-900 font-bold focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                          required
+                        />
+                        <span className="text-[10px] text-amber-900/70 mt-0.5 block">₹ / extra km</span>
+                      </div>
+                    </div>
 
-                  <div>
-                    <label className="block text-slate-800 font-bold mb-1">
-                      Driver Extra KM Rate (₹)
-                    </label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      min="0"
-                      placeholder="e.g. 10"
-                      value={editingRule.driverExtraKmRate ?? ''}
-                      onChange={(e) => setEditingRule({ ...editingRule, driverExtraKmRate: e.target.value === '' ? '' : parseFloat(e.target.value) || 0 })}
-                      className="w-full bg-white border border-amber-300 rounded-lg p-2 text-slate-900 font-bold focus:ring-2 focus:ring-amber-500 focus:outline-none"
-                      required
-                    />
-                    <span className="text-[10px] text-amber-900/70 mt-0.5 block">Driver payout per extra km</span>
+                    {/* Driver 8 Hours Package */}
+                    <div className="grid grid-cols-3 gap-2.5 bg-white p-2.5 rounded-lg border border-amber-200/90 shadow-2xs">
+                      <div>
+                        <label className="block text-slate-800 font-bold mb-1">8 Hours Price (₹)</label>
+                        <input
+                          type="number"
+                          step="10"
+                          min="0"
+                          placeholder="e.g. 1700"
+                          value={editingRule.driverLocalPackage8hrBase ?? ''}
+                          onChange={(e) =>
+                            setEditingRule({
+                              ...editingRule,
+                              driverLocalPackage8hrBase: e.target.value === '' ? '' : parseFloat(e.target.value) || 0,
+                            })
+                          }
+                          className="w-full bg-amber-50/40 border border-amber-300 rounded-lg p-2 text-slate-900 font-bold focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                          required
+                        />
+                        <span className="text-[10px] text-amber-900/70 mt-0.5 block">Driver payout 8h</span>
+                      </div>
+                      <div>
+                        <label className="block text-slate-800 font-bold mb-1">8 Hours KM</label>
+                        <input
+                          type="number"
+                          value={editingRule.localPackage8hrKm ?? 80}
+                          readOnly
+                          className="w-full bg-slate-100 border border-slate-200 rounded-lg p-2 text-slate-500 font-bold cursor-not-allowed"
+                        />
+                        <span className="text-[10px] text-slate-400 mt-0.5 block">Included KM</span>
+                      </div>
+                      <div>
+                        <label className="block text-slate-800 font-bold mb-1">Extra KM Rate (₹)</label>
+                        <input
+                          type="number"
+                          step="0.1"
+                          min="0"
+                          placeholder="e.g. 10"
+                          value={editingRule.driverLocalPackage8hrExtraKmRate ?? editingRule.driverExtraKmRate ?? ''}
+                          onChange={(e) => {
+                            const val = e.target.value === '' ? '' : parseFloat(e.target.value) || 0;
+                            setEditingRule({
+                              ...editingRule,
+                              driverLocalPackage8hrExtraKmRate: val,
+                              driverExtraKmRate: val,
+                            });
+                          }}
+                          className="w-full bg-amber-50/40 border border-amber-300 rounded-lg p-2 text-slate-900 font-bold focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                          required
+                        />
+                        <span className="text-[10px] text-amber-900/70 mt-0.5 block">₹ / extra km</span>
+                      </div>
+                    </div>
+
+                    {/* Driver 12 Hours Package */}
+                    <div className="grid grid-cols-3 gap-2.5 bg-white p-2.5 rounded-lg border border-amber-200/90 shadow-2xs">
+                      <div>
+                        <label className="block text-slate-800 font-bold mb-1">12 Hours Price (₹)</label>
+                        <input
+                          type="number"
+                          step="10"
+                          min="0"
+                          placeholder="e.g. 2500"
+                          value={editingRule.driverLocalPackage12hrBase ?? ''}
+                          onChange={(e) =>
+                            setEditingRule({
+                              ...editingRule,
+                              driverLocalPackage12hrBase: e.target.value === '' ? '' : parseFloat(e.target.value) || 0,
+                            })
+                          }
+                          className="w-full bg-amber-50/40 border border-amber-300 rounded-lg p-2 text-slate-900 font-bold focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                        />
+                        <span className="text-[10px] text-amber-900/70 mt-0.5 block">Driver payout 12h</span>
+                      </div>
+                      <div>
+                        <label className="block text-slate-800 font-bold mb-1">12 Hours KM</label>
+                        <input
+                          type="number"
+                          value={editingRule.localPackage12hrKm ?? 120}
+                          readOnly
+                          className="w-full bg-slate-100 border border-slate-200 rounded-lg p-2 text-slate-500 font-bold cursor-not-allowed"
+                        />
+                        <span className="text-[10px] text-slate-400 mt-0.5 block">Included KM</span>
+                      </div>
+                      <div>
+                        <label className="block text-slate-800 font-bold mb-1">Extra KM Rate (₹)</label>
+                        <input
+                          type="number"
+                          step="0.1"
+                          min="0"
+                          placeholder="e.g. 10"
+                          value={editingRule.driverLocalPackage12hrExtraKmRate ?? editingRule.driverExtraKmRate ?? ''}
+                          onChange={(e) =>
+                            setEditingRule({
+                              ...editingRule,
+                              driverLocalPackage12hrExtraKmRate: e.target.value === '' ? '' : parseFloat(e.target.value) || 0,
+                            })
+                          }
+                          className="w-full bg-amber-50/40 border border-amber-300 rounded-lg p-2 text-slate-900 font-bold focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                        />
+                        <span className="text-[10px] text-amber-900/70 mt-0.5 block">₹ / extra km</span>
+                      </div>
+                    </div>
+
+                    {/* Driver Extra Hour Rate */}
+                    <div className="bg-white p-2.5 rounded-lg border border-amber-300/90 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div className="flex-1">
+                        <label className="block text-amber-950 font-bold mb-0.5">
+                          Driver Extra Hour Rate (₹ / hr)
+                        </label>
+                        <span className="text-[10px] text-amber-900/70 block">
+                          Driver payout per extra hour beyond booked package duration (after 15-min grace).
+                        </span>
+                      </div>
+                      <div className="sm:w-36 shrink-0">
+                        <input
+                          type="number"
+                          step="10"
+                          min="0"
+                          placeholder="e.g. 150"
+                          value={editingRule.driverExtraHourRate ?? ''}
+                          onChange={(e) =>
+                            setEditingRule({
+                              ...editingRule,
+                              driverExtraHourRate: e.target.value === '' ? '' : parseFloat(e.target.value) || 0,
+                            })
+                          }
+                          className="w-full bg-amber-50/60 border border-amber-300 rounded-lg p-2 text-amber-950 font-black focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                          required
+                        />
+                      </div>
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-slate-800 font-bold mb-1">
+                        Driver Base Rate / KM (₹)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        placeholder="e.g. 10"
+                        value={editingRule.driverBaseRatePerKm ?? ''}
+                        onChange={(e) => setEditingRule({ ...editingRule, driverBaseRatePerKm: e.target.value === '' ? '' : parseFloat(e.target.value) || 0 })}
+                        className="w-full bg-white border border-amber-300 rounded-lg p-2 text-slate-900 font-bold focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                        required
+                      />
+                      <span className="text-[10px] text-amber-900/70 mt-0.5 block">Standard payout to driver</span>
+                    </div>
+
+                    <div>
+                      <label className="block text-slate-800 font-bold mb-1">
+                        Driver Extra KM Rate (₹)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        placeholder="e.g. 10"
+                        value={editingRule.driverExtraKmRate ?? ''}
+                        onChange={(e) => setEditingRule({ ...editingRule, driverExtraKmRate: e.target.value === '' ? '' : parseFloat(e.target.value) || 0 })}
+                        className="w-full bg-white border border-amber-300 rounded-lg p-2 text-slate-900 font-bold focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                        required
+                      />
+                      <span className="text-[10px] text-amber-900/70 mt-0.5 block">Driver payout per extra km</span>
+                    </div>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
@@ -2090,8 +2320,8 @@ export default function AdminPricingPage() {
                       type="number"
                       step="10"
                       min="0"
-                      value={editingRule.driverAllowanceDaily ?? editingRule.driverAllowance ?? 300}
-                      onChange={(e) => setEditingRule({ ...editingRule, driverAllowanceDaily: parseFloat(e.target.value) || 0 })}
+                      value={editingRule.driverAllowanceDaily ?? editingRule.driverAllowance ?? 0}
+                      onChange={(e) => setEditingRule({ ...editingRule, driverAllowanceDaily: e.target.value === '' ? '' : parseFloat(e.target.value) || 0 })}
                       className="w-full bg-white border border-amber-300 rounded-lg p-2 text-slate-900 font-bold focus:ring-2 focus:ring-amber-500 focus:outline-none"
                     />
                     <span className="text-[10px] text-amber-900/70 mt-0.5 block">Paid directly to driver</span>
@@ -2104,7 +2334,7 @@ export default function AdminPricingPage() {
                       step="10"
                       min="0"
                       value={editingRule.driverNightCharge ?? Math.round((editingRule.nightCharge || 250) * 0.8)}
-                      onChange={(e) => setEditingRule({ ...editingRule, driverNightCharge: parseFloat(e.target.value) || 0 })}
+                      onChange={(e) => setEditingRule({ ...editingRule, driverNightCharge: e.target.value === '' ? '' : parseFloat(e.target.value) || 0 })}
                       className="w-full bg-white border border-amber-300 rounded-lg p-2 text-slate-900 font-bold focus:ring-2 focus:ring-amber-500 focus:outline-none"
                     />
                     <span className="text-[10px] text-amber-900/70 mt-0.5 block">Driver night shift pay</span>

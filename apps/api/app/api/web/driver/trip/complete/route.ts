@@ -110,6 +110,8 @@ export async function POST(req: NextRequest) {
       extraHourRate,
       extraHourCharge,
       extraKmRate,
+      driverExtraHourRate,
+      driverExtraKmRate,
     } = await calculateLocalOverage({
       booking,
       completedAt: now,
@@ -161,10 +163,21 @@ export async function POST(req: NextRequest) {
 
     const totalBalanceCollected = baseBalance + totalExtraCharges;
 
-    // Proportional driver payout update for extra km & extra hours
+    // Driver payout update for extra km & extra hours (uses configured driver rates if present, else 77%)
     const originalDriverPayee = Number(booking.driverPayeeAmount || Math.round(baseBookedFare * 0.77));
-    const driverExtraShare = Math.round((extraKmCharge + extraHourCharge) * 0.77);
-    const updatedDriverPayee = originalDriverPayee + driverExtraShare;
+    const driverExtraKmShare =
+      extraKm > 0
+        ? driverExtraKmRate
+          ? Math.round(extraKm * driverExtraKmRate)
+          : Math.round(extraKmCharge * 0.77)
+        : 0;
+    const driverExtraHrShare =
+      extraHours > 0
+        ? driverExtraHourRate
+          ? Math.round(extraHours * driverExtraHourRate)
+          : Math.round(extraHourCharge * 0.77)
+        : 0;
+    const updatedDriverPayee = originalDriverPayee + driverExtraKmShare + driverExtraHrShare;
 
     // Atomic Transaction: complete trip, record odometer reconciliation, tolls/parking, actual drop location and balance Payment
     const updated = await prisma.$transaction(

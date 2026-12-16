@@ -542,7 +542,47 @@ export function calculateFare(input: PricingCalculationInput): PricingBreakdown 
       }
       break;
     }
-    case TripType.LOCAL:
+    case TripType.LOCAL: {
+      const hours = input.packageHours || 8;
+      const pkgKm =
+        hours <= 4
+          ? overrides?.localPackage4hrKm || extraKmThreshold || 40
+          : hours <= 8
+          ? overrides?.localPackage8hrKm || extraKmThreshold || 80
+          : overrides?.localPackage12hrKm ||
+            (overrides?.localPackage8hrKm ? Math.round(overrides.localPackage8hrKm * 1.5) : 120);
+
+      const explicitDriverBase =
+        hours <= 4
+          ? overrides?.driverLocalPackage4hrBase
+          : hours <= 8
+          ? overrides?.driverLocalPackage8hrBase
+          : overrides?.driverLocalPackage12hrBase;
+
+      const explicitDriverExtraKmRate =
+        hours <= 4
+          ? overrides?.driverLocalPackage4hrExtraKmRate
+          : hours <= 8
+          ? overrides?.driverLocalPackage8hrExtraKmRate
+          : overrides?.driverLocalPackage12hrExtraKmRate;
+
+      driverBaseFare =
+        explicitDriverBase !== undefined && explicitDriverBase !== null && Number(explicitDriverBase) > 0
+          ? Math.round(Number(explicitDriverBase))
+          : Math.round(baseFare * 0.77);
+
+      const effectiveDriverExtraKmRate =
+        explicitDriverExtraKmRate !== undefined &&
+        explicitDriverExtraKmRate !== null &&
+        Number(explicitDriverExtraKmRate) > 0
+          ? Number(explicitDriverExtraKmRate)
+          : driverExtraKmRateVal;
+
+      if (distanceKm > pkgKm) {
+        driverExtraKmCharge = Math.round((distanceKm - pkgKm) * effectiveDriverExtraKmRate);
+      }
+      break;
+    }
     case TripType.PACKAGE: {
       driverBaseFare = Math.round(baseFare * (driverBaseKmRate / (ratePerKm || 1)));
       driverExtraKmCharge = extraKmCharge > 0 ? Math.round(extraKmCharge * (driverExtraKmRateVal / (extraKmRate || 1))) : 0;
