@@ -184,8 +184,8 @@ export async function calculateLocalOverage(params: {
     Math.round((completedAt.getTime() - startedAt.getTime()) / 60000)
   );
   const extraMinutes = Math.max(0, elapsedMinutes - packageHours * 60);
-  // 15-minute grace period before charging an extra hour
-  const extraHours = extraMinutes > 15 ? Math.ceil(extraMinutes / 60) : 0;
+  // 15-minute grace period: extra hours start counting after the 15-minute grace ends
+  const extraHours = extraMinutes > 15 ? Math.ceil((extraMinutes - 15) / 60) : 0;
   const extraHourCharge = Math.round(extraHours * extraHourRate);
 
   return {

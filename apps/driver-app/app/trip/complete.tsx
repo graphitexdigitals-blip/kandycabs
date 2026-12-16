@@ -593,7 +593,7 @@ export default function DriverTripCompleteScreen() {
         if (Number.isFinite(startedMs)) {
           const elapsedMins = Math.max(0, Math.round((Date.now() - startedMs) / 60000));
           const extraMins = Math.max(0, elapsedMins - packageHours * 60);
-          extraHours = extraMins > 15 ? Math.ceil(extraMins / 60) : 0;
+          extraHours = extraMins > 15 ? Math.ceil((extraMins - 15) / 60) : 0;
           extraHourCharge = Math.round(extraHours * extraHourRate);
         }
       }
