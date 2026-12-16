@@ -2057,14 +2057,14 @@ export default function HomeScreen() {
               }}
               activeOpacity={0.85}
             >
-              <View style={styles.helpSupportLeftCol}>
-                <View style={[styles.helpSupportIconCircle, { width: responsiveSizes.helpIconCircleSize, height: responsiveSizes.helpIconCircleSize, borderRadius: responsiveSizes.helpIconCircleSize / 2 }]}>
-                  <Ionicons name="call" size={responsiveSizes.helpIconSize} color="#16a34a" />
-                </View>
+              <View style={styles.helpHeaderLine} />
+              <View style={styles.helpSupportCenterGroup}>
+                <Ionicons name="call" size={Math.max(13, responsiveSizes.helpIconSize - 1)} color="#16a34a" />
                 <Text style={[styles.helpSupportTitle, { fontSize: responsiveSizes.helpTitleSize }]}>
                   24/7 Help & Support
                 </Text>
               </View>
+              <View style={styles.helpHeaderLine} />
             </TouchableOpacity>
 
             <View style={styles.quickContactRow}>
@@ -2531,18 +2531,20 @@ const styles = StyleSheet.create({
   helpSupportHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+    gap: 10,
   },
-  helpSupportLeftCol: {
+  helpHeaderLine: {
+    flex: 1,
+    height: 1.5,
+    backgroundColor: '#cbd5e1',
+    borderRadius: 1,
+  },
+  helpSupportCenterGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    flex: 1,
-    marginRight: 8,
-  },
-  helpSupportIconCircle: {
-    alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 7,
+    gap: 6,
   },
   helpSupportTitle: {
     fontSize: 13.5,
