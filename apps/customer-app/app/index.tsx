@@ -2563,12 +2563,13 @@ const styles = StyleSheet.create({
   quickBookingDividerRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     marginTop: 8,
     marginBottom: 6,
   },
   quickBookingDividerLine: {
-    flex: 1,
-    height: 1.5,
+    width: 44,
+    height: 1,
     backgroundColor: '#94a3b8',
   },
   quickBookingDividerText: {
