@@ -502,9 +502,9 @@ export default function BookingFunnelPage() {
       const packageKm = localPackage === '4_40' ? 40 : localPackage === '12_120' ? 120 : 80;
       const effectiveKm = packageKm;
       const baseDistanceFare = Math.round(effectiveKm * fleet.baseRatePerKm);
-      const chauffeurAllowance = 0; // Local rental package includes driver
+      const chauffeurAllowance = 350;
       const tollStateTax = 'Included';
-      const subtotal = baseDistanceFare + currentPetFee;
+      const subtotal = baseDistanceFare + chauffeurAllowance + currentPetFee;
       const gst = Math.round(subtotal * 0.05);
       const totalFare = subtotal + gst;
       const advancePayable = Math.round(totalFare * 0.3); // 30% advance deposit
@@ -2199,7 +2199,7 @@ export default function BookingFunnelPage() {
                   <div className="flex justify-between text-slate-600">
                     <span>Chauffeur Allowance</span>
                     <span className="font-semibold text-slate-900">
-                      {tripType === TripType.LOCAL ? 'Included in package' : `₹ ${selectedPricing.chauffeurAllowance}`}
+                      {selectedPricing.chauffeurAllowance > 0 ? `₹ ${selectedPricing.chauffeurAllowance}` : 'Included in package'}
                     </span>
                   </div>
 

@@ -58,9 +58,9 @@ export const DEFAULT_CHAUFFEUR_ALLOWANCE_CONFIG: ChauffeurAllowanceConfig = {
     LOCAL: {
       tripType: 'LOCAL',
       label: 'Local Rental Package',
-      dayAllowanceEnabled: false,
+      dayAllowanceEnabled: true,
       nightAllowanceEnabled: false,
-      notes: 'No day Allowance; 8 PM to 6 AM excluded',
+      notes: 'Day allowance included; 8 PM to 6 AM excluded',
     },
     AIRPORT: {
       tripType: 'AIRPORT',

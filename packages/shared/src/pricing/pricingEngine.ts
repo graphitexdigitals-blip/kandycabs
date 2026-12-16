@@ -413,8 +413,8 @@ export function calculateFare(input: PricingCalculationInput): PricingBreakdown 
       if (distanceKm > pkgKm) {
         extraKmCharge = (distanceKm - pkgKm) * pkgExtraKmRate;
       }
-      // Local Rental Package: No day allowance; 8 PM to 6 AM excluded
-      driverAllowance = overrides?.driverAllowance !== undefined ? overrides.driverAllowance : 0;
+      // Local Rental Package: Day allowance included; 8 PM to 6 AM excluded
+      driverAllowance = overrides?.driverAllowance !== undefined ? overrides.driverAllowance : chauffeurCalc.dayAllowance;
       break;
     }
     case TripType.PACKAGE: {
