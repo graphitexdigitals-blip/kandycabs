@@ -276,12 +276,16 @@ export async function POST(req: NextRequest) {
           };
         });
 
-      const preferredFuel = cat === VehicleCategory.HATCHBACK ? FuelType.CNG : FuelType.DIESEL;
+      const preferredFuel =
+        cat === VehicleCategory.HATCHBACK || cat === VehicleCategory.SUV_ERTIGA
+          ? FuelType.PETROL
+          : FuelType.DIESEL;
 
-      // Selected fuel option (match requested fuelType or preferred fuel or fallback to first available)
+      // Selected fuel option (match requested fuelType or preferred fuel, preferring PETROL over CNG)
       const selectedOption =
         (fuelType && fuelOptions.find((fo) => fo.fuelType === fuelType)) ||
         fuelOptions.find((fo) => fo.fuelType === preferredFuel) ||
+        fuelOptions.find((fo) => fo.fuelType === FuelType.PETROL) ||
         fuelOptions[0] || {
           fuelType: FuelType.DIESEL,
           ratePerKm: 14.0,

@@ -293,16 +293,16 @@ export async function POST(req: NextRequest) {
           };
         });
 
-      // Default to preferred fuel for category
-      const preferredFuel = cat === VehicleCategory.HATCHBACK
-        ? FuelType.CNG
-        : cat === VehicleCategory.SWIFT_DZIRE || cat === VehicleCategory.TOYOTA_ETIOS
-        ? FuelType.DIESEL
-        : FuelType.DIESEL;
+      // Default to preferred fuel for category (matches Customer App CNG / Petrol -> PETROL default)
+      const preferredFuel =
+        cat === VehicleCategory.HATCHBACK || cat === VehicleCategory.SUV_ERTIGA
+          ? FuelType.PETROL
+          : FuelType.DIESEL;
 
       const selectedOption =
         (fuelType && fuelOptions.find((fo) => fo.fuelType === fuelType)) ||
         fuelOptions.find((fo) => fo.fuelType === preferredFuel) ||
+        fuelOptions.find((fo) => fo.fuelType === FuelType.PETROL) ||
         fuelOptions[0] || {
           fuelType: FuelType.DIESEL,
           ratePerKm: 13.0,

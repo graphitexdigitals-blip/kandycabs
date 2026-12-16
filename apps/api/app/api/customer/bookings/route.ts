@@ -217,7 +217,11 @@ export async function POST(req: NextRequest) {
     );
     const petType = body.petType ? String(body.petType).toLowerCase() : 'dog';
     const petFee = hasPet ? (Number(body.petFee) || 500) : 0;
-    const fuelType = ((passedFuelType ? String(passedFuelType).toUpperCase() : undefined) as FuelType) || (category === VehicleCategory.HATCHBACK ? FuelType.CNG : FuelType.DIESEL);
+    const fuelType =
+      ((passedFuelType ? String(passedFuelType).toUpperCase() : undefined) as FuelType) ||
+      (category === VehicleCategory.HATCHBACK || category === VehicleCategory.SUV_ERTIGA
+        ? FuelType.PETROL
+        : FuelType.DIESEL);
 
     // Fetch dynamic pricing rule & system settings for night charge, airport rates, chauffeur allowance, and driver payout rates
     const [dbRule, nightSettingRow, airportRatesRow, chauffeurSettingRow, driverRulesSettingRow] = await Promise.all([
