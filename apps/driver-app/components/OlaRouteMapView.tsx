@@ -35,6 +35,7 @@ interface OlaRouteMapViewProps {
   destinationLocation?: { lat: number; lng: number } | null;
   destinationAddress?: string;
   isPickup?: boolean;
+  isLocalTrip?: boolean;
   height?: number;
   fillHeight?: boolean;
   borderRadius?: number;
@@ -49,6 +50,7 @@ export function OlaRouteMapView({
   destinationLocation,
   destinationAddress = 'Mangaluru Airport (IXE)',
   isPickup = true,
+  isLocalTrip = false,
   height = 230,
   fillHeight = false,
   borderRadius = 20,
@@ -143,7 +145,7 @@ export function OlaRouteMapView({
   const [focusStopIndex, setFocusStopIndex] = useState(-1);
   const [focusStopSeq, setFocusStopSeq] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState(destinationAddress || '');
+  const [searchQuery, setSearchQuery] = useState(isLocalTrip ? '' : destinationAddress || '');
   const [searchActive, setSearchActive] = useState(false);
   const [addingStopMode, setAddingStopMode] = useState(false);
   const [searchResults, setSearchResults] = useState<PlaceLocation[]>([]);
@@ -260,10 +262,10 @@ export function OlaRouteMapView({
   };
 
   useEffect(() => {
-    if (!customDest && !searchActive && !addingStopMode && destinationAddress) {
+    if (!customDest && !searchActive && !addingStopMode && !isLocalTrip && destinationAddress) {
       setSearchQuery(destinationAddress);
     }
-  }, [destinationAddress, customDest, searchActive, addingStopMode]);
+  }, [destinationAddress, customDest, searchActive, addingStopMode, isLocalTrip]);
 
   const viaStopsKey = useMemo(() => (viaStops || []).join('||'), [viaStops]);
 
@@ -300,9 +302,16 @@ export function OlaRouteMapView({
     };
   }, [viaStopsKey]);
 
-  const destLat = customDest?.lat ?? baseDestLat;
-  const destLng = customDest?.lng ?? baseDestLng;
-  const activeDestAddress = customDest?.address ?? destinationAddress;
+  const hasExplicitDest =
+    Boolean(customDest) ||
+    (!isLocalTrip &&
+      typeof destinationLocation?.lat === 'number' &&
+      typeof destinationLocation?.lng === 'number' &&
+      destinationLocation.lat !== 0 &&
+      destinationLocation.lng !== 0);
+  const destLat = customDest?.lat ?? (hasExplicitDest ? baseDestLat : 0);
+  const destLng = customDest?.lng ?? (hasExplicitDest ? baseDestLng : 0);
+  const activeDestAddress = customDest?.address ?? (isLocalTrip ? '' : destinationAddress);
 
   const activeStopWaypoints = useMemo(
     () => stopWaypoints.filter((w) => !removedViaStops.includes(w.custIdx)),
@@ -439,6 +448,10 @@ export function OlaRouteMapView({
   const routeGridLng = Math.round(dLng * 500);
 
   useEffect(() => {
+    if (!hasExplicitDest) {
+      setRouteInfo(null);
+      return;
+    }
     let isCancelled = false;
     async function loadDirections() {
       try {
@@ -457,7 +470,7 @@ export function OlaRouteMapView({
     return () => {
       isCancelled = true;
     };
-  }, [routeGridLat, routeGridLng, destLat, destLng, wpKey]);
+  }, [hasExplicitDest, routeGridLat, routeGridLng, destLat, destLng, wpKey]);
 
   const handleRecenterPress = async () => {
     setRecenterSeq((n) => n + 1);
@@ -473,6 +486,11 @@ export function OlaRouteMapView({
   };
 
   const handleOpenNav = () => {
+    if (!hasExplicitDest) {
+      setFullScreenOpen(true);
+      setSearchOpen(true);
+      return;
+    }
     if (isNativeOlaNavigationAvailable) {
       const projectId =
         process.env.EXPO_PUBLIC_OLA_MAPS_CLIENT_ID || '96125418-aae1-499e-b86c-772d62468dec';
@@ -520,15 +538,15 @@ export function OlaRouteMapView({
             apiKey={OLA_MAPS_API_KEY}
             driverLat={dLat}
             driverLng={dLng}
-            destLat={destLat}
-            destLng={destLng}
-            destTitle={safeDestName}
+            destLat={hasExplicitDest ? destLat : 0}
+            destLng={hasExplicitDest ? destLng : 0}
+            destTitle={hasExplicitDest ? safeDestName : ''}
             followDriver={true}
             recenterSeq={recenterSeq}
             focusDestSeq={focusDestSeq}
             focusStopIndex={focusStopIndex}
             focusStopSeq={focusStopSeq}
-            routePoints={routePoints}
+            routePoints={hasExplicitDest ? routePoints : []}
             stopPoints={stopPins}
             style={StyleSheet.absoluteFillObject}
           />
@@ -549,11 +567,15 @@ export function OlaRouteMapView({
             <View style={styles.roadDiag1} />
             <View style={styles.roadDiag2} />
 
-            {/* Dynamic Route Polyline Path */}
-            <View style={styles.routeCasing1} />
-            <View style={styles.routeCurve1} />
-            <View style={styles.routeCasing2} />
-            <View style={styles.routeCurve2} />
+            {/* Dynamic Route Polyline Path (hidden when no drop point is set on Local trips) */}
+            {hasExplicitDest && (
+              <>
+                <View style={styles.routeCasing1} />
+                <View style={styles.routeCurve1} />
+                <View style={styles.routeCasing2} />
+                <View style={styles.routeCurve2} />
+              </>
+            )}
 
             {/* Driver Navigation Vehicle Marker with Subtle Pulse */}
             <View style={styles.driverMarkerContainer}>
@@ -568,23 +590,26 @@ export function OlaRouteMapView({
               </View>
             </View>
 
-            {/* Destination Pin Marker */}
-            <View style={styles.destinationPinContainer}>
-              <Ionicons name="location-sharp" size={28} color="#ef4444" />
-            </View>
+            {/* Destination Pin & Tag (hidden on Local until driver sets a drop location) */}
+            {hasExplicitDest && (
+              <>
+                <View style={styles.destinationPinContainer}>
+                  <Ionicons name="location-sharp" size={28} color="#ef4444" />
+                </View>
 
-            {/* Destination Name Tag Pill */}
-            <View style={styles.destinationTagPill}>
-              <Ionicons
-                name={isPickup ? 'pin' : 'airplane'}
-                size={12}
-                color="#2563eb"
-                style={{ marginRight: 4 }}
-              />
-              <Text style={styles.destinationTagText} numberOfLines={1}>
-                {safeDestName}
-              </Text>
-            </View>
+                <View style={styles.destinationTagPill}>
+                  <Ionicons
+                    name={isPickup ? 'pin' : 'airplane'}
+                    size={12}
+                    color="#2563eb"
+                    style={{ marginRight: 4 }}
+                  />
+                  <Text style={styles.destinationTagText} numberOfLines={1}>
+                    {safeDestName}
+                  </Text>
+                </View>
+              </>
+            )}
           </TouchableOpacity>
         )}
 
@@ -604,6 +629,8 @@ export function OlaRouteMapView({
                   ? 'Add stop location...'
                   : isPickup
                   ? 'Pickup location...'
+                  : isLocalTrip
+                  ? 'Set drop location (optional)...'
                   : 'Drop location...'
               }
               placeholderTextColor="#94a3b8"
@@ -796,10 +823,12 @@ export function OlaRouteMapView({
             </TouchableOpacity>
             <View style={{ flex: 1 }}>
               <Text style={styles.modalTitle} numberOfLines={1}>
-                {activeDestAddress}
+                {activeDestAddress || 'Live Trip Tracking'}
               </Text>
               <Text style={styles.modalSubtitle}>
-                {routeInfo
+                {!hasExplicitDest
+                  ? 'Moving live GPS • Set drop location if needed'
+                  : routeInfo
                   ? `${routeInfo.distanceKm} km • ${routeInfo.durationMinutes} mins`
                   : 'Calculating route...'}
               </Text>
@@ -872,12 +901,12 @@ export function OlaRouteMapView({
                 apiKey={OLA_MAPS_API_KEY}
                 driverLat={dLat}
                 driverLng={dLng}
-                destLat={destLat}
-                destLng={destLng}
-                destTitle={safeDestName}
+                destLat={hasExplicitDest ? destLat : 0}
+                destLng={hasExplicitDest ? destLng : 0}
+                destTitle={hasExplicitDest ? safeDestName : ''}
                 followDriver={true}
                 recenterSeq={recenterSeq}
-                routePoints={routePoints}
+                routePoints={hasExplicitDest ? routePoints : []}
                 stopPoints={stopPins}
                 style={StyleSheet.absoluteFillObject}
               />

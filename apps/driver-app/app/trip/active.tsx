@@ -215,6 +215,7 @@ export default function DriverTripActiveScreen() {
   };
 
   const rawTripType = String(booking?.tripType || '').toUpperCase();
+  const isLocalTrip = rawTripType === 'LOCAL';
   const createdEvtPayload = Array.isArray(booking?.tripEvents)
     ? booking.tripEvents.find((e: any) => e?.type === 'BOOKING_CREATED')?.payloadJson
     : undefined;
@@ -868,15 +869,16 @@ export default function DriverTripActiveScreen() {
             <OlaRouteMapView
               driverLocation={currentCoords}
               destinationLocation={
-                typeof booking.dropLat === 'number' && typeof booking.dropLng === 'number'
+                !isLocalTrip && typeof booking.dropLat === 'number' && typeof booking.dropLng === 'number'
                   ? { lat: booking.dropLat, lng: booking.dropLng }
                   : null
               }
-              destinationAddress={booking.dropAddress || 'Destination Drop Location'}
+              destinationAddress={isLocalTrip ? '' : booking.dropAddress || 'Destination Drop Location'}
               isPickup={false}
+              isLocalTrip={isLocalTrip}
               fillHeight
               borderRadius={0}
-              viaStops={booking ? parseViaStops(booking) : []}
+              viaStops={isLocalTrip ? [] : booking ? parseViaStops(booking) : []}
               topControlsOffset={12}
               bottomControlsOffset={64}
               onOpenNavigation={openDropNavigation}
