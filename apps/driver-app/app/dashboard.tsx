@@ -669,8 +669,8 @@ export default function DriverDashboardScreen() {
         list.push(ub);
       }
     });
-    return sortTripsByDateTimeAscending(list);
-  }, [activeBooking, upcomingBookings]);
+    return sortTripsByDateTimeAscending(list, activeBooking);
+  }, [activeBooking, upcomingBookings, tripInProcessRev]);
 
   // Trips scheduled closer before 1 day (today, or within ~24h)
   const upcomingWithinOneDayTrips = useMemo(() => {
@@ -679,8 +679,11 @@ export default function DriverDashboardScreen() {
 
   // Trips where customer phone is released (ready to start with slide to start trip)
   const phoneReleasedTrips = useMemo(() => {
-    return allUpcomingTrips.filter((trip) => isTripPhoneReleased(trip, activeBooking));
-  }, [allUpcomingTrips, activeBooking]);
+    return sortTripsByDateTimeAscending(
+      allUpcomingTrips.filter((trip) => isTripPhoneReleased(trip, activeBooking)),
+      activeBooking
+    );
+  }, [allUpcomingTrips, activeBooking, tripInProcessRev]);
 
   // Helper to check if a booking is accepted or has a pending driver cancellation request
   const isBookingAcceptedOrCancelPending = useCallback((b: any) => {
@@ -981,7 +984,7 @@ export default function DriverDashboardScreen() {
           };
         });
         setUpcomingBookings((prev) => {
-          const fresh = sortTripsByDateTimeAscending(statusRes.upcomingBookings || []);
+          const fresh = sortTripsByDateTimeAscending(statusRes.upcomingBookings || [], statusRes.activeBooking);
           return fresh.map((b: any) => {
             const match = prev.find(
               (p) => p.id === b.id || (p.humanReadableRef && p.humanReadableRef === b.humanReadableRef)
@@ -992,6 +995,10 @@ export default function DriverDashboardScreen() {
             return b;
           });
         });
+
+        await Promise.all(
+          (statusRes.upcomingBookings || []).map((b: any) => (b?.id ? getTripInProcess(b.id) : Promise.resolve(false)))
+        );
 
         if (statusRes.activeBooking) {
           const isStarted =

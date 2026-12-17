@@ -2,6 +2,14 @@
  * Helper utilities to extract and format Trip Date & Customer Requirements for Driver App
  */
 
+import {
+  getTripInProcessSync,
+  isTripVerificationCompletedSync,
+  isTripPickupReachedSync,
+  isTripOdometerCompletedSync,
+  isTripDestinationReachedSync,
+} from './tripState';
+
 export interface RequirementPill {
   icon: string;
   label: string;
@@ -286,15 +294,79 @@ export function extractCustomerNotes(booking: any): string | null {
   return userNotes.length > 0 ? userNotes.join(' • ') : null;
 }
 
+const STARTED_OR_IN_PROCESS_STATUSES = new Set<string>([
+  'TRIP_STARTED',
+  'ON_TRIP',
+  'IN_PROGRESS',
+  'STARTED',
+  'DRIVER_EN_ROUTE',
+  'EN_ROUTE',
+  'ARRIVED',
+  'DRIVER_ARRIVED',
+  'OTP_VERIFIED',
+]);
+
 /**
- * Sort trips (dispatches, assigned bookings, queued trips) chronologically by scheduled date/time ascending.
- * Trips with the earliest pickup date and time will be placed first.
+ * Returns true when a trip is already started / in progress (renders MANAGE TRIP CTA).
  */
-export function sortTripsByDateTimeAscending<T>(trips: T[]): T[] {
+export function isTripStartedOrInProcess(trip: any, activeBooking?: any): boolean {
+  if (!trip) return false;
+  const rawTrip = trip?.booking || trip;
+
+  const isMatchingActive = Boolean(
+    activeBooking &&
+      (activeBooking.id === rawTrip?.id ||
+        (rawTrip?.humanReadableRef && activeBooking.humanReadableRef === rawTrip?.humanReadableRef))
+  );
+
+  const effectiveStatus = String((isMatchingActive && activeBooking?.status) || rawTrip?.status || '')
+    .trim()
+    .toUpperCase();
+
+  if (STARTED_OR_IN_PROCESS_STATUSES.has(effectiveStatus)) {
+    return true;
+  }
+
+  if (
+    rawTrip?.startedAt ||
+    rawTrip?.actualStartedAt ||
+    (isMatchingActive && (activeBooking?.startedAt || activeBooking?.actualStartedAt)) ||
+    rawTrip?.isTripStarted ||
+    (isMatchingActive && activeBooking?.isTripStarted)
+  ) {
+    return true;
+  }
+
+  const targetBookingId = rawTrip?.id || (isMatchingActive ? activeBooking?.id : undefined);
+  if (
+    targetBookingId &&
+    (getTripInProcessSync(targetBookingId) ||
+      isTripVerificationCompletedSync(targetBookingId) ||
+      isTripPickupReachedSync(targetBookingId) ||
+      isTripOdometerCompletedSync(targetBookingId) ||
+      isTripDestinationReachedSync(targetBookingId))
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Sort trips placing active/started (MANAGE TRIP) trips on top,
+ * then sorting remaining trips chronologically by scheduled date/time ascending.
+ */
+export function sortTripsByDateTimeAscending<T>(trips: T[], activeBooking?: any): T[] {
   if (!Array.isArray(trips)) return [];
   return [...trips].sort((a: any, b: any) => {
     const bA = a?.booking || a;
     const bB = b?.booking || b;
+
+    const startedA = isTripStartedOrInProcess(bA, activeBooking) ? 1 : 0;
+    const startedB = isTripStartedOrInProcess(bB, activeBooking) ? 1 : 0;
+    if (startedA !== startedB) {
+      return startedB - startedA; // Active/started (MANAGE TRIP) trip always on top
+    }
 
     const getMs = (item: any) => {
       const val = item?.scheduledAt || item?.pickupDateTime;
@@ -338,25 +410,7 @@ export function isTripPhoneReleased(trip: any, activeBooking?: any): boolean {
   );
   const effectiveStatus = (isMatchingActive && activeBooking?.status) || trip?.status;
 
-  const isStatusStarted = [
-    'TRIP_STARTED',
-    'ON_TRIP',
-    'COMPLETED',
-    'IN_PROGRESS',
-    'STARTED',
-    'DRIVER_EN_ROUTE',
-    'ARRIVED',
-    'DRIVER_ARRIVED',
-    'OTP_VERIFIED',
-  ].includes(effectiveStatus);
-
-  if (
-    isStatusStarted ||
-    trip?.startedAt ||
-    (isMatchingActive && activeBooking?.startedAt) ||
-    trip?.isTripStarted ||
-    (isMatchingActive && activeBooking?.isTripStarted)
-  ) {
+  if (effectiveStatus === 'COMPLETED' || isTripStartedOrInProcess(trip, activeBooking)) {
     return true;
   }
 

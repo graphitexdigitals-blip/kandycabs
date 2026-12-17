@@ -22,6 +22,8 @@ import {
   parseCustomerRequirements,
   extractCustomerNotes,
   getFleetDisplay,
+  isTripStartedOrInProcess,
+  sortTripsByDateTimeAscending,
 } from '../lib/tripRequirements';
 
 const CANCELLATION_REASONS = [
@@ -184,6 +186,11 @@ export function NewTripsModal({
     }
   };
 
+  const orderedPhoneReleasedTrips = useMemo(
+    () => sortTripsByDateTimeAscending(phoneReleasedTrips || [], activeBooking),
+    [phoneReleasedTrips, activeBooking]
+  );
+
   // Only count brand new dispatches assigned by admin that are awaiting driver action
   // Do NOT show count / badge if trip is accepted, declined, cancelled, or pending admin cancellation
   const newTripsPendingCount = useMemo(() => {
@@ -284,14 +291,14 @@ export function NewTripsModal({
           ) : (
             <View style={styles.tripsListContainer}>
               {/* SECTION 1: TRIPS READY TO START (Phone released -> slide to start trip) */}
-              {phoneReleasedTrips && phoneReleasedTrips.length > 0 && (
+              {orderedPhoneReleasedTrips.length > 0 && (
                 <View style={styles.sectionGroup}>
-                  {phoneReleasedTrips.map((trip: any, idx: number) => (
+                  {orderedPhoneReleasedTrips.map((trip: any, idx: number) => (
                     <UpcomingTripCard
                       key={trip.id || `ready-${idx}`}
                       trip={trip}
                       isCloserBefore1Day={true}
-                      isOnTrip={false}
+                      isOnTrip={isTripStartedOrInProcess(trip, activeBooking)}
                       activeBooking={activeBooking}
                       driver={driver}
                       onlineStatus={onlineStatus}
@@ -307,8 +314,8 @@ export function NewTripsModal({
 
               {/* SECTION 2: NEW DISPATCHES (Awaiting Accept / Decline) */}
               {dispatches.length > 0 && (
-                <View style={[styles.sectionGroup, (phoneReleasedTrips && phoneReleasedTrips.length > 0) && { marginTop: 14 }]}>
-                  {phoneReleasedTrips && phoneReleasedTrips.length > 0 && (
+                <View style={[styles.sectionGroup, orderedPhoneReleasedTrips.length > 0 && { marginTop: 14 }]}>
+                  {orderedPhoneReleasedTrips.length > 0 && (
                     <View style={styles.sectionHeaderRow}>
                       <Ionicons name="radio-button-on" size={14} color="#2563eb" />
                       <Text style={styles.sectionHeadingBlue}>

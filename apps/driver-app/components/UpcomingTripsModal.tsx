@@ -22,11 +22,12 @@ import {
   parseCustomerRequirements,
   extractCustomerNotes,
   isTripPhoneReleased,
+  isTripStartedOrInProcess,
+  sortTripsByDateTimeAscending,
   getFleetDisplay,
 } from '../lib/tripRequirements';
 import {
   setTripInProcess,
-  getTripInProcessSync,
   isTripVerificationCompletedSync,
   isTripPickupReachedSync,
   isTripOdometerCompletedSync,
@@ -195,45 +196,7 @@ export function UpcomingTripsModal({
     }
 
     combinedList.forEach((trip) => {
-      const matchActive =
-        activeBooking &&
-        (activeBooking.id === trip.id ||
-          (trip.humanReadableRef && activeBooking.humanReadableRef === trip.humanReadableRef));
-
-      const status = (matchActive && matchActive.status) || trip?.status;
-
-      const isStatusStarted = [
-        'TRIP_STARTED',
-        'ON_TRIP',
-        'IN_PROGRESS',
-        'STARTED',
-        'DRIVER_EN_ROUTE',
-        'EN_ROUTE',
-        'ARRIVED',
-        'DRIVER_ARRIVED',
-        'OTP_VERIFIED',
-      ].includes(status);
-
-      const tId = trip?.id || (matchActive ? activeBooking?.id : undefined);
-
-      const isLocalStarted = Boolean(
-        tId &&
-          (getTripInProcessSync(tId) ||
-            isTripVerificationCompletedSync(tId) ||
-            isTripPickupReachedSync(tId) ||
-            isTripOdometerCompletedSync(tId) ||
-            isTripDestinationReachedSync(tId))
-      );
-
-      const isTripInProcess =
-        isStatusStarted ||
-        Boolean(trip?.startedAt) ||
-        Boolean(matchActive?.startedAt) ||
-        Boolean(trip?.isTripStarted) ||
-        Boolean(matchActive?.isTripStarted) ||
-        isLocalStarted;
-
-      if (isTripInProcess) {
+      if (isTripStartedOrInProcess(trip, activeBooking)) {
         activeOnTrip.push(trip);
         return;
       }
@@ -264,7 +227,11 @@ export function UpcomingTripsModal({
       }
     });
 
-    return { onTripTrips: activeOnTrip, withinOneDayTrips: withinOneDay, laterTrips: later };
+    return {
+      onTripTrips: sortTripsByDateTimeAscending(activeOnTrip, activeBooking),
+      withinOneDayTrips: sortTripsByDateTimeAscending(withinOneDay, activeBooking),
+      laterTrips: sortTripsByDateTimeAscending(later, activeBooking),
+    };
   }, [upcomingBookings, activeBooking, t]);
 
   const totalCount = onTripTrips.length + withinOneDayTrips.length + laterTrips.length;
@@ -614,38 +581,7 @@ export function UpcomingTripsModal({
               ) : (
                 <View style={styles.sectionGroup}>
                   {filteredTrips.map((trip, idx) => {
-                    const matchActive =
-                      activeBooking &&
-                      (activeBooking.id === trip.id ||
-                        (trip.humanReadableRef && activeBooking.humanReadableRef === trip.humanReadableRef));
-                    const status = (matchActive && matchActive.status) || trip?.status;
-                    const isStatusStarted = [
-                      'TRIP_STARTED',
-                      'ON_TRIP',
-                      'IN_PROGRESS',
-                      'STARTED',
-                      'DRIVER_EN_ROUTE',
-                      'EN_ROUTE',
-                      'ARRIVED',
-                      'DRIVER_ARRIVED',
-                      'OTP_VERIFIED',
-                    ].includes(status);
-                    const tId = trip?.id || (matchActive ? activeBooking?.id : undefined);
-                    const isLocalStarted = Boolean(
-                      tId &&
-                        (getTripInProcessSync(tId) ||
-                          isTripVerificationCompletedSync(tId) ||
-                          isTripPickupReachedSync(tId) ||
-                          isTripOdometerCompletedSync(tId) ||
-                          isTripDestinationReachedSync(tId))
-                    );
-                    const isTripInProcess =
-                      isStatusStarted ||
-                      Boolean(trip?.startedAt) ||
-                      Boolean(matchActive?.startedAt) ||
-                      Boolean(trip?.isTripStarted) ||
-                      Boolean(matchActive?.isTripStarted) ||
-                      isLocalStarted;
+                    const isTripInProcess = isTripStartedOrInProcess(trip, activeBooking);
 
                     return (
                       <UpcomingTripCard
@@ -788,38 +724,10 @@ export function UpcomingTripCard({
   );
 
   const effectiveStatus = (isMatchingActive && activeBooking?.status) || trip?.status;
-
-  const isStatusStarted = [
-    'TRIP_STARTED',
-    'ON_TRIP',
-    'IN_PROGRESS',
-    'STARTED',
-    'DRIVER_EN_ROUTE',
-    'EN_ROUTE',
-    'ARRIVED',
-    'DRIVER_ARRIVED',
-    'OTP_VERIFIED',
-  ].includes(effectiveStatus);
-
   const targetBookingId = trip?.id || (isMatchingActive ? activeBooking?.id : undefined);
 
-  const isLocalStarted = Boolean(
-    targetBookingId &&
-      (getTripInProcessSync(targetBookingId) ||
-        isTripVerificationCompletedSync(targetBookingId) ||
-        isTripPickupReachedSync(targetBookingId) ||
-        isTripOdometerCompletedSync(targetBookingId) ||
-        isTripDestinationReachedSync(targetBookingId))
-  );
-
   const effectiveIsOnTrip = Boolean(
-    isOnTrip ||
-      isStatusStarted ||
-      trip?.startedAt ||
-      (isMatchingActive && activeBooking?.startedAt) ||
-      trip?.isTripStarted ||
-      (isMatchingActive && activeBooking?.isTripStarted) ||
-      isLocalStarted
+    isOnTrip || isTripStartedOrInProcess(trip, activeBooking)
   );
 
   // 1. Auto phone release if within 5 hours of pickup, or 2. Released by admin, or 3. Trip is in progress
