@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { AdminNavbar } from '@/components/AdminNavbar';
+import { resolveImageUrl, handleAdminImageError } from '@/lib/resolveImageUrl';
 
 export const dynamic = 'force-dynamic';
 
@@ -229,9 +230,10 @@ export default function AdminCustomersPage() {
                             <div className="flex items-center gap-3">
                               {c.profilePhoto ? (
                                 <img
-                                  src={c.profilePhoto}
+                                  src={resolveImageUrl(c.profilePhoto)}
                                   alt={c.fullName || 'Customer'}
                                   className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
+                                  onError={(e) => handleAdminImageError(e, c.profilePhoto)}
                                 />
                               ) : (
                                 <div className="w-9 h-9 rounded-full bg-orange-100 text-orange-700 font-bold flex items-center justify-center text-sm shrink-0">
@@ -320,9 +322,10 @@ export default function AdminCustomersPage() {
                         <div className="flex items-center gap-2.5">
                           {c.profilePhoto ? (
                             <img
-                              src={c.profilePhoto}
+                              src={resolveImageUrl(c.profilePhoto)}
                               alt={c.fullName || 'Customer'}
                               className="w-9 h-9 rounded-full object-cover border border-slate-200"
+                              onError={(e) => handleAdminImageError(e, c.profilePhoto)}
                             />
                           ) : (
                             <div className="w-9 h-9 rounded-full bg-orange-100 text-orange-700 font-bold flex items-center justify-center text-sm">

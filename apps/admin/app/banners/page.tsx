@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { AdminNavbar } from '@/components/AdminNavbar';
+import { resolveImageUrl, handleAdminImageError } from '@/lib/resolveImageUrl';
 
 export const dynamic = 'force-dynamic';
 
@@ -340,12 +341,16 @@ export default function AdminBannersPage() {
                       {/* Thumbnail */}
                       <div className="w-24 sm:w-32 aspect-[2.4/1] rounded-xl overflow-hidden bg-slate-200 shrink-0 border border-slate-300 relative shadow-2xs">
                         <img
-                          src={b.image}
+                          src={resolveImageUrl(b.image)}
                           alt={b.tagline || 'Banner'}
                           className="w-full h-full object-cover"
-                          onError={(e) => {
-                            (e.target as any).src = 'https://placehold.co/1200x600/1e293b/f59e0b?text=Kandy+Cabs';
-                          }}
+                          onError={(e) =>
+                            handleAdminImageError(
+                              e,
+                              b.image,
+                              'https://placehold.co/1200x600/1e293b/f59e0b?text=Kandy+Cabs'
+                            )
+                          }
                         />
                       </div>
 

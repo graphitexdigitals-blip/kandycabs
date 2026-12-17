@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { AdminNavbar } from '@/components/AdminNavbar';
 import { WordPressRichTextEditor } from '@/components/WordPressRichTextEditor';
+import { resolveImageUrl, handleAdminImageError } from '@/lib/resolveImageUrl';
 
 export const dynamic = 'force-dynamic';
 
@@ -455,9 +456,10 @@ export default function AdminBlogPage() {
                       <td className="py-3 px-4 max-w-sm">
                         <div className="flex items-start gap-3">
                           <img
-                            src={post.coverImage || '/images/banner-airport.jpg'}
+                            src={resolveImageUrl(post.coverImage) || '/images/banner-airport.jpg'}
                             alt=""
                             className="w-14 h-10 object-cover rounded-md border border-slate-200 flex-shrink-0 mt-0.5"
+                            onError={(e) => handleAdminImageError(e, post.coverImage, '/images/banner-airport.jpg')}
                           />
                           <div className="min-w-0">
                             <span className="font-bold text-slate-900 block truncate hover:text-orange-600 transition" title={post.title}>
@@ -765,9 +767,10 @@ export default function AdminBlogPage() {
                       {formCoverImage && (
                         <div className="flex items-center gap-3 p-3 bg-white border border-slate-200 rounded-xl">
                           <img
-                            src={formCoverImage}
+                            src={resolveImageUrl(formCoverImage)}
                             alt="Cover preview"
                             className="w-20 h-14 object-cover rounded-lg border border-slate-200 flex-shrink-0"
+                            onError={(e) => handleAdminImageError(e, formCoverImage)}
                           />
                           <div className="flex-1 min-w-0">
                             <span className="text-xs font-bold text-slate-800 block truncate">
@@ -836,9 +839,10 @@ export default function AdminBlogPage() {
                         />
                         {formCoverImage && (
                           <img
-                            src={formCoverImage}
+                            src={resolveImageUrl(formCoverImage)}
                             alt="Preview"
                             className="w-14 h-10 object-cover rounded-lg border border-slate-200 flex-shrink-0"
+                            onError={(e) => handleAdminImageError(e, formCoverImage)}
                           />
                         )}
                       </div>

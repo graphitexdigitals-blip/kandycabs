@@ -5,6 +5,7 @@ import { parseIntermediateStops, getBookingMetadata } from '@/lib/bookingHelpers
 import { calculateGeoDistanceKm } from '@/lib/locations';
 import { geocodeOlaAddressAdmin } from '@/lib/olaMaps';
 import { IconMapPin } from '@/components/Icons';
+import { resolveImageUrl, handleAdminImageError } from '@/lib/resolveImageUrl';
 
 interface DriverOption {
   id: string;
@@ -741,9 +742,10 @@ export function BroadcastDispatchModal({
                     <div className="w-9 h-9 rounded-full bg-slate-100 border border-slate-200 flex-shrink-0 overflow-hidden flex items-center justify-center">
                       {driver.profilePhotoUrl ? (
                         <img
-                          src={driver.profilePhotoUrl}
+                          src={resolveImageUrl(driver.profilePhotoUrl)}
                           alt={driver.user.fullName}
                           className="w-full h-full object-cover"
+                          onError={(e) => handleAdminImageError(e, driver.profilePhotoUrl)}
                         />
                       ) : (
                         <svg className="w-5 h-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">

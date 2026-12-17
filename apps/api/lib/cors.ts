@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 const STATIC_ALLOWED_ORIGINS = [
+  'https://kandycabs.com',
+  'https://www.kandycabs.com',
+  'https://admin.kandycabs.com',
   'https://kandycabs.in',
   'https://www.kandycabs.in',
   'https://admin.kandycabs.in',

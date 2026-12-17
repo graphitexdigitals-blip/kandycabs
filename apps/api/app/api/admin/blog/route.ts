@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
+import { resolveImageUrlAsync } from '@/lib/resolveImageUrl';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,20 +47,28 @@ export async function GET(req: NextRequest) {
       ];
     }
 
-    const posts = await prisma.blogPost.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-    });
-
-    const [totalPublished, totalDrafts] = await Promise.all([
+    const [posts, totalPublished, totalDrafts] = await Promise.all([
+      prisma.blogPost.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+      }),
       prisma.blogPost.count({ where: { published: true } }),
       prisma.blogPost.count({ where: { published: false } }),
     ]);
 
+    const resolvedPosts = await Promise.all(
+      posts.map(async (p) => ({
+        ...p,
+        coverImage: p.coverImage
+          ? (await resolveImageUrlAsync(p.coverImage)) || p.coverImage
+          : p.coverImage,
+      }))
+    );
+
     return NextResponse.json({
       success: true,
-      posts,
-      total: posts.length,
+      posts: resolvedPosts,
+      total: resolvedPosts.length,
       counts: {
         all: totalPublished + totalDrafts,
         published: totalPublished,

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { resolveImageUrlAsync } from '@/lib/resolveImageUrl';
 import { prisma } from '@kandy-cabs/db';
 import { getAdminSession } from '@/lib/auth';
 
@@ -97,48 +98,53 @@ export async function GET(req: NextRequest) {
         }),
       ]);
 
-    const formatted = customers.map((c) => {
-      const savedAddresses = (c.savedAddresses as any) || {};
-      const rawName = (c.user?.fullName || '').trim();
-      const isPlaceholder = ['kandy customer', 'customer'].includes(rawName.toLowerCase());
-      const displayName = isPlaceholder ? '' : rawName;
+    const formatted = await Promise.all(
+      customers.map(async (c) => {
+        const savedAddresses = (c.savedAddresses as any) || {};
+        const rawName = (c.user?.fullName || '').trim();
+        const isPlaceholder = ['kandy customer', 'customer'].includes(rawName.toLowerCase());
+        const displayName = isPlaceholder ? '' : rawName;
 
-      const totalBookings = c.bookings.length;
-      const completedBookings = c.bookings.filter((b) => b.status === 'TRIP_COMPLETED').length;
-      const cancelledBookings = c.bookings.filter((b) => b.status === 'CANCELLED').length;
-      const totalSpent = c.bookings
-        .filter((b) => b.status !== 'CANCELLED')
-        .reduce((sum, b) => sum + Number(b.estimatedFare || 0), 0);
-      const latestBooking = c.bookings[0] || null;
+        const totalBookings = c.bookings.length;
+        const completedBookings = c.bookings.filter((b) => b.status === 'TRIP_COMPLETED').length;
+        const cancelledBookings = c.bookings.filter((b) => b.status === 'CANCELLED').length;
+        const totalSpent = c.bookings
+          .filter((b) => b.status !== 'CANCELLED')
+          .reduce((sum, b) => sum + Number(b.estimatedFare || 0), 0);
+        const latestBooking = c.bookings[0] || null;
 
-      const activeDevices: string[] = Array.isArray(savedAddresses?.activeDevices)
-        ? savedAddresses.activeDevices
-        : [];
-      const hasActiveSession =
-        activeDevices.length > 0 || Boolean(c.user?.activeDeviceId);
+        const activeDevices: string[] = Array.isArray(savedAddresses?.activeDevices)
+          ? savedAddresses.activeDevices
+          : [];
+        const hasActiveSession =
+          activeDevices.length > 0 || Boolean(c.user?.activeDeviceId);
+        const resolvedProfilePhoto = savedAddresses?.profilePhoto
+          ? (await resolveImageUrlAsync(savedAddresses.profilePhoto)) || savedAddresses.profilePhoto
+          : null;
 
-      return {
-        id: c.id,
-        userId: c.user?.id || '',
-        fullName: displayName,
-        phone: c.user?.phone || '',
-        email: c.email || '',
-        preferredLanguage: savedAddresses?.preferredLanguage || 'en',
-        profilePhoto: savedAddresses?.profilePhoto || null,
-        hasActiveSession,
-        activeDeviceCount: activeDevices.length || (c.user?.activeDeviceId ? 1 : 0),
-        sessionVersion: c.user?.sessionVersion || 1,
-        roles: c.user?.roles || [],
-        joinedAt: c.user?.createdAt ? c.user.createdAt.toISOString() : null,
-        totalBookings,
-        completedBookings,
-        cancelledBookings,
-        totalSpent,
-        lastBookingRef: latestBooking?.humanReadableRef || null,
-        lastBookingStatus: latestBooking?.status || null,
-        lastBookingAt: latestBooking?.createdAt ? latestBooking.createdAt.toISOString() : null,
-      };
-    });
+        return {
+          id: c.id,
+          userId: c.user?.id || '',
+          fullName: displayName,
+          phone: c.user?.phone || '',
+          email: c.email || '',
+          preferredLanguage: savedAddresses?.preferredLanguage || 'en',
+          profilePhoto: resolvedProfilePhoto,
+          hasActiveSession,
+          activeDeviceCount: activeDevices.length || (c.user?.activeDeviceId ? 1 : 0),
+          sessionVersion: c.user?.sessionVersion || 1,
+          roles: c.user?.roles || [],
+          joinedAt: c.user?.createdAt ? c.user.createdAt.toISOString() : null,
+          totalBookings,
+          completedBookings,
+          cancelledBookings,
+          totalSpent,
+          lastBookingRef: latestBooking?.humanReadableRef || null,
+          lastBookingStatus: latestBooking?.status || null,
+          lastBookingAt: latestBooking?.createdAt ? latestBooking.createdAt.toISOString() : null,
+        };
+      })
+    );
 
     return NextResponse.json({
       success: true,
