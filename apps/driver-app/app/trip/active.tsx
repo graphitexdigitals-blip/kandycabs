@@ -145,6 +145,7 @@ export default function DriverTripActiveScreen() {
         }
         activeBookingCache.set(active.id, active);
         setBooking(active);
+        locationTracker.startActiveTripTracking(active.id);
         if (active?.waitingState) {
           const ws = active.waitingState;
           const id = active.id;
@@ -455,11 +456,15 @@ export default function DriverTripActiveScreen() {
 
   // Listen to live GPS location updates & detect movement while waiting timer is running
   useEffect(() => {
+    const initial = locationTracker.getCurrentCoordinates();
+    if (initial.lat != null && initial.lng != null) {
+      setCurrentCoords((prev) => prev ?? { lat: initial.lat!, lng: initial.lng! });
+    }
     const unsub = locationTracker.addListener((lat, lng) => {
       if (lat != null && lng != null) {
         setCurrentCoords((prev) => {
           if (!prev) return { lat, lng };
-          if (Math.abs(prev.lat - lat) < 0.0001 && Math.abs(prev.lng - lng) < 0.0001) {
+          if (Math.abs(prev.lat - lat) < 0.00002 && Math.abs(prev.lng - lng) < 0.00002) {
             return prev;
           }
           return { lat, lng };

@@ -162,7 +162,7 @@ export default function DriverEnRouteScreen() {
       const unsubLoc = locationTracker.addListener((lat, lng) => {
         if (lat != null && lng != null) {
           const prev = lastDriverCoordsRef.current;
-          if (prev && getDistanceInMeters(prev.lat, prev.lng, lat, lng) < 15) {
+          if (prev && getDistanceInMeters(prev.lat, prev.lng, lat, lng) < 3) {
             return;
           }
           const next = { lat, lng };

@@ -254,11 +254,11 @@ class LocationTrackerService {
     this.currentTier = 'ACTIVE_TRIP';
     this.activeBookingId = bookingId;
 
-    // 1. Start foreground watcher & heartbeat for responsive in-app updates (~10s active interval)
+    // 1. Start foreground watcher & heartbeat for smooth live map updates (2s/3m) while server pings stay throttled (8s/12m)
     await this.startWatchAndHeartbeat(
       Location.Accuracy.High,
-      8000,  // 8s watcher interval
-      12,    // 12m distance threshold
+      2000,  // 2s watcher interval for smooth map movement
+      3,     // 3m distance threshold
       10000  // 10s heartbeat
     );
 
@@ -535,9 +535,14 @@ class LocationTrackerService {
             const rawCoords = loc.coords;
             const { lat: latitude, lng: longitude } = this.normalizeCoordinates(rawCoords.latitude, rawCoords.longitude);
             const coordAccuracy = rawCoords.accuracy;
+            const ageSinceLastFix = this.lastTimestamp ? Date.now() - this.lastTimestamp : Infinity;
 
-            // Accuracy filter: ignore noisy fixes (> 300m uncertainty)
-            if (coordAccuracy != null && coordAccuracy > 300) {
+            // Accept coarse fixes if no recent fix exists (e.g. Approximate location / weak indoor GPS),
+            // only drop stale coarse outliers while a fresh accurate fix is already active.
+            if (coordAccuracy != null && coordAccuracy > 1000) {
+              return;
+            }
+            if (coordAccuracy != null && coordAccuracy > 350 && this.hasInitialFix && ageSinceLastFix < 15000) {
               return;
             }
 
@@ -546,7 +551,7 @@ class LocationTrackerService {
                 ? this.getDistanceMeters(this.currentLat, this.currentLng, latitude, longitude)
                 : 999;
 
-            const movementThreshold = this.currentTier === 'ACTIVE_TRIP' ? 5 : 15;
+            const movementThreshold = this.currentTier === 'ACTIVE_TRIP' ? 2 : 12;
 
             if (deltaMeters >= movementThreshold || !this.hasInitialFix || this.currentSource !== 'live') {
               this.currentLat = latitude;

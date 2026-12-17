@@ -70,6 +70,7 @@ export function OlaRouteMapView({
 
   useEffect(() => {
     let cancelled = false;
+    let watchSub: Location.LocationSubscription | null = null;
     (async () => {
       try {
         const { status } = await Location.getForegroundPermissionsAsync();
@@ -81,18 +82,37 @@ export function OlaRouteMapView({
         if (!cancelled && initial?.coords) {
           const { latitude: lat, longitude: lng } = initial.coords;
           setLiveGps({ lat, lng });
-          const snapped = await snapToRoadOla([{ lat, lng }], false);
-          if (!cancelled && snapped && snapped.length > 0) {
-            const latest = snapped[snapped.length - 1];
-            setLiveGps({ lat: latest.lat, lng: latest.lng });
-          }
+        }
+
+        if (!cancelled) {
+          watchSub = await Location.watchPositionAsync(
+            {
+              accuracy: Location.Accuracy.High,
+              timeInterval: 2000,
+              distanceInterval: 3,
+            },
+            (loc) => {
+              if (cancelled || !loc?.coords) return;
+              const { latitude: lat, longitude: lng, accuracy } = loc.coords;
+              if (accuracy != null && accuracy > 1000) return;
+              setLiveGps((prev) => {
+                if (prev && Math.abs(prev.lat - lat) < 0.00002 && Math.abs(prev.lng - lng) < 0.00002) {
+                  return prev;
+                }
+                return { lat, lng };
+              });
+            }
+          );
         }
       } catch {
-        // Fallback to passed driverLocation / default coordinates
+        // Fallback to passed driverLocation / native Ola SDK location
       }
     })();
     return () => {
       cancelled = true;
+      if (watchSub) {
+        watchSub.remove();
+      }
     };
   }, []);
 
@@ -115,6 +135,9 @@ export function OlaRouteMapView({
     snapToRoadOla(trail, false).then((snapped) => {
       if (!cancelled && snapped && snapped.length > 0) {
         const latest = snapped[snapped.length - 1];
+        if (Math.abs(latest.lat - lat) > 0.0004 || Math.abs(latest.lng - lng) > 0.0004) {
+          return;
+        }
         setLiveGps((prev) => {
           if (
             prev &&
