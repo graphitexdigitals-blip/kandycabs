@@ -587,4 +587,31 @@ export function getFleetDisplay(b: any): FleetInfo {
   }
 }
 
+/**
+ * Resolves the exact booking matching bookingId from /api/driver/status response.
+ * When bookingId is provided, returns ONLY the matching booking (never another unrelated trip)
+ * so multi-booking drivers are never accidentally redirected based on a different trip's status.
+ */
+export function findBookingInStatusResponse(statusRes: any, bookingId?: string | null): any | null {
+  if (!statusRes || !statusRes.success) return null;
+  const candidates: any[] = [
+    ...(statusRes.activeBooking ? [statusRes.activeBooking] : []),
+    ...(Array.isArray(statusRes.upcomingBookings) ? statusRes.upcomingBookings : []),
+    ...(Array.isArray(statusRes.driver?.assignedBookings) ? statusRes.driver.assignedBookings : []),
+    ...(Array.isArray(statusRes.assignedTrips) ? statusRes.assignedTrips : []),
+    ...(Array.isArray(statusRes.assignedBookings) ? statusRes.assignedBookings : []),
+  ].filter(Boolean);
+
+  if (bookingId) {
+    const target = String(bookingId).trim();
+    return (
+      candidates.find(
+        (item) => item?.id === target || item?.humanReadableRef === target
+      ) || null
+    );
+  }
+
+  return statusRes.activeBooking || candidates[0] || null;
+}
+
 

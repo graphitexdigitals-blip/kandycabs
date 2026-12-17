@@ -33,7 +33,11 @@ import {
   setTripStartDraft,
   getTripStartDraft,
   setTripInProcess,
+  setActiveDriverRoute,
+  clearActiveDriverRoute,
 } from '../../lib/tripState';
+import { findBookingInStatusResponse } from '../../lib/tripRequirements';
+import { uploadLocalPhotoToS3 } from '../../lib/uploadPhoto';
 import { TripFlowHeader } from '../../components/TripFlowHeader';
 import { InAppCameraModal } from '../../components/InAppCameraModal';
 import { Ionicons } from '@expo/vector-icons';
@@ -122,79 +126,24 @@ export default function DriverVehicleInspectionScreen() {
   const uploadedKeysRef = useRef<Record<number, string>>({});
   const uploadPromisesRef = useRef<Record<number, Promise<string | null>>>({});
   const photoLocationsRef = useRef<Array<{ lat: number; lng: number; time: string } | null>>([null, null, null, null]);
+  const hasUserCapturedRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (bookingId) {
+      setActiveDriverRoute('/trip/inspection', bookingId);
+    }
+  }, [bookingId]);
 
   const uploadInspectionPhotoToS3 = useCallback(async (index: number, uri: string, bId?: string): Promise<string | null> => {
-    try {
-      if (!uri || uri.startsWith('demo_') || uri.startsWith('temporary/') || uri.startsWith('permanent/') || uri.startsWith('http')) {
-        return null;
-      }
-
-      let fileSizeBytes = 0;
-      const contentType = 'image/jpeg';
-
-      if (uri.startsWith('file://') || uri.startsWith('content://')) {
-        const info: any = await FileSystem.getInfoAsync(uri).catch(() => null);
-        fileSizeBytes = Number(info?.size || 0);
-        if (fileSizeBytes <= 0) {
-          // Fallback to blob size if getInfoAsync doesn't report size (e.g. content:// URI)
-          const blob = await (await fetch(uri)).blob().catch(() => null);
-          fileSizeBytes = Number(blob?.size || 0);
-        }
-        if (fileSizeBytes <= 0) return null;
-
-        const presignRes: any = await driverApiClient.fetch('/api/uploads/presign', {
-          method: 'POST',
-          body: JSON.stringify({
-            folder: 'temporary/trip-photos',
-            contentType,
-            fileSizeBytes,
-            bookingId: bId,
-            customName: index === 0 ? 'driver_selfie' : `inspection_${index}`,
-          }),
-        });
-        if (!presignRes?.success || !presignRes?.uploadUrl || !presignRes?.objectKey) {
-          return null;
-        }
-
-        const uploadRes = await FileSystem.uploadAsync(presignRes.uploadUrl, uri, {
-          httpMethod: 'PUT',
-          uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
-          headers: { 'Content-Type': contentType },
-        });
-        if (uploadRes.status < 200 || uploadRes.status >= 300) return null;
-        uploadedKeysRef.current[index] = presignRes.objectKey;
-        return presignRes.objectKey;
-      }
-
-      // Data URI / web fallback
-      const blob = await (await fetch(uri)).blob();
-      if (!blob || blob.size <= 0) return null;
-      const blobContentType = blob.type && blob.type.startsWith('image/') ? blob.type : contentType;
-      const presignRes: any = await driverApiClient.fetch('/api/uploads/presign', {
-        method: 'POST',
-        body: JSON.stringify({
-          folder: 'temporary/trip-photos',
-          contentType: blobContentType,
-          fileSizeBytes: blob.size,
-          bookingId: bId,
-          customName: index === 0 ? 'driver_selfie' : `inspection_${index}`,
-        }),
-      });
-      if (!presignRes?.success || !presignRes?.uploadUrl || !presignRes?.objectKey) {
-        return null;
-      }
-      const putRes = await fetch(presignRes.uploadUrl, {
-        method: 'PUT',
-        headers: { 'Content-Type': blobContentType },
-        body: blob,
-      });
-      if (!putRes.ok) return null;
-      uploadedKeysRef.current[index] = presignRes.objectKey;
-      return presignRes.objectKey;
-    } catch (e) {
-      console.warn(`Background S3 upload failed for inspection photo ${index}:`, e);
-      return null;
+    const folder = index === 0 ? 'temporary/verification' : 'temporary/trip-images';
+    const customName = index === 0 ? 'driver_selfie' : `inspection_${index}`;
+    const objectKey = await uploadLocalPhotoToS3(uri, folder, customName, bId, {
+      allowBase64Fallback: false,
+    });
+    if (objectKey) {
+      uploadedKeysRef.current[index] = objectKey;
     }
+    return objectKey;
   }, []);
 
   // Live GPS
@@ -216,6 +165,7 @@ export default function DriverVehicleInspectionScreen() {
   // Block going back; direct to driver home dashboard
   useEffect(() => {
     const onBackPress = () => {
+      clearActiveDriverRoute();
       router.replace('/dashboard');
       return true;
     };
@@ -225,14 +175,9 @@ export default function DriverVehicleInspectionScreen() {
 
   const fetchBooking = useCallback(async () => {
     try {
-      const res = await driverApiClient.fetch('/api/driver/status');
+      const res = await driverApiClient.fetch('/api/driver/status', { timeoutMs: 10000 } as any);
       if (res.success) {
-        const allBookings = [
-          ...(res.assignedBookings || []),
-          ...(res.upcomingBookings || []),
-          ...(res.activeBooking ? [res.activeBooking] : []),
-        ];
-        const b = (bookingId && allBookings.find((x: any) => x.id === bookingId || x.humanReadableRef === bookingId)) || res.activeBooking || allBookings[0];
+        const b = findBookingInStatusResponse(res, bookingId);
         if (b) {
           setBooking(b);
           const targetId = b.id || bookingId;
@@ -347,6 +292,10 @@ export default function DriverVehicleInspectionScreen() {
             }
           }
 
+          // Do not overwrite locally captured photos or hijack navigation if driver already started capturing
+          if (hasUserCapturedRef.current) {
+            return;
+          }
           setPhotos(initialPhotos);
           const firstUnattached = initialPhotos.findIndex((p) => !p);
           if (firstUnattached !== -1) {
@@ -392,13 +341,13 @@ export default function DriverVehicleInspectionScreen() {
   }, [bookingId]);
 
   const applyCapturedPhoto = (index: number, dataUri: string, uploadUri?: string) => {
+    hasUserCapturedRef.current = true;
     const bId = bookingId || booking?.id;
     setPhotos((prev) => {
       const next = [...prev];
       next[index] = dataUri;
       if (bId) {
         setTripStartDraft(bId, { inspectionPhotos: next });
-        setTripInProcess(bId, true);
         try {
           const safePhotos = next.map((p) => (p && p.length > 1500 ? 'photo_attached' : p));
           SecureStore.setItemAsync(`kandy_inspection_photos_${bId}`, JSON.stringify(safePhotos)).catch(() => {});
@@ -407,6 +356,9 @@ export default function DriverVehicleInspectionScreen() {
       }
       return next;
     });
+    if (bId) {
+      setTripInProcess(bId, true);
+    }
 
     const latest = locationTracker.getCurrentCoordinates();
     const lat = latest.lat ?? currentCoords?.lat ?? null;

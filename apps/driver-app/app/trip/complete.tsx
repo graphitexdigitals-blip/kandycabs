@@ -25,6 +25,8 @@ import * as FileSystem from 'expo-file-system';
 import { locationTracker } from '../../lib/location-tracker';
 import { reverseGeocodeAddress } from '../../lib/reverse-geocoding';
 import { driverApiClient } from '../../lib/api';
+import { findBookingInStatusResponse } from '../../lib/tripRequirements';
+import { uploadLocalPhotoToS3 } from '../../lib/uploadPhoto';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from '../../components/SafeLinearGradient';
 import { TripFlowHeader } from '../../components/TripFlowHeader';
@@ -45,6 +47,8 @@ import {
   clearTripVerificationCompleted,
   getTripStartDraft,
   clearTripStartDraft,
+  setActiveDriverRoute,
+  clearActiveDriverRoute,
 } from '../../lib/tripState';
 
 const ODOMETER_SAMPLE = require('../../assets/images/inspection/odometer_sample.jpg');
@@ -130,6 +134,13 @@ export default function DriverTripCompleteScreen() {
   const [copiedUpi, setCopiedUpi] = useState(false);
 
   const currentCoordsRef = useRef<{ lat: number; lng: number } | null>(null);
+  const finalOdoInputRef = useRef<TextInput>(null);
+
+  useEffect(() => {
+    if (bookingId) {
+      setActiveDriverRoute('/trip/complete', bookingId);
+    }
+  }, [bookingId]);
 
   // Subscribe to live GPS coordinates — update ref immediately, but only update state on initial fix or significant movement (> 50m) to prevent 1-second screen thrashing
   useEffect(() => {
@@ -157,6 +168,7 @@ export default function DriverTripCompleteScreen() {
   // Block going back to previous screens; if back is pressed, direct to driver home dashboard
   useEffect(() => {
     const onBackPress = () => {
+      clearActiveDriverRoute();
       router.replace('/dashboard');
       return true;
     };
@@ -164,15 +176,16 @@ export default function DriverTripCompleteScreen() {
     return () => sub.remove();
   }, [router]);
 
-  // Fetch active booking details strictly once on mount — guard against infinite redirects
+  // Fetch active booking details strictly once on mount — match strictly by bookingId so multi-trip state cannot hijack
   const hasFetchedBookingRef = useRef(false);
   const fetchBookingDetails = useCallback(async () => {
     if (hasFetchedBookingRef.current) return;
     try {
       const res = await driverApiClient.fetch('/api/driver/status');
-      if (res.success && res.activeBooking) {
-        const b = res.activeBooking;
+      const b = findBookingInStatusResponse(res, bookingId);
+      if (b) {
         if (b.status === 'COMPLETED' || b.status === 'TRIP_COMPLETED' || b.status === 'TRIP_ENDED') {
+          clearActiveDriverRoute();
           router.replace('/dashboard');
           return;
         }
@@ -182,7 +195,7 @@ export default function DriverTripCompleteScreen() {
     } catch (_) {
       // Ignore background fetch error
     }
-  }, [router]);
+  }, [bookingId, router]);
 
   useEffect(() => {
     fetchBookingDetails();
@@ -405,8 +418,9 @@ export default function DriverTripCompleteScreen() {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: false,
-        quality: 0.3,
+        quality: 0.35,
         base64: false,
+        exif: false,
       });
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
@@ -778,12 +792,13 @@ export default function DriverTripCompleteScreen() {
 
       let finalOdometerPayload = odometerImageUri;
       if (finalOdometerPayload && (finalOdometerPayload.startsWith('file://') || finalOdometerPayload.startsWith('content://'))) {
-        try {
-          const b64 = await FileSystem.readAsStringAsync(finalOdometerPayload, {
-            encoding: FileSystem.EncodingType.Base64,
-          });
-          if (b64) finalOdometerPayload = `data:image/jpeg;base64,${b64}`;
-        } catch (_) {}
+        const uploadedKey = await uploadLocalPhotoToS3(
+          finalOdometerPayload,
+          'temporary/odometer-photos',
+          'final_odometer',
+          bId
+        );
+        if (uploadedKey) finalOdometerPayload = uploadedKey;
       }
 
       const res = await driverApiClient.fetch('/api/driver/trip/complete', {
@@ -815,6 +830,7 @@ export default function DriverTripCompleteScreen() {
       } as any);
 
       if (res.success) {
+        clearActiveDriverRoute();
         if (bId) {
           try { await setTripInProcess(bId, false); } catch (_) {}
           try { clearTripCompletionDraft(bId); } catch (_) {}
@@ -855,6 +871,10 @@ export default function DriverTripCompleteScreen() {
       {/* 6-Step Flow Header: 1. Verify (✓) -> 2. Start (✓) -> 3. Odometer (✓) -> 4. OTP (✓) -> 5. On Trip (✓) -> 6. Drop (Active) */}
       <TripFlowHeader currentStep={6} />
 
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
       <ScrollView
         style={styles.scrollArea}
         contentContainerStyle={[
@@ -955,7 +975,10 @@ export default function DriverTripCompleteScreen() {
         </View>
 
         {/* 2. Final KM Reading Card */}
-        <View style={[styles.finalKmCard, isEndOdoLower ? styles.finalKmCardError : null]}>
+        <Pressable
+          style={[styles.finalKmCard, isEndOdoLower ? styles.finalKmCardError : null]}
+          onPress={() => finalOdoInputRef.current?.focus()}
+        >
           <View style={styles.finalKmIconBox}>
             <Ionicons
               name="speedometer-outline"
@@ -968,24 +991,29 @@ export default function DriverTripCompleteScreen() {
               {t('complete_trip.final_km_reading', 'Final KM Reading')}
             </Text>
             <TextInput
+              ref={finalOdoInputRef}
               style={[styles.finalKmInput, isEndOdoLower ? { color: '#dc2626' } : null]}
               value={finalOdometer}
               onChangeText={(val) => {
-                setFinalOdometer(val);
+                const cleaned = val.replace(/[^0-9.]/g, '');
+                setFinalOdometer(cleaned);
                 setError('');
                 const id = bookingId || booking?.id;
-                if (id) setTripCompletionDraft(id, { finalOdometer: val });
+                if (id) setTripCompletionDraft(id, { finalOdometer: cleaned });
               }}
               keyboardType="decimal-pad"
+              returnKeyType="done"
               placeholder="0"
               placeholderTextColor="#cbd5e1"
+              cursorColor="#0f172a"
+              underlineColorAndroid="transparent"
               maxLength={10}
             />
           </View>
           <View style={[styles.finalKmUnitBadge, isEndOdoLower ? { backgroundColor: '#fee2e2' } : null]}>
             <Text style={[styles.finalKmUnitBadgeText, isEndOdoLower ? { color: '#dc2626' } : null]}>KM</Text>
           </View>
-        </View>
+        </Pressable>
 
         {/* Inline Warning: Final Odometer is less than Start Odometer */}
         {isEndOdoLower ? (
@@ -1147,6 +1175,7 @@ export default function DriverTripCompleteScreen() {
           </View>
         </View>
       </ScrollView>
+      </KeyboardAvoidingView>
 
       {/* Pinned Bottom Complete CTA Bar (fixed at bottom; hidden cleanly while keypad is open) */}
       <View
@@ -2500,8 +2529,10 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '800',
     color: '#0f172a',
-    padding: 0,
+    paddingVertical: 4,
+    paddingHorizontal: 0,
     margin: 0,
+    minHeight: 38,
     letterSpacing: 0.5,
   },
   finalKmUnitBadge: {

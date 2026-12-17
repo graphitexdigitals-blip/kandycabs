@@ -10,6 +10,8 @@ import {
   Linking,
   Platform,
   StatusBar,
+  Alert,
+  AppState,
 } from 'react-native';
 import { CameraView, CameraType, FlashMode, useCameraPermissions } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
@@ -42,7 +44,10 @@ export function InAppCameraModal({
   const [capturing, setCapturing] = useState(false);
   const [previewUri, setPreviewUri] = useState<string | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
+  const [cameraMountError, setCameraMountError] = useState<string | null>(null);
+  const [cameraMountNonce, setCameraMountNonce] = useState(0);
   const cameraRef = useRef<CameraView | null>(null);
+  const takingRef = useRef(false);
 
   useEffect(() => {
     if (visible) {
@@ -50,11 +55,15 @@ export function InAppCameraModal({
       setFlash('off');
       setPreviewUri(null);
       setCapturing(false);
+      takingRef.current = false;
       setCameraReady(false);
+      setCameraMountError(null);
+      setCameraMountNonce((n) => n + 1);
       if (!permission?.granted) {
         requestPermission().catch(() => {});
       }
     } else {
+      takingRef.current = false;
       StatusBar.setBarStyle('dark-content', false);
       if (Platform.OS === 'android') {
         StatusBar.setBackgroundColor('#ffffff', false);
@@ -63,21 +72,51 @@ export function InAppCameraModal({
     }
   }, [visible, initialFacing]);
 
+  // Safety fallback: some Android OEM CameraX builds skip onCameraReady inside Modals
+  useEffect(() => {
+    if (!visible || previewUri || !permission?.granted || cameraReady || cameraMountError) return;
+    const timer = setTimeout(() => {
+      setCameraReady(true);
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [visible, previewUri, permission?.granted, cameraReady, cameraMountError, cameraMountNonce]);
+
+  // Re-bind camera cleanly when app returns from background while camera modal is open
+  useEffect(() => {
+    if (!visible) return;
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active' && !previewUri) {
+        setCameraReady(false);
+        setCameraMountError(null);
+        setCameraMountNonce((n) => n + 1);
+      }
+    });
+    return () => sub.remove();
+  }, [visible, previewUri]);
+
   const handleTakePicture = async () => {
-    if (capturing || !cameraRef.current || !cameraReady) return;
+    if (takingRef.current || capturing || !cameraRef.current) return;
+    takingRef.current = true;
     setCapturing(true);
     try {
       const photo = await cameraRef.current.takePictureAsync({
-        quality: 0.35,
+        quality: 0.28,
         base64: false,
         exif: false,
       });
       if (photo?.uri) {
         setPreviewUri(photo.uri);
+      } else {
+        Alert.alert('Camera Notice', 'Could not capture photo. Please try again.');
       }
-    } catch (err) {
+    } catch (err: any) {
       console.warn('[InAppCameraModal] takePictureAsync error:', err);
+      Alert.alert(
+        'Camera Error',
+        err?.message || 'Unable to capture photo right now. Please retry.'
+      );
     } finally {
+      takingRef.current = false;
       setCapturing(false);
     }
   };
@@ -96,6 +135,9 @@ export function InAppCameraModal({
   const toggleFacing = () => {
     setFacing((prev) => (prev === 'front' ? 'back' : 'front'));
     setFlash('off');
+    setCameraReady(false);
+    setCameraMountError(null);
+    setCameraMountNonce((n) => n + 1);
   };
 
   if (!visible) return null;
@@ -204,14 +246,37 @@ export function InAppCameraModal({
               </TouchableOpacity>
             </View>
           </View>
+        ) : cameraMountError ? (
+          <View style={styles.centerBox}>
+            <View style={styles.permIconCircle}>
+              <Ionicons name="warning-outline" size={38} color="#f0750f" />
+            </View>
+            <Text style={styles.permTitle}>Camera Preview Interrupted</Text>
+            <Text style={styles.permDesc}>{cameraMountError}</Text>
+            <TouchableOpacity
+              style={styles.primaryBtn}
+              onPress={() => {
+                setCameraMountError(null);
+                setCameraReady(false);
+                setCameraMountNonce((n) => n + 1);
+              }}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.primaryBtnText}>Retry Camera</Text>
+            </TouchableOpacity>
+          </View>
         ) : (
           <View style={styles.cameraStage}>
             <CameraView
+              key={`${facing}-${cameraMountNonce}`}
               ref={cameraRef}
               style={StyleSheet.absoluteFill}
               facing={facing}
               flash={flash}
               onCameraReady={() => setCameraReady(true)}
+              onMountError={(e) => {
+                setCameraMountError(e?.message || 'Camera failed to start on this device.');
+              }}
             />
 
             {/* Subtle Center Framing Guide */}

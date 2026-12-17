@@ -24,10 +24,12 @@ import {
   setTripPickupReached,
   isTripPickupReached,
   isTripOdometerCompleted,
+  setActiveDriverRoute,
+  clearActiveDriverRoute,
 } from '../../lib/tripState';
 import { TripFlowHeader } from '../../components/TripFlowHeader';
 import { LinearGradient } from '../../components/SafeLinearGradient';
-import { formatTripDateTime } from '../../lib/tripRequirements';
+import { formatTripDateTime, findBookingInStatusResponse } from '../../lib/tripRequirements';
 import { useTranslation } from 'react-i18next';
 import { OlaRouteMapView } from '../../components/OlaRouteMapView';
 import { parseViaStops } from '../dashboard';
@@ -46,9 +48,17 @@ export default function DriverEnRouteScreen() {
   const lastBookingSigRef = useRef<string>('');
   const lastDriverCoordsRef = useRef<{ lat: number; lng: number } | null>(null);
 
+  // Persist active route while en-route so Android Activity recreation restores here
+  useEffect(() => {
+    if (bookingId) {
+      setActiveDriverRoute('/trip/en-route', bookingId);
+    }
+  }, [bookingId]);
+
   // Block going back; direct to driver home dashboard
   useEffect(() => {
     const onBackPress = () => {
+      clearActiveDriverRoute();
       router.replace('/dashboard');
       return true;
     };
@@ -66,21 +76,7 @@ export default function DriverEnRouteScreen() {
     try {
       const res = await driverApiClient.fetch('/api/driver/status');
       if (res.success) {
-        let found = null;
-        if (bookingId && res.activeBooking && res.activeBooking.id === bookingId) {
-          found = res.activeBooking;
-        } else if (res.driver?.assignedBookings?.length) {
-          found = res.driver.assignedBookings.find((b: any) => b.id === bookingId);
-        }
-        if (!found && res.assignedTrips?.length) {
-          found = res.assignedTrips.find((b: any) => b.id === bookingId);
-        }
-        if (!found && res.activeBooking) {
-          found = res.activeBooking;
-        }
-        if (!found && res.driver?.assignedBookings?.length) {
-          found = res.driver.assignedBookings[0];
-        }
+        const found = findBookingInStatusResponse(res, bookingId);
         if (found) {
           // If already completed in DB, go to dashboard
           if (found.status === 'COMPLETED' || found.status === 'TRIP_COMPLETED' || found.status === 'TRIP_ENDED') {

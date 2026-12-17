@@ -30,6 +30,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AVAILABLE_LANGUAGES } from '../constants/languages';
 import { LanguagesMultiSelect } from './LanguagesMultiSelect';
 import { InAppCameraModal } from './InAppCameraModal';
+import { uploadLocalPhotoToS3 } from '../lib/uploadPhoto';
 
 interface DriverProfileModalProps {
   visible: boolean;
@@ -125,14 +126,7 @@ export function DriverProfileModal({
 
   const handleInAppProfileCapture = async (localUri: string) => {
     setShowCameraModal(false);
-    let uri = localUri;
-    if (localUri.startsWith('file://') || localUri.startsWith('content://')) {
-      try {
-        const b64 = await FileSystem.readAsStringAsync(localUri, { encoding: FileSystem.EncodingType.Base64 });
-        if (b64) uri = `data:image/jpeg;base64,${b64}`;
-      } catch (_) {}
-    }
-    setProfilePhoto(uri);
+    setProfilePhoto(localUri);
     setIsEditing(true);
   };
 
@@ -149,10 +143,10 @@ export function DriverProfileModal({
     try {
       const options: any = {
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.6,
-        base64: true,
+        allowsEditing: false,
+        quality: 0.35,
+        base64: false,
+        exif: false,
       };
 
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -164,8 +158,7 @@ export function DriverProfileModal({
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
-        const uri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
-        setProfilePhoto(uri);
+        setProfilePhoto(asset.uri);
         setIsEditing(true); // Automatically switch to editing mode so Save button is visible!
       }
     } catch (err: any) {
@@ -199,6 +192,16 @@ export function DriverProfileModal({
 
     setSaving(true);
     try {
+      let resolvedProfilePhoto = profilePhoto || driver?.profilePhotoUrl;
+      if (resolvedProfilePhoto && (resolvedProfilePhoto.startsWith('file://') || resolvedProfilePhoto.startsWith('content://'))) {
+        const uploaded = await uploadLocalPhotoToS3(
+          resolvedProfilePhoto,
+          'permanent/driver-profiles',
+          'driver_profile'
+        ).catch(() => null);
+        if (uploaded) resolvedProfilePhoto = uploaded;
+      }
+
       const updated = {
         ...(driver || {}),
         fullName: fullName.trim(),
@@ -209,7 +212,7 @@ export function DriverProfileModal({
         experienceYears: experience.trim(),
         city: city.trim(),
         address: address.trim(),
-        profilePhotoUrl: profilePhoto || driver?.profilePhotoUrl,
+        profilePhotoUrl: resolvedProfilePhoto,
         languages: selectedLanguages,
       };
 

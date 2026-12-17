@@ -653,6 +653,69 @@ export async function clearTripOdometerCompleted(bookingId: string) {
   } catch {}
 }
 
+const ACTIVE_DRIVER_ROUTE_KEY = 'kandy_active_driver_route_v1';
+
+export interface ActiveDriverRoute {
+  pathname: string;
+  bookingId?: string;
+  updatedAt: number;
+}
+
+export async function setActiveDriverRoute(pathname: string, bookingId?: string | null) {
+  if (!pathname) return;
+  const payload: ActiveDriverRoute = {
+    pathname,
+    ...(bookingId ? { bookingId: String(bookingId) } : {}),
+    updatedAt: Date.now(),
+  };
+  try {
+    const serialized = JSON.stringify(payload);
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        localStorage.setItem(ACTIVE_DRIVER_ROUTE_KEY, serialized);
+      }
+    } else {
+      await SecureStore.setItemAsync(ACTIVE_DRIVER_ROUTE_KEY, serialized);
+    }
+  } catch (_) {}
+}
+
+export async function getActiveDriverRoute(): Promise<ActiveDriverRoute | null> {
+  try {
+    let raw: string | null = null;
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        raw = localStorage.getItem(ACTIVE_DRIVER_ROUTE_KEY);
+      }
+    } else {
+      raw = await SecureStore.getItemAsync(ACTIVE_DRIVER_ROUTE_KEY);
+    }
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ActiveDriverRoute;
+    if (!parsed?.pathname) return null;
+    // Ignore stale routes older than 2 hours
+    if (parsed.updatedAt && Date.now() - parsed.updatedAt > 2 * 60 * 60 * 1000) {
+      await clearActiveDriverRoute();
+      return null;
+    }
+    return parsed;
+  } catch (_) {
+    return null;
+  }
+}
+
+export async function clearActiveDriverRoute() {
+  try {
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        localStorage.removeItem(ACTIVE_DRIVER_ROUTE_KEY);
+      }
+    } else {
+      await SecureStore.deleteItemAsync(ACTIVE_DRIVER_ROUTE_KEY);
+    }
+  } catch (_) {}
+}
+
 
 
 

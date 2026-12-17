@@ -55,6 +55,7 @@ import {
   isTripOdometerCompletedSync,
   isTripOdometerCompleted,
   getTripStartDraft,
+  clearActiveDriverRoute,
 } from '../lib/tripState';
 import { getExpiringDocuments } from '../lib/documentExpiry';
 import {
@@ -1092,6 +1093,7 @@ export default function DriverDashboardScreen() {
     useCallback(() => {
       isDashboardFocusedRef.current = true;
       setIsDashboardFocused(true);
+      clearActiveDriverRoute();
       fetchDriverData();
       return () => {
         isDashboardFocusedRef.current = false;

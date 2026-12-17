@@ -4,6 +4,8 @@ import { StyleSheet, Text, View, ActivityIndicator, Image, TouchableOpacity, Sta
 import { useRouter } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { driverApiClient } from '../lib/api';
+import { getActiveDriverRoute, clearActiveDriverRoute } from '../lib/tripState';
+import { findBookingInStatusResponse } from '../lib/tripRequirements';
 
 export default function DriverAppIndex() {
   const router = useRouter();
@@ -68,6 +70,28 @@ export default function DriverAppIndex() {
           );
           const hasSubmitted = d.verificationStatus === 'APPROVED' || (d.verificationStatus === 'PENDING' && docsSubmitted);
 
+          const savedRoute = await getActiveDriverRoute();
+          if (savedRoute?.pathname === '/documents') {
+            router.replace('/documents');
+            return;
+          }
+          if (savedRoute?.pathname?.startsWith('/trip/') && savedRoute.bookingId) {
+            const matched = findBookingInStatusResponse(statusRes, savedRoute.bookingId);
+            if (
+              matched &&
+              !['COMPLETED', 'TRIP_COMPLETED', 'TRIP_ENDED', 'CANCELLED'].includes(
+                String(matched.status || '').toUpperCase()
+              )
+            ) {
+              router.replace({
+                pathname: savedRoute.pathname as any,
+                params: { bookingId: savedRoute.bookingId },
+              });
+              return;
+            }
+            await clearActiveDriverRoute();
+          }
+
           if (hasSubmitted) {
             router.replace('/dashboard');
           } else {
@@ -100,8 +124,20 @@ export default function DriverAppIndex() {
           return;
         }
 
-        // If network/server timed out but we have a valid cached driver session, proceed to dashboard!
+        // If network/server timed out but we have a valid cached driver session, restore interrupted route or proceed to dashboard!
         if (cached) {
+          const savedRoute = await getActiveDriverRoute();
+          if (savedRoute?.pathname === '/documents') {
+            router.replace('/documents');
+            return;
+          }
+          if (savedRoute?.pathname?.startsWith('/trip/') && savedRoute.bookingId) {
+            router.replace({
+              pathname: savedRoute.pathname as any,
+              params: { bookingId: savedRoute.bookingId },
+            });
+            return;
+          }
           router.replace('/dashboard');
           return;
         }

@@ -33,6 +33,8 @@ const getImagePicker = (): any => {
 };
 import { LinearGradient } from '../components/SafeLinearGradient';
 import { driverApiClient } from '../lib/api';
+import { uploadLocalPhotoToS3 } from '../lib/uploadPhoto';
+import { setActiveDriverRoute, clearActiveDriverRoute } from '../lib/tripState';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -641,6 +643,7 @@ export default function DriverDocumentsUploadScreen() {
   };
 
   const handleGoBack = () => {
+    clearActiveDriverRoute();
     if (isInitialSaved) {
       if (router.canGoBack()) {
         router.back();
@@ -1153,19 +1156,47 @@ export default function DriverDocumentsUploadScreen() {
   };
 
   const [cameraDocTarget, setCameraDocTarget] = useState<DocTarget | null>(null);
+  const docUploadPromisesRef = useRef<Record<string, Promise<string | null>>>({});
+
+  // Persist active route while in documents so Android Activity recreation never kicks driver to Home
+  useEffect(() => {
+    setActiveDriverRoute('/documents');
+  }, []);
+
+  // Recover gallery picker result if Android OS recreated Activity during image selection
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const ImagePicker = getImagePicker();
+    if (!ImagePicker || typeof ImagePicker.getPendingResultAsync !== 'function') return;
+    let active = true;
+    (async () => {
+      try {
+        const pending = await ImagePicker.getPendingResultAsync();
+        const item: any = Array.isArray(pending) ? pending[0] : pending;
+        const targetRaw = await SecureStore.getItemAsync('kandy_pending_doc_target').catch(() => null);
+        await SecureStore.deleteItemAsync('kandy_pending_doc_target').catch(() => {});
+        if (!active || !item || item.canceled || !item.assets?.length || !targetRaw) return;
+        const target = targetRaw as DocTarget;
+        const localUri = item.assets[0].uri || '';
+        if (localUri) {
+          setDocUrl(target, localUri);
+          const folder = target === 'profile' ? 'permanent/driver-profiles' : 'permanent/vehicle-images';
+          docUploadPromisesRef.current[target] = uploadLocalPhotoToS3(localUri, folder, `doc_${target}`);
+        }
+      } catch (_) {}
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleInAppDocCapture = async (localUri: string) => {
     const target = cameraDocTarget;
     setCameraDocTarget(null);
     if (!target) return;
-    let uri = localUri;
-    if (localUri.startsWith('file://') || localUri.startsWith('content://')) {
-      try {
-        const b64 = await FileSystem.readAsStringAsync(localUri, { encoding: FileSystem.EncodingType.Base64 });
-        if (b64) uri = `data:image/jpeg;base64,${b64}`;
-      } catch (_) {}
-    }
-    setDocUrl(target, uri);
+    setDocUrl(target, localUri);
+    const folder = target === 'profile' ? 'permanent/driver-profiles' : 'permanent/vehicle-images';
+    docUploadPromisesRef.current[target] = uploadLocalPhotoToS3(localUri, folder, `doc_${target}`);
   };
 
   // Image Picker Helper
@@ -1183,13 +1214,12 @@ export default function DriverDocumentsUploadScreen() {
       return;
     }
     try {
-      const isProfile = target === 'profile';
       const pickerOptions: any = {
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        quality: 0.7,
-        base64: true,
-        allowsEditing: true,
-        aspect: isProfile ? [1, 1] : undefined,
+        quality: 0.35,
+        base64: false,
+        allowsEditing: false,
+        exif: false,
       };
 
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -1197,17 +1227,19 @@ export default function DriverDocumentsUploadScreen() {
         Alert.alert('Permission Denied', 'Photo library access is required.');
         return;
       }
+      await SecureStore.setItemAsync('kandy_pending_doc_target', target).catch(() => {});
       const result = await ImagePicker.launchImageLibraryAsync(pickerOptions);
+      await SecureStore.deleteItemAsync('kandy_pending_doc_target').catch(() => {});
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
-        const uri = asset.base64
-          ? `data:image/jpeg;base64,${asset.base64}`
-          : asset.uri;
-
+        const uri = asset.uri;
         setDocUrl(target, uri);
+        const folder = target === 'profile' ? 'permanent/driver-profiles' : 'permanent/vehicle-images';
+        docUploadPromisesRef.current[target] = uploadLocalPhotoToS3(uri, folder, `doc_${target}`);
       }
     } catch (err: any) {
+      await SecureStore.deleteItemAsync('kandy_pending_doc_target').catch(() => {});
       console.error('Error selecting image:', err);
       Alert.alert('Image Error', err.message || 'Failed to select image');
     }
@@ -1391,21 +1423,63 @@ export default function DriverDocumentsUploadScreen() {
 
     setSubmitting(true);
     try {
-      const primaryVeh = compiledVehicles[0];
+      const resolveDocAsset = async (
+        val: string | null | undefined,
+        targetKey: string,
+        folder: 'permanent/driver-profiles' | 'permanent/vehicle-images'
+      ): Promise<string | null> => {
+        if (!val) return null;
+        if (!val.startsWith('file://') && !val.startsWith('content://')) {
+          return val;
+        }
+        const pending = docUploadPromisesRef.current[targetKey];
+        if (pending) {
+          const uploadedKey = await pending.catch(() => null);
+          if (uploadedKey) return uploadedKey;
+        }
+        const direct = await uploadLocalPhotoToS3(val, folder, `doc_${targetKey}`).catch(() => null);
+        return direct || val;
+      };
+
+      const [
+        resolvedProfilePhotoUrl,
+        resolvedLicenseDocUrl,
+        resolvedAadhaarDocUrl,
+        resolvedPanDocUrl,
+      ] = await Promise.all([
+        resolveDocAsset(profilePhotoUrl, 'profile', 'permanent/driver-profiles'),
+        resolveDocAsset(licenseDocUrl, 'license', 'permanent/vehicle-images'),
+        resolveDocAsset(aadhaarDocUrl, 'aadhaar', 'permanent/vehicle-images'),
+        resolveDocAsset(panDocUrl, 'pan', 'permanent/vehicle-images'),
+      ]);
+
+      const resolvedVehicles = await Promise.all(
+        compiledVehicles.map(async (veh) => ({
+          ...veh,
+          rcDocUrl: await resolveDocAsset(veh.rcDocUrl, 'rc', 'permanent/vehicle-images'),
+          insuranceDocUrl: await resolveDocAsset(veh.insuranceDocUrl, 'insurance', 'permanent/vehicle-images'),
+          fitnessDocUrl: await resolveDocAsset(veh.fitnessDocUrl, 'fitness', 'permanent/vehicle-images'),
+          taxDocUrl: await resolveDocAsset(veh.taxDocUrl, 'tax', 'permanent/vehicle-images'),
+          permitDocUrl: await resolveDocAsset(veh.permitDocUrl, 'permit', 'permanent/vehicle-images'),
+          pucDocUrl: await resolveDocAsset(veh.pucDocUrl, 'puc', 'permanent/vehicle-images'),
+        }))
+      );
+
+      const primaryVeh = resolvedVehicles[0];
       const res = await driverApiClient.fetch('/api/driver/documents', {
         method: 'POST',
         body: JSON.stringify({
           fullName: fullName.trim(),
-          profilePhotoUrl,
+          profilePhotoUrl: resolvedProfilePhotoUrl,
           licenseNumber: licenseNumber ? licenseNumber.trim().toUpperCase() : 'PENDING',
           plateNumber: primaryVeh.plateNumber ? primaryVeh.plateNumber.trim().toUpperCase() : null,
           category: primaryVeh.category,
           carModel: primaryVeh.carModel.trim(),
           fuelType: primaryVeh.fuelType,
           carriageCapacity: primaryVeh.carriageCapacity ? primaryVeh.carriageCapacity.trim() : 'No',
-          licenseDocUrl,
-          aadhaarDocUrl,
-          panDocUrl,
+          licenseDocUrl: resolvedLicenseDocUrl,
+          aadhaarDocUrl: resolvedAadhaarDocUrl,
+          panDocUrl: resolvedPanDocUrl,
           rcDocUrl: primaryVeh.rcDocUrl,
           insuranceDocUrl: primaryVeh.insuranceDocUrl,
           fitnessDocUrl: primaryVeh.fitnessDocUrl,
@@ -1413,7 +1487,7 @@ export default function DriverDocumentsUploadScreen() {
           permitDocUrl: primaryVeh.permitDocUrl,
           pucDocUrl: primaryVeh.pucDocUrl,
           docDates,
-          vehicles: compiledVehicles,
+          vehicles: resolvedVehicles,
           languages: selectedLanguages,
         }),
       });
@@ -1470,6 +1544,7 @@ export default function DriverDocumentsUploadScreen() {
       } catch (_) {}
 
       if (res.success) {
+        clearActiveDriverRoute();
         await fetchDocuments(false);
         Alert.alert(
           '✓ Registration Submitted',

@@ -5,6 +5,7 @@ import {
   View,
   TextInput,
   TouchableOpacity,
+  Pressable,
   ScrollView,
   Alert,
   StatusBar,
@@ -25,6 +26,8 @@ import { TripFlowHeader } from '../../components/TripFlowHeader';
 import { InAppCameraModal } from '../../components/InAppCameraModal';
 import { driverApiClient } from '../../lib/api';
 import { locationTracker } from '../../lib/location-tracker';
+import { findBookingInStatusResponse } from '../../lib/tripRequirements';
+import { uploadLocalPhotoToS3 } from '../../lib/uploadPhoto';
 import { useTranslation } from 'react-i18next';
 import {
   getTripStartDraft,
@@ -35,6 +38,8 @@ import {
   setTripOdometerCompleted,
   isTripOdometerCompleted,
   isTripOdometerCompletedSync,
+  setActiveDriverRoute,
+  clearActiveDriverRoute,
 } from '../../lib/tripState';
 
 const DRIVER_SELFIE_SAMPLE = require('../../assets/images/driver-selfie-reference.jpg');
@@ -52,7 +57,10 @@ export default function DriverOdometerScreen() {
 
   const [booking, setBooking] = useState<any>(null);
   const [loading, setLoading] = useState(false);
-  const [initialChecking, setInitialChecking] = useState(Boolean(bookingId && !paramError));
+  const hasDraftOnMount = Boolean(bookingId && getTripStartDraft(bookingId));
+  const [initialChecking, setInitialChecking] = useState(
+    Boolean(bookingId && !paramError && !hasDraftOnMount)
+  );
   const [currentStep, setCurrentStep] = useState<'selfie' | 'odometer'>('odometer');
   const [driverSelfieUri, setDriverSelfieUri] = useState<string | null>(null);
   const [selfieLocation, setSelfieLocation] = useState<{ lat: number; lng: number; time: string } | null>(null);
@@ -61,7 +69,14 @@ export default function DriverOdometerScreen() {
   const [photoLocation, setPhotoLocation] = useState<{ lat: number; lng: number; time: string } | null>(null);
   const [error, setError] = useState<string>(paramError ? String(paramError) : '');
   const scrollViewRef = useRef<ScrollView>(null);
+  const odoInputRef = useRef<TextInput>(null);
   const draftSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (bookingId) {
+      setActiveDriverRoute('/trip/odometer', bookingId);
+    }
+  }, [bookingId]);
 
   useEffect(() => {
     return () => {
@@ -80,6 +95,7 @@ export default function DriverOdometerScreen() {
   // Handle hardware back button -> direct directly to driver home dashboard
   useEffect(() => {
     const onBackPress = () => {
+      clearActiveDriverRoute();
       router.replace('/dashboard');
       return true;
     };
@@ -98,13 +114,14 @@ export default function DriverOdometerScreen() {
       // 1. Check in-memory / local storage
       const isDoneLocally = isTripOdometerCompletedSync(bookingId) || (await isTripOdometerCompleted(bookingId));
 
-      // 2. Check live status from database so mobile restart / app reopen doesn't re-show submitted odometer
+      // 2. Check live status from database (match strictly by bookingId so multi-trip state cannot interfere)
       try {
-        const res = await driverApiClient.fetch('/api/driver/status');
+        const res = await driverApiClient.fetch('/api/driver/status', { timeoutMs: 6000 } as any);
         if (cancelled) return;
-        if (res.success && res.activeBooking) {
-          const b = res.activeBooking;
+        const b = findBookingInStatusResponse(res, bookingId);
+        if (b) {
           if (b.status === 'COMPLETED' || b.status === 'TRIP_COMPLETED' || b.status === 'TRIP_ENDED') {
+            clearActiveDriverRoute();
             router.replace('/dashboard');
             return;
           }
@@ -390,30 +407,20 @@ export default function DriverOdometerScreen() {
       });
       setTripOdometerCompleted(targetBookingId, true);
 
-      // Persist directly to database so restart/power off will remember it permanently
-      const resolveUriToUpload = async (uri?: string | null) => {
-        if (!uri) return uri;
-        if (uri.startsWith('file://') || uri.startsWith('content://')) {
-          try {
-            const b64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
-            if (b64) return `data:image/jpeg;base64,${b64}`;
-          } catch (_) {}
-        }
-        return uri;
-      };
+      // Persist directly to database using lightweight S3 upload first (base64 fallback only if S3 unavailable)
       void (async () => {
         try {
           const [odoPayload, selfiePayload] = await Promise.all([
-            resolveUriToUpload(odometerImageUri),
-            resolveUriToUpload(effectiveSelfieUri),
+            uploadLocalPhotoToS3(odometerImageUri, 'temporary/odometer-photos', 'start_odometer', targetBookingId),
+            uploadLocalPhotoToS3(effectiveSelfieUri, 'temporary/verification', 'driver_selfie', targetBookingId),
           ]);
           await driverApiClient.fetch('/api/driver/trip/odometer', {
             method: 'POST',
             body: JSON.stringify({
               bookingId: targetBookingId,
               startingOdometer: startingOdometer.trim(),
-              startingOdometerImagePath: odoPayload,
-              driverSelfie: selfiePayload,
+              startingOdometerImagePath: odoPayload || odometerImageUri,
+              driverSelfie: selfiePayload || effectiveSelfieUri,
               photoLocation,
             }),
           });
@@ -452,7 +459,7 @@ export default function DriverOdometerScreen() {
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView
           ref={scrollViewRef}
@@ -660,18 +667,23 @@ export default function DriverOdometerScreen() {
 
                   {/* KM Input Field (Arranged Below Reference Image) */}
                   <View style={styles.inputWrapper}>
-                    <View style={styles.inputContainer}>
+                    <Pressable
+                      style={styles.inputContainer}
+                      onPress={() => odoInputRef.current?.focus()}
+                    >
                       <Ionicons name="speedometer-outline" size={18} color="#6366f1" style={styles.inputIcon} />
                       <TextInput
+                        ref={odoInputRef}
                         style={styles.textInput}
                         value={startingOdometer}
                         onChangeText={(val) => {
-                          setStartingOdometer(val);
+                          const cleaned = val.replace(/[^0-9.]/g, '');
+                          setStartingOdometer(cleaned);
                           if (error) setError('');
                           if (bookingId) {
                             if (draftSaveTimerRef.current) clearTimeout(draftSaveTimerRef.current);
                             draftSaveTimerRef.current = setTimeout(() => {
-                              setTripStartDraft(bookingId, { startingOdometer: val });
+                              setTripStartDraft(bookingId, { startingOdometer: cleaned });
                             }, 400);
                           }
                         }}
@@ -681,8 +693,11 @@ export default function DriverOdometerScreen() {
                           }, 120);
                         }}
                         keyboardType="decimal-pad"
+                        returnKeyType="done"
                         placeholder={t('start_odometer.km_placeholder', 'Enter starting km (e.g. 42850 KM)')}
                         placeholderTextColor="#94a3b8"
+                        cursorColor="#0f172a"
+                        underlineColorAndroid="transparent"
                         maxLength={10}
                       />
                       {startingOdometer ? (
@@ -697,7 +712,7 @@ export default function DriverOdometerScreen() {
                           <Ionicons name="close-circle" size={16} color="#94a3b8" />
                         </TouchableOpacity>
                       ) : null}
-                    </View>
+                    </Pressable>
 
                     {/* Manual Entry Required Note */}
                     <View style={styles.manualEntryRow}>

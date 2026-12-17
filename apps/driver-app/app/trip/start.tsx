@@ -5,6 +5,7 @@ import {
   View,
   TextInput,
   TouchableOpacity,
+  Pressable,
   SafeAreaView,
   ScrollView,
   ActivityIndicator,
@@ -14,6 +15,7 @@ import {
   StatusBar,
   Image,
   Keyboard,
+  KeyboardAvoidingView,
   BackHandler,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -37,7 +39,11 @@ import {
   clearTripOdometerCompleted,
   isTripVerificationCompletedSync,
   isTripVerificationCompleted,
+  setActiveDriverRoute,
+  clearActiveDriverRoute,
 } from '../../lib/tripState';
+import { findBookingInStatusResponse } from '../../lib/tripRequirements';
+import { uploadLocalPhotoToS3 } from '../../lib/uploadPhoto';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from '../../components/SafeLinearGradient';
 import { TripFlowHeader } from '../../components/TripFlowHeader';
@@ -103,9 +109,17 @@ export default function DriverTripStartScreen() {
     return () => unsub();
   }, [bookingId]);
 
+  // Persist active route while on OTP/start screen
+  useEffect(() => {
+    if (bookingId) {
+      setActiveDriverRoute('/trip/start', bookingId);
+    }
+  }, [bookingId]);
+
   // Block going back to previous screens (odometer / inspection); if back is pressed, direct to driver home dashboard
   useEffect(() => {
     const onBackPress = () => {
+      clearActiveDriverRoute();
       router.replace('/dashboard');
       return true; // Prevent default pop behavior
     };
@@ -169,17 +183,11 @@ export default function DriverTripStartScreen() {
     try {
       const res = await driverApiClient.fetch('/api/driver/status', { timeoutMs: 20000 } as any);
       if (res.success) {
-        const matchedUpcoming =
-          bookingId && Array.isArray(res.upcomingBookings)
-            ? res.upcomingBookings.find((u: any) => u.id === bookingId)
-            : null;
-        const b =
-          res.activeBooking && (!bookingId || res.activeBooking.id === bookingId)
-            ? res.activeBooking
-            : matchedUpcoming || res.activeBooking;
+        const b = findBookingInStatusResponse(res, bookingId);
         if (!b) return;
         // If trip already completed in DB, go to dashboard
         if (b.status === 'COMPLETED' || b.status === 'TRIP_COMPLETED' || b.status === 'TRIP_ENDED') {
+          clearActiveDriverRoute();
           router.replace('/dashboard');
           return;
         }
@@ -266,6 +274,7 @@ export default function DriverTripStartScreen() {
   const [activeAttachmentIdx, setActiveAttachmentIdx] = useState<number>(isPreVerified ? 6 : 0);
   const [currentVerificationStep, setCurrentVerificationStep] = useState<1 | 2>(isPreVerified ? 2 : 1);
   const scrollViewRef = useRef<ScrollView>(null);
+  const otpInputRef = useRef<TextInput>(null);
 
   // Keep latest OTP and verification status in refs to prevent any stale closures
   const pickupOtpRef = useRef(pickupOtp);
@@ -510,10 +519,8 @@ export default function DriverTripStartScreen() {
 
     let resolvedUri = localUri;
     if (target.kind === 'odometer' && (localUri.startsWith('file://') || localUri.startsWith('content://'))) {
-      try {
-        const b64 = await FileSystem.readAsStringAsync(localUri, { encoding: FileSystem.EncodingType.Base64 });
-        if (b64) resolvedUri = `data:image/jpeg;base64,${b64}`;
-      } catch (_) {}
+      const s3Key = await uploadLocalPhotoToS3(localUri, 'temporary/odometer-photos', 'start_odometer', bookingId);
+      if (s3Key) resolvedUri = s3Key;
     }
 
     if (target.kind === 'inspection') {
@@ -735,6 +742,7 @@ export default function DriverTripStartScreen() {
   };
 
   const handleGoBack = async () => {
+    clearActiveDriverRoute();
     if (bookingId) {
       await setTripInProcess(bookingId, true);
       driverApiClient.fetch('/api/driver/trip/en-route', {
@@ -805,11 +813,15 @@ export default function DriverTripStartScreen() {
       {/* 6-Step Flow Header: 1. Verify (✓) -> 2. Start (✓) -> 3. Odometer (✓) -> 4. OTP (Active) -> 5. On Trip -> 6. Drop */}
       <TripFlowHeader currentStep={4} />
 
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
       <ScrollView
         ref={scrollViewRef}
         style={styles.scrollArea}
         contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
+        keyboardShouldPersistTaps="always"
         showsVerticalScrollIndicator={false}
       >
         {error ? (
@@ -1129,7 +1141,7 @@ export default function DriverTripStartScreen() {
                   <Text style={styles.authorizedTitle}>{t('trip_flow.admin_auth_title')}</Text>
                 </View>
               </View>
-            ) : isCustomerBoarded ? (
+            ) : (
               <View
                 style={[
                   styles.otpCard,
@@ -1168,7 +1180,14 @@ export default function DriverTripStartScreen() {
 
                 {/* Visual 4-Digit Box Container + Verify Button */}
                 <View style={styles.otpRowContainer}>
-                  <View style={styles.otpBoxesWrapper}>
+                  <Pressable
+                    style={styles.otpBoxesWrapper}
+                    onPress={() => {
+                      if (isCustomerBoarded && !isOtpVerified) {
+                        otpInputRef.current?.focus();
+                      }
+                    }}
+                  >
                     {[0, 1, 2, 3].map((idx) => {
                       const digit = pickupOtp[idx] || '';
                       const isFocused = isCustomerBoarded && pickupOtp.length === idx;
@@ -1194,8 +1213,9 @@ export default function DriverTripStartScreen() {
                       );
                     })}
 
-                    {/* Invisible Overlay Input to handle touch and keyboard only over the 4 boxes */}
+                    {/* Overlay Input with non-zero alpha & explicit focus ref for reliable Android IME touch */}
                     <TextInput
+                      ref={otpInputRef}
                       style={styles.hiddenOtpInput}
                       value={pickupOtp}
                       onChangeText={(val) => {
@@ -1206,11 +1226,14 @@ export default function DriverTripStartScreen() {
                         setError('');
                       }}
                       keyboardType="number-pad"
+                      returnKeyType="done"
                       maxLength={4}
-                      caretHidden={true}
+                      cursorColor="transparent"
+                      selectionColor="transparent"
+                      underlineColorAndroid="transparent"
                       editable={isCustomerBoarded && !isOtpVerified}
                     />
-                  </View>
+                  </Pressable>
 
                   {/* Verify OTP Button */}
                   <TouchableOpacity
@@ -1283,7 +1306,7 @@ export default function DriverTripStartScreen() {
                   />
                 </TouchableOpacity>
               </View>
-            ) : null}
+            )}
 
             {/* Continue to Trip Slider (below Customer Pickup OTP) */}
             {(isOtpVerified || isAdminAuthorized) && !loading ? (
@@ -1315,6 +1338,7 @@ export default function DriverTripStartScreen() {
           </>
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
 
       {/* Pinned Bottom Action Bar (Step 1 only; Step 2 uses top slidable Continue to Trip) */}
       {currentVerificationStep === 1 && (
@@ -2090,7 +2114,10 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    opacity: 0,
+    opacity: 0.015,
+    color: 'transparent',
+    backgroundColor: 'transparent',
+    zIndex: 10,
   },
   overrideLinkBanner: {
     flexDirection: 'row',
