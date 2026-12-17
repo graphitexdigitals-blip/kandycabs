@@ -61,11 +61,7 @@ try {
   if ((Text as any).defaultProps == null) (Text as any).defaultProps = {};
   (Text as any).defaultProps.style = [{ fontFamily: APP_FONT }, (Text as any).defaultProps.style];
 
-  if ((TextInput as any).defaultProps == null) (TextInput as any).defaultProps = {};
-  (TextInput as any).defaultProps.style = [{ fontFamily: APP_FONT }, (TextInput as any).defaultProps.style];
-
   patchRobotoRender(Text);
-  patchRobotoRender(TextInput);
 } catch (_) {}
 
 // Keep splash screen visible until fonts are loaded

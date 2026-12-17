@@ -762,12 +762,12 @@ const styles = StyleSheet.create({
     marginRight: 10,
   },
   textInput: {
-    fontFamily: APP_FONT_MEDIUM,
     flex: 1,
     height: '100%',
     color: '#0f172a',
     fontWeight: '600',
     paddingVertical: 0,
+    textAlignVertical: 'center',
     letterSpacing: 0.5,
   },
 
