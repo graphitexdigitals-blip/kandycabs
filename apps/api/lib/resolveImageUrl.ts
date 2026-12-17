@@ -1,3 +1,4 @@
+import { isS3ObjectKey } from './s3';
 import { resolveStoredAssetUrl } from './supabase-storage';
 
 /**
@@ -33,14 +34,18 @@ export function resolveImageUrl(urlOrPath: string | null | undefined): string {
     return trimmed;
   }
 
-  // 2. Relative local upload path (served by web API server)
-  if (trimmed.startsWith('/uploads/')) {
-    const webUrl = process.env.NEXT_PUBLIC_WEB_URL || 'http://localhost:3000';
-    return `${webUrl}${trimmed}`;
+  // 2. Relative API proxy or local upload path (served/rewritten via admin/api)
+  if (trimmed.startsWith('/api/') || trimmed.startsWith('/uploads/')) {
+    return trimmed;
   }
 
-  // 3. Supabase Storage path (e.g. "bookings/123/start/odometer.jpg")
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://kkerjotsahmkwbldjdhf.supabase.co';
+  // 3. Private S3 object key fallback -> authenticated view proxy
   const cleanPath = trimmed.replace(/^\/+/, '');
+  if (isS3ObjectKey(cleanPath)) {
+    return `/api/uploads/view?key=${encodeURIComponent(cleanPath)}`;
+  }
+
+  // 4. Supabase Storage path (e.g. "bookings/123/start/odometer.jpg")
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://kkerjotsahmkwbldjdhf.supabase.co';
   return `${supabaseUrl}/storage/v1/object/public/kandy-trip-photos/${cleanPath}`;
 }

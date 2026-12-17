@@ -14,7 +14,7 @@ import {
   formatPickupDateTime,
   isBookingMissed,
 } from '@/lib/bookingHelpers';
-import { resolveImageUrl } from '@/lib/resolveImageUrl';
+import { resolveImageUrl, handleAdminImageError } from '@/lib/resolveImageUrl';
 import {
   IconX,
   IconMap,
@@ -1964,6 +1964,7 @@ Exclusions (If applicable):
                                     src={resolveImageUrl(photoUrl)}
                                     alt={item.label}
                                     className="w-full h-full object-cover group-hover:scale-105 transition"
+                                    onError={(e) => handleAdminImageError(e, photoUrl)}
                                   />
                                   <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition text-white text-[10px] font-bold">
                                     View Full
@@ -2020,6 +2021,7 @@ Exclusions (If applicable):
                         src={resolveImageUrl(booking.startingOdometerImagePath)}
                         alt="Starting Odometer"
                         className="w-full h-full object-cover group-hover:scale-105 transition"
+                        onError={(e) => handleAdminImageError(e, booking.startingOdometerImagePath)}
                       />
                       <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition text-white text-[10px] font-bold">
                         View Full
@@ -2053,6 +2055,7 @@ Exclusions (If applicable):
                         src={resolveImageUrl(booking.finalOdometerImagePath)}
                         alt="Final Odometer"
                         className="w-full h-full object-cover group-hover:scale-105 transition"
+                        onError={(e) => handleAdminImageError(e, booking.finalOdometerImagePath)}
                       />
                       <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition text-white text-[10px] font-bold">
                         View Full
@@ -2774,6 +2777,7 @@ Exclusions (If applicable):
                 src={previewImage.url}
                 alt={previewImage.title}
                 className="max-h-[65vh] w-auto max-w-full rounded-lg object-contain shadow-lg"
+                onError={(e) => handleAdminImageError(e, previewImage.url)}
               />
             </div>
           </div>

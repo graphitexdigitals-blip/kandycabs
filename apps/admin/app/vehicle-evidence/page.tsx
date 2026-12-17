@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { AdminNavbar } from '@/components/AdminNavbar';
 import { DriverVerificationStatus } from '@kandy-cabs/shared';
 import { parseDocExpiryDate } from '@/lib/documentExpiry';
+import { resolveImageUrl, handleAdminImageError } from '@/lib/resolveImageUrl';
 
 function getDocValidityStatus(validTo?: string | null, validFrom?: string | null) {
   if (!validTo && !validFrom) return null;
@@ -501,9 +502,10 @@ function AdminVehicleEvidenceContent() {
                 }`}>
                   {driver.profilePhotoUrl ? (
                     <img
-                      src={driver.profilePhotoUrl}
+                      src={resolveImageUrl(driver.profilePhotoUrl)}
                       alt={driver.fullName}
                       className="w-full h-full object-cover"
+                      onError={(e) => handleAdminImageError(e, driver.profilePhotoUrl)}
                     />
                   ) : (
                     <svg className="w-6 h-6 text-slate-400" viewBox="0 0 24 24" fill="currentColor">
@@ -1013,13 +1015,14 @@ function AdminVehicleEvidenceContent() {
                   {item.url ? (
                     <>
                       <img
-                        src={item.url}
+                        src={resolveImageUrl(item.url)}
                         alt={item.title}
                         className={`w-full h-full ${item.isProfile ? 'object-cover' : 'object-contain bg-slate-900'}`}
+                        onError={(e) => handleAdminImageError(e, item.url)}
                       />
                       <button
                         type="button"
-                        onClick={() => setPreviewDoc({ title: item.title, url: item.url! })}
+                        onClick={() => setPreviewDoc({ title: item.title, url: resolveImageUrl(item.url!) })}
                         className="absolute bottom-1.5 right-1.5 w-7 h-7 rounded-full bg-white/95 hover:bg-white text-slate-700 border border-slate-200 shadow-sm flex items-center justify-center text-xs transition cursor-pointer"
                         title="View full size"
                       >
@@ -1450,7 +1453,12 @@ function AdminVehicleEvidenceContent() {
                           d.verificationStatus === 'REJECTED' ? 'border-rose-400' : 'border-amber-400'
                         }`}>
                           {d.profilePhotoUrl ? (
-                            <img src={d.profilePhotoUrl} alt={d.fullName} className="w-full h-full object-cover" />
+                            <img
+                              src={resolveImageUrl(d.profilePhotoUrl)}
+                              alt={d.fullName}
+                              className="w-full h-full object-cover"
+                              onError={(e) => handleAdminImageError(e, d.profilePhotoUrl)}
+                            />
                           ) : (
                             <svg className="w-5 h-5 text-slate-400" viewBox="0 0 24 24" fill="currentColor">
                               <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
@@ -1651,7 +1659,12 @@ function AdminVehicleEvidenceContent() {
                           d.verificationStatus === 'REJECTED' ? 'border-rose-400' : 'border-amber-400'
                         }`}>
                           {d.profilePhotoUrl ? (
-                            <img src={d.profilePhotoUrl} alt={d.fullName} className="w-full h-full object-cover" />
+                            <img
+                              src={resolveImageUrl(d.profilePhotoUrl)}
+                              alt={d.fullName}
+                              className="w-full h-full object-cover"
+                              onError={(e) => handleAdminImageError(e, d.profilePhotoUrl)}
+                            />
                           ) : (
                             <svg className="w-5 h-5 text-slate-400" viewBox="0 0 24 24" fill="currentColor">
                               <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
@@ -1800,9 +1813,10 @@ function AdminVehicleEvidenceContent() {
             </div>
             <div className="max-h-[75vh] overflow-auto flex items-center justify-center bg-slate-900/5 rounded-xl p-2 border border-slate-200">
               <img
-                src={previewDoc.url}
+                src={resolveImageUrl(previewDoc.url)}
                 alt={previewDoc.title}
                 className="max-h-[70vh] w-auto object-contain rounded-lg shadow-sm"
+                onError={(e) => handleAdminImageError(e, previewDoc.url)}
               />
             </div>
           </div>

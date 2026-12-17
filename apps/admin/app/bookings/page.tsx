@@ -12,7 +12,7 @@ import { EditBookingModal } from '@/components/EditBookingModal';
 import { AdminNavbar } from '@/components/AdminNavbar';
 import { parseIntermediateStops, getBookingMetadata, getTripVerificationPhotos, getPhotoGpsLocations, getTripTimingMilestones, isBookingMissed } from '@/lib/bookingHelpers';
 import { useResolvedPhotoAddresses, getResolvedPhotoAddress } from '@/lib/useResolvedPhotoLocations';
-import { resolveImageUrl } from '@/lib/resolveImageUrl';
+import { resolveImageUrl, handleAdminImageError } from '@/lib/resolveImageUrl';
 import {
   IconMap,
   IconSearch,
@@ -1897,6 +1897,7 @@ export default function AdminBookingsPage() {
                                     src={resolveImageUrl(photoUrl)}
                                     alt={item.label}
                                     className="w-full h-full object-cover group-hover:scale-105 transition"
+                                    onError={(e) => handleAdminImageError(e, photoUrl)}
                                   />
                                   <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition text-white text-[11px] font-bold">
                                     Click to Zoom
@@ -1971,6 +1972,7 @@ export default function AdminBookingsPage() {
                             src={resolveImageUrl(galleryBooking.startingOdometerImagePath)}
                             alt="Starting Odometer"
                             className="w-full h-full object-cover group-hover:scale-105 transition"
+                            onError={(e) => handleAdminImageError(e, galleryBooking.startingOdometerImagePath)}
                           />
                           <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition text-white text-xs font-bold">
                             Click to Zoom
@@ -2025,6 +2027,7 @@ export default function AdminBookingsPage() {
                             src={resolveImageUrl(galleryBooking.finalOdometerImagePath)}
                             alt="Final Odometer"
                             className="w-full h-full object-cover group-hover:scale-105 transition"
+                            onError={(e) => handleAdminImageError(e, galleryBooking.finalOdometerImagePath)}
                           />
                           <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition text-white text-xs font-bold">
                             Click to Zoom
@@ -2110,6 +2113,7 @@ export default function AdminBookingsPage() {
                 src={previewImage.url}
                 alt={previewImage.title}
                 className="max-h-[75vh] w-auto max-w-full object-contain rounded-lg"
+                onError={(e) => handleAdminImageError(e, previewImage.url)}
               />
             </div>
           </div>

@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { AdminNavbar } from '@/components/AdminNavbar';
 import { reverseGeocodeLocation } from '@/lib/geocoding';
-import { resolveImageUrl } from '@/lib/resolveImageUrl';
+import { resolveImageUrl, handleAdminImageError } from '@/lib/resolveImageUrl';
 import { getTripVerificationPhotos, getTripTimingMilestones } from '@/lib/bookingHelpers';
 
 export const dynamic = 'force-dynamic';
@@ -319,9 +319,13 @@ export default function AdminOdometerEvidencePage() {
                       src={resolveImageUrl(lightboxItem.startingOdometerImagePath)}
                       alt="Starting Odometer"
                       className="w-full h-72 object-contain bg-slate-900 rounded-lg border border-slate-200"
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).src = 'https://placehold.co/800x600/e2e8f0/475569?text=Image+Unavailable';
-                      }}
+                      onError={(e) =>
+                        handleAdminImageError(
+                          e,
+                          lightboxItem.startingOdometerImagePath,
+                          'https://placehold.co/800x600/e2e8f0/475569?text=Image+Unavailable'
+                        )
+                      }
                     />
                   ) : (
                     <div className="w-full h-72 flex flex-col items-center justify-center bg-white rounded-lg text-slate-500 border border-slate-200 p-4 text-center">
@@ -380,9 +384,13 @@ export default function AdminOdometerEvidencePage() {
                       src={resolveImageUrl(lightboxItem.finalOdometerImagePath)}
                       alt="Final Odometer"
                       className="w-full h-72 object-contain bg-slate-900 rounded-lg border border-slate-200"
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).src = 'https://placehold.co/800x600/e2e8f0/475569?text=Image+Unavailable';
-                      }}
+                      onError={(e) =>
+                        handleAdminImageError(
+                          e,
+                          lightboxItem.finalOdometerImagePath,
+                          'https://placehold.co/800x600/e2e8f0/475569?text=Image+Unavailable'
+                        )
+                      }
                     />
                   ) : (
                     <div className="w-full h-72 flex flex-col items-center justify-center bg-white rounded-lg text-slate-500 border border-slate-200 p-4 text-center">
@@ -540,6 +548,7 @@ export default function AdminOdometerEvidencePage() {
                                   src={photoUrl}
                                   alt={item.label}
                                   className="w-full h-full object-cover group-hover:scale-105 transition"
+                                  onError={(e) => handleAdminImageError(e, item.url)}
                                 />
                                 <a
                                   href={photoUrl}

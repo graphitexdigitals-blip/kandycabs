@@ -325,7 +325,13 @@ export async function resolveStoredAssetUrl(
     if (presignedUrlCache.size > 500) {
       presignedUrlCache.clear();
     }
-    const ttlMs = Math.max(60_000, (expiresInSeconds - 300) * 1000);
+    const hasStaticAwsCreds = Boolean(
+      process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY
+    );
+    const requestedTtlMs = Math.max(30_000, (expiresInSeconds - 300) * 1000);
+    // EC2 IAM Role STS credentials rotate independently of presign expiry,
+    // so keep the in-memory STS presigned URL cache short-lived (max 2 minutes).
+    const ttlMs = hasStaticAwsCreds ? requestedTtlMs : Math.min(120_000, requestedTtlMs);
     presignedUrlCache.set(cacheKey, { url: signedUrl, cacheUntilMs: now + ttlMs });
     return signedUrl;
   } catch (err) {
