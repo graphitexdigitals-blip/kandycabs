@@ -103,8 +103,7 @@ export default function DriverTripCompleteScreen() {
   const [parkingAmount, setParkingAmount] = useState('');
   const [addedExpenses, setAddedExpenses] = useState<AddedExpenseItem[]>([]);
   const [showChooseExpensesModal, setShowChooseExpensesModal] = useState(false);
-  const [activePromptCategory, setActivePromptCategory] = useState<typeof EXPENSE_CATEGORIES[0] | null>(null);
-  const [promptAmount, setPromptAmount] = useState('');
+  const [expenseDraftInputs, setExpenseDraftInputs] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [currentCoords, setCurrentCoords] = useState<{ lat: number; lng: number } | null>(null);
@@ -327,34 +326,43 @@ export default function DriverTripCompleteScreen() {
     updateAddedExpenses(updated);
   };
 
-  const handleSelectCategoryToAdd = (cat: typeof EXPENSE_CATEGORIES[0]) => {
-    const existing = addedExpenses.find((e) => e.type === cat.id);
-    setActivePromptCategory(cat);
-    setPromptAmount(existing ? String(existing.amount) : '');
+  const handleOpenChooseExpensesModal = () => {
+    const initialDrafts: Record<string, string> = {};
+    EXPENSE_CATEGORIES.forEach((cat) => {
+      const existing = addedExpenses.find((e) => e.type === cat.id);
+      initialDrafts[cat.id] = existing && Number(existing.amount) > 0 ? String(existing.amount) : '';
+    });
+    setExpenseDraftInputs(initialDrafts);
+    setShowChooseExpensesModal(true);
   };
 
-  const handleSavePromptExpense = () => {
-    if (!activePromptCategory) return;
-    const num = parseFloat(promptAmount);
-    if (!num || num <= 0) {
-      handleRemoveExpense(activePromptCategory.id);
-      setActivePromptCategory(null);
-      setPromptAmount('');
-      return;
-    }
-    const filtered = addedExpenses.filter((e) => e.type !== activePromptCategory.id);
-    const updated = [
-      ...filtered,
-      {
-        id: activePromptCategory.id,
-        type: activePromptCategory.id,
-        title: activePromptCategory.title,
-        amount: Math.round(num * 100) / 100,
-      },
-    ];
-    updateAddedExpenses(updated);
-    setActivePromptCategory(null);
-    setPromptAmount('');
+  const handleChangeExpenseInput = (catId: string, rawVal: string) => {
+    const cleaned = rawVal.replace(/[^0-9.]/g, '');
+    const parts = cleaned.split('.');
+    const normalized = parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : cleaned;
+    setExpenseDraftInputs((prev) => ({ ...prev, [catId]: normalized }));
+  };
+
+  const handleSubmitExpenses = () => {
+    const categoryIds = new Set(EXPENSE_CATEGORIES.map((c) => c.id));
+    const preservedOther = addedExpenses.filter((e) => !categoryIds.has(e.type));
+    const nextCategoryItems: AddedExpenseItem[] = [];
+
+    EXPENSE_CATEGORIES.forEach((cat) => {
+      const num = parseFloat((expenseDraftInputs[cat.id] || '').trim());
+      if (Number.isFinite(num) && num > 0) {
+        nextCategoryItems.push({
+          id: cat.id,
+          type: cat.id,
+          title: cat.title,
+          amount: Math.round(num * 100) / 100,
+        });
+      }
+    });
+
+    updateAddedExpenses([...preservedOther, ...nextCategoryItems]);
+    Keyboard.dismiss();
+    setShowChooseExpensesModal(false);
   };
 
   const handleSelectSampleOdometer = (reading: string, base64Uri: string) => {
@@ -1098,7 +1106,7 @@ export default function DriverTripCompleteScreen() {
                   borderColor: '#93c5fd',
                 },
               ]}
-              onPress={() => setShowChooseExpensesModal(true)}
+              onPress={handleOpenChooseExpensesModal}
               activeOpacity={0.82}
             >
               <Ionicons name="add" size={17} color="#2563eb" />
@@ -1200,26 +1208,26 @@ export default function DriverTripCompleteScreen() {
       </View>
 
 
-      {/* Choose Expenses Bottom Sheet Modal (Image 1 Right Panel) */}
+      {/* Choose Expenses Bottom Sheet Modal */}
       <Modal
         visible={showChooseExpensesModal}
         transparent
         animationType="slide"
         onRequestClose={() => {
+          Keyboard.dismiss();
           setShowChooseExpensesModal(false);
-          setActivePromptCategory(null);
         }}
       >
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.sheetModalBackdrop}
         >
           <TouchableOpacity
             style={styles.sheetBackdropDismiss}
             activeOpacity={1}
             onPress={() => {
+              Keyboard.dismiss();
               setShowChooseExpensesModal(false);
-              setActivePromptCategory(null);
             }}
           />
           <View style={styles.chooseExpensesSheet}>
@@ -1236,8 +1244,8 @@ export default function DriverTripCompleteScreen() {
               </View>
               <TouchableOpacity
                 onPress={() => {
+                  Keyboard.dismiss();
                   setShowChooseExpensesModal(false);
-                  setActivePromptCategory(null);
                 }}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
@@ -1245,12 +1253,14 @@ export default function DriverTripCompleteScreen() {
               </TouchableOpacity>
             </View>
 
-            {/* Categories Scrollable List */}
-            <ScrollView style={styles.categoriesList} showsVerticalScrollIndicator={false}>
+            {/* Categories Scrollable List with Direct Input Boxes */}
+            <ScrollView
+              style={styles.categoriesList}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
               {EXPENSE_CATEGORIES.map((cat) => {
-                const addedItem = addedExpenses.find((e) => e.type === cat.id);
-                const isSelected = Boolean(addedItem);
-                const isPromptingThis = activePromptCategory?.id === cat.id;
+                const inputVal = expenseDraftInputs[cat.id] ?? '';
 
                 return (
                   <View key={cat.id} style={styles.categoryCard}>
@@ -1266,80 +1276,37 @@ export default function DriverTripCompleteScreen() {
                         <Text style={styles.categoryTitle}>
                           {t(`complete_trip.expense_${cat.id}`, cat.title)}
                         </Text>
-                        {isSelected && (
-                          <Text style={styles.categoryAddedSub}>
-                            {t('complete_trip.added_prefix', 'Added')}: ₹{Number(addedItem?.amount).toFixed(2)}
-                          </Text>
-                        )}
                       </View>
 
-                      {isSelected ? (
-                        <TouchableOpacity
-                          style={styles.categoryEditPill}
-                          onPress={() => handleSelectCategoryToAdd(cat)}
-                          activeOpacity={0.8}
-                        >
-                          <Ionicons name="pencil" size={12} color="#16a34a" style={{ marginRight: 3 }} />
-                          <Text style={styles.categoryEditPillText}>
-                            {t('complete_trip.edit_btn', 'Edit')}
-                          </Text>
-                        </TouchableOpacity>
-                      ) : (
-                        <TouchableOpacity
-                          style={styles.categoryAddBtn}
-                          onPress={() => handleSelectCategoryToAdd(cat)}
-                          activeOpacity={0.8}
-                        >
-                          <Ionicons name="add" size={15} color="#ffffff" style={{ marginRight: 2 }} />
-                          <Text style={styles.categoryAddBtnText}>
-                            {t('complete_trip.add_btn', 'Add')}
-                          </Text>
-                        </TouchableOpacity>
-                      )}
+                      <View style={styles.expenseRowInputWrap}>
+                        <Text style={styles.expenseRowRupeePrefix}>₹</Text>
+                        <TextInput
+                          style={styles.expenseRowInput}
+                          value={inputVal}
+                          onChangeText={(text) => handleChangeExpenseInput(cat.id, text)}
+                          placeholder="0.00"
+                          placeholderTextColor="#94a3b8"
+                          keyboardType="decimal-pad"
+                          returnKeyType="done"
+                          maxLength={8}
+                        />
+                      </View>
                     </View>
-
-                    {/* Inline Amount Entry Box when tapped */}
-                    {isPromptingThis && (
-                      <View style={styles.inlinePromptBox}>
-                        <View style={styles.promptInputRow}>
-                          <Text style={styles.promptRupeePrefix}>₹</Text>
-                          <TextInput
-                            style={styles.promptAmountInput}
-                            value={promptAmount}
-                            onChangeText={setPromptAmount}
-                            placeholder="0.00"
-                            placeholderTextColor="#94a3b8"
-                            keyboardType="decimal-pad"
-                            autoFocus
-                          />
-                        </View>
-                        <View style={styles.promptActionButtonsRow}>
-                          <TouchableOpacity
-                            style={styles.promptCancelBtn}
-                            onPress={() => {
-                              setActivePromptCategory(null);
-                              setPromptAmount('');
-                            }}
-                          >
-                            <Text style={styles.promptCancelBtnText}>
-                              {t('complete_trip.cancel_btn', 'Cancel')}
-                            </Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            style={styles.promptSaveBtn}
-                            onPress={handleSavePromptExpense}
-                          >
-                            <Text style={styles.promptSaveBtnText}>
-                              {t('complete_trip.save_btn', 'Save')}
-                            </Text>
-                          </TouchableOpacity>
-                        </View>
-                      </View>
-                    )}
                   </View>
                 );
               })}
             </ScrollView>
+
+            {/* Bottom Submit Button */}
+            <TouchableOpacity
+              style={styles.sheetSubmitBtn}
+              onPress={handleSubmitExpenses}
+              activeOpacity={0.86}
+            >
+              <Text style={styles.sheetSubmitBtnText}>
+                {t('complete_trip.submit_btn', 'Submit')}
+              </Text>
+            </TouchableOpacity>
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -2785,102 +2752,51 @@ const styles = StyleSheet.create({
   },
   categoryTextCol: {
     flex: 1,
+    paddingRight: 10,
   },
   categoryTitle: {
     fontSize: 14.5,
     fontWeight: '700',
     color: '#0f172a',
   },
-  categoryAddedSub: {
-    fontSize: 11.5,
-    color: '#16a34a',
-    fontWeight: '600',
-    marginTop: 2,
-  },
-  categoryAddBtn: {
-    backgroundColor: '#16a34a',
-    borderRadius: 9,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  categoryAddBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#ffffff',
-  },
-  categoryEditPill: {
-    borderWidth: 1,
-    borderColor: '#86efac',
-    backgroundColor: '#f0fdf4',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  categoryEditPillText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#16a34a',
-  },
-  inlinePromptBox: {
-    backgroundColor: '#f8fafc',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    padding: 10,
-    marginTop: 10,
-  },
-  promptInputRow: {
+  expenseRowInputWrap: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#ffffff',
-    borderRadius: 8,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: '#cbd5e1',
     paddingHorizontal: 10,
+    width: 118,
+    height: 40,
   },
-  promptRupeePrefix: {
-    fontSize: 16,
+  expenseRowRupeePrefix: {
+    fontSize: 15,
     fontWeight: '700',
     color: '#64748b',
-    marginRight: 6,
+    marginRight: 4,
   },
-  promptAmountInput: {
+  expenseRowInput: {
     flex: 1,
     height: 40,
-    fontSize: 16,
+    paddingVertical: 0,
+    fontSize: 15,
     fontWeight: '700',
     color: '#0f172a',
   },
-  promptActionButtonsRow: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: 8,
-    marginTop: 8,
-  },
-  promptCancelBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 6,
-  },
-  promptCancelBtnText: {
-    fontSize: 12.5,
-    fontWeight: '600',
-    color: '#64748b',
-  },
-  promptSaveBtn: {
+  sheetSubmitBtn: {
     backgroundColor: '#16a34a',
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-    borderRadius: 6,
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 14,
   },
-  promptSaveBtnText: {
-    fontSize: 12.5,
-    fontWeight: '700',
+  sheetSubmitBtnText: {
+    fontSize: 16,
+    fontWeight: '800',
     color: '#ffffff',
+    letterSpacing: 0.3,
   },
   chargeHeaderRow: {
     flexDirection: 'row',
