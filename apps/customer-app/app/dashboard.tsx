@@ -15,6 +15,7 @@ import {
   RefreshControl,
   Platform,
   Image,
+  AppState,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -24,6 +25,7 @@ import { customerApiClient, customerTokenStorage } from '../lib/api';
 import { locationSharer } from '../lib/location-sharer';
 import { customerRealtimeTracker } from '../lib/realtime-client';
 import { reviewManager } from '../lib/reviewManager';
+import { canCustomerCancelRide } from '../lib/bookingStatus';
 import { DriverRatingModal } from '../components/DriverRatingModal';
 import { TaxInvoiceModal } from '../components/TaxInvoiceModal';
 import {
@@ -675,14 +677,25 @@ export default function CustomerDashboardScreen() {
 
     // Listen for live Supabase Realtime booking status updates
     const unsubStatus = customerRealtimeTracker.on('BOOKING_STATUS', (bookingData: any) => {
-      fetchBookings(true);
       const bId = bookingData?.id || bookingData?.bookingId;
+      if (bId && bookingData?.status) {
+        setBookings((prev) =>
+          prev.map((b) => (b.id === bId ? { ...b, status: bookingData.status } : b))
+        );
+      }
+      fetchBookings(true);
       if (
         bookingData?.status === BookingStatus.TRIP_COMPLETED &&
         bId &&
         !reviewManager.isDismissed(bId)
       ) {
         reviewManager.showReview(bookingData);
+      }
+    });
+
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        fetchBookings(true);
       }
     });
 
@@ -716,6 +729,7 @@ export default function CustomerDashboardScreen() {
     return () => {
       unsubStatus();
       unsubSub();
+      appStateSub.remove();
       clearInterval(interval);
       customerRealtimeTracker.stop();
       locationSharer.stopSharing();
@@ -1843,9 +1857,7 @@ export default function CustomerDashboardScreen() {
                         </View>
                       )}
 
-                      {booking.status !== 'TRIP_COMPLETED' &&
-                        booking.status !== 'CANCELLED' &&
-                        booking.status !== 'TRIP_IN_PROGRESS' && (
+                      {canCustomerCancelRide(booking) && (
                           <TouchableOpacity
                             style={styles.cancelBtn}
                             onPress={() => handleCancelBooking(booking)}
