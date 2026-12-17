@@ -1140,7 +1140,7 @@ export default function CustomerDashboardScreen() {
       <View style={styles.header}>
         <View style={styles.brandRow}>
           <Image
-            source={require('../assets/images/logo-white.png')}
+            source={require('../assets/images/logo.png')}
             style={styles.headerLogoImage}
             resizeMode="contain"
           />

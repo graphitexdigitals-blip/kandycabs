@@ -1337,9 +1337,9 @@ export default function HomeScreen() {
       {/* Top Header (Brand Dark Blue) */}
       <View style={[styles.headerWrapper, { paddingTop: topInset }]}>
         <View style={[styles.header, { paddingVertical: responsiveSizes.headerPaddingVertical }]}>
-          {/* Left: Brand Logo (White version for dark blue background) */}
+          {/* Left: Brand Logo */}
           <Image
-            source={require('../assets/images/logo-white.png')}
+            source={require('../assets/images/logo.png')}
             style={[
               styles.headerLogo,
               {

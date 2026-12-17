@@ -1927,7 +1927,7 @@ export default function DriverDashboardScreen() {
         <View style={styles.headerBarInner}>
           <View style={styles.headerLogoContainer}>
             <Image
-              source={require('../assets/images/logo-white.png')}
+              source={require('../assets/images/logo.png')}
               style={styles.driverHeaderLogo}
               resizeMode="contain"
             />
