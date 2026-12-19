@@ -40,6 +40,7 @@ import {
   isTripOdometerCompletedSync,
   setActiveDriverRoute,
   clearActiveDriverRoute,
+  confirmExitTripToDashboard,
 } from '../../lib/tripState';
 
 const DRIVER_SELFIE_SAMPLE = require('../../assets/images/driver-selfie-reference.jpg');
@@ -92,11 +93,10 @@ export default function DriverOdometerScreen() {
     }
   }, [paramError]);
 
-  // Handle hardware back button -> direct directly to driver home dashboard
+  // Confirm before exiting starting odometer check on accidental hardware back / edge-swipe
   useEffect(() => {
     const onBackPress = () => {
-      clearActiveDriverRoute();
-      router.replace('/dashboard');
+      confirmExitTripToDashboard(router);
       return true;
     };
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);

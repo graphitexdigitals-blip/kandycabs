@@ -4,7 +4,7 @@ import { StyleSheet, Text, View, ActivityIndicator, Image, TouchableOpacity, Sta
 import { useRouter } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { driverApiClient } from '../lib/api';
-import { getActiveDriverRoute, clearActiveDriverRoute } from '../lib/tripState';
+import { getActiveDriverRoute, clearActiveDriverRoute, isTripDestinationReached } from '../lib/tripState';
 import { findBookingInStatusResponse } from '../lib/tripRequirements';
 
 export default function DriverAppIndex() {
@@ -92,6 +92,30 @@ export default function DriverAppIndex() {
             await clearActiveDriverRoute();
           }
 
+          // Always resume an active on-trip ride directly if DB reports TRIP_STARTED/ON_TRIP/IN_PROGRESS
+          const allAssigned: any[] = [
+            ...(statusRes.activeBooking ? [statusRes.activeBooking] : []),
+            ...(Array.isArray(statusRes.upcomingBookings) ? statusRes.upcomingBookings : []),
+          ];
+          const startedRide = allAssigned.find((b) =>
+            ['TRIP_STARTED', 'ON_TRIP', 'IN_PROGRESS'].includes(String(b?.status || '').toUpperCase())
+          );
+          if (startedRide?.id) {
+            const reached =
+              Boolean(startedRide.isDestinationReached) ||
+              (await isTripDestinationReached(startedRide.id)) ||
+              Boolean(
+                startedRide.tripEvents?.some(
+                  (e: any) => e.type === 'DRIVER_ARRIVED_AT_DESTINATION' || e.type === 'DESTINATION_REACHED'
+                )
+              );
+            router.replace({
+              pathname: (reached ? '/trip/complete' : '/trip/active') as any,
+              params: { bookingId: startedRide.id },
+            });
+            return;
+          }
+
           if (hasSubmitted) {
             router.replace('/dashboard');
           } else {
@@ -147,7 +171,16 @@ export default function DriverAppIndex() {
         return;
       }
 
-      // If statusRes didn't have driver, but we have cached driver, go to dashboard
+      // If statusRes didn't have driver, check saved active trip route before falling back to dashboard
+      const savedRouteFallback = await getActiveDriverRoute();
+      if (savedRouteFallback?.pathname?.startsWith('/trip/') && savedRouteFallback.bookingId) {
+        router.replace({
+          pathname: savedRouteFallback.pathname as any,
+          params: { bookingId: savedRouteFallback.bookingId },
+        });
+        return;
+      }
+
       if (cached) {
         router.replace('/dashboard');
         return;

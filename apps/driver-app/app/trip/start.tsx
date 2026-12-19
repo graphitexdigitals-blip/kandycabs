@@ -41,6 +41,7 @@ import {
   isTripVerificationCompleted,
   setActiveDriverRoute,
   clearActiveDriverRoute,
+  confirmExitTripToDashboard,
 } from '../../lib/tripState';
 import { findBookingInStatusResponse } from '../../lib/tripRequirements';
 import { uploadLocalPhotoToS3 } from '../../lib/uploadPhoto';
@@ -116,11 +117,10 @@ export default function DriverTripStartScreen() {
     }
   }, [bookingId]);
 
-  // Block going back to previous screens (odometer / inspection); if back is pressed, direct to driver home dashboard
+  // Confirm before exiting OTP / pickup start screen on accidental hardware back / edge-swipe
   useEffect(() => {
     const onBackPress = () => {
-      clearActiveDriverRoute();
-      router.replace('/dashboard');
+      confirmExitTripToDashboard(router);
       return true; // Prevent default pop behavior
     };
 

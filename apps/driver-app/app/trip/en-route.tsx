@@ -26,6 +26,7 @@ import {
   isTripOdometerCompleted,
   setActiveDriverRoute,
   clearActiveDriverRoute,
+  confirmExitTripToDashboard,
 } from '../../lib/tripState';
 import { TripFlowHeader } from '../../components/TripFlowHeader';
 import { LinearGradient } from '../../components/SafeLinearGradient';
@@ -55,11 +56,10 @@ export default function DriverEnRouteScreen() {
     }
   }, [bookingId]);
 
-  // Block going back; direct to driver home dashboard
+  // Confirm before exiting en-route trip screen on accidental hardware back / edge-swipe
   useEffect(() => {
     const onBackPress = () => {
-      clearActiveDriverRoute();
-      router.replace('/dashboard');
+      confirmExitTripToDashboard(router);
       return true;
     };
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);

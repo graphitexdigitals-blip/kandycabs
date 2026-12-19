@@ -913,8 +913,10 @@ export default function DriverDashboardScreen() {
         const adminData = cleanPhone ? getAdminRegisteredDriver(cleanPhone) : null;
 
         if (!hasSubmitted && !adminData) {
-          // New driver must submit KYC documents & details first
-          router.replace('/documents');
+          // New driver must submit KYC documents & details first (only redirect when dashboard is active)
+          if (isDashboardFocusedRef.current) {
+            router.replace('/documents');
+          }
           return;
         }
 
@@ -1165,6 +1167,7 @@ export default function DriverDashboardScreen() {
     driverRealtimeClient.start();
 
     const unsubNew = driverRealtimeClient.on('DISPATCH_NEW', (newDispatch: any) => {
+      if (!isDashboardFocusedRef.current) return;
       // If dispatch lacks populated booking relation, fetch complete dispatch records
       if (!newDispatch?.booking) {
         triggerDebouncedFetch(200);
@@ -1191,6 +1194,7 @@ export default function DriverDashboardScreen() {
     });
 
     const unsubTrip = driverRealtimeClient.on('TRIP_STATUS', (payload: any) => {
+      if (!isDashboardFocusedRef.current) return;
       // Admin approved driver cancellation request -> unassign and remove from driver view
       if (payload && (payload.status === 'DRIVER_CANCEL_APPROVED' || payload.unassigned)) {
         const targetId = payload.bookingId;
@@ -1253,7 +1257,7 @@ export default function DriverDashboardScreen() {
     const unsubProfile = driverRealtimeClient.on('PROFILE_UPDATED', (data: any) => {
       if (data?.accountDeleted) {
         handleSessionExpired('Your driver account has been deactivated or removed by Admin.');
-      } else {
+      } else if (isDashboardFocusedRef.current) {
         triggerDebouncedFetch(200);
       }
     });
@@ -3194,7 +3198,7 @@ export default function DriverDashboardScreen() {
                           <TouchableOpacity
                             style={[styles.creamViewRouteBtn, { flex: 1, paddingVertical: 11, backgroundColor: '#2563eb', borderColor: '#2563eb' }]}
                             onPress={() => {
-                              router.push({
+                              router.replace({
                                 pathname: '/trip/en-route',
                                 params: { bookingId: upBooking.id },
                               });

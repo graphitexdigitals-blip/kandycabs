@@ -35,6 +35,7 @@ import {
   setTripInProcess,
   setActiveDriverRoute,
   clearActiveDriverRoute,
+  confirmExitTripToDashboard,
 } from '../../lib/tripState';
 import { findBookingInStatusResponse } from '../../lib/tripRequirements';
 import { uploadLocalPhotoToS3 } from '../../lib/uploadPhoto';
@@ -162,11 +163,10 @@ export default function DriverVehicleInspectionScreen() {
     return () => unsub();
   }, []);
 
-  // Block going back; direct to driver home dashboard
+  // Confirm before exiting vehicle verification on accidental hardware back / edge-swipe
   useEffect(() => {
     const onBackPress = () => {
-      clearActiveDriverRoute();
-      router.replace('/dashboard');
+      confirmExitTripToDashboard(router);
       return true;
     };
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);

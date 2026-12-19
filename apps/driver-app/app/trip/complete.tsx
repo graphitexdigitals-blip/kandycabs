@@ -49,6 +49,7 @@ import {
   clearTripStartDraft,
   setActiveDriverRoute,
   clearActiveDriverRoute,
+  confirmExitTripToDashboard,
 } from '../../lib/tripState';
 
 const ODOMETER_SAMPLE = require('../../assets/images/inspection/odometer_sample.jpg');
@@ -167,16 +168,15 @@ export default function DriverTripCompleteScreen() {
     return () => unsub();
   }, []);
 
-  // Block going back to previous screens; if back is pressed, direct to driver home dashboard
+  // Block going back accidentally during trip completion; prompt before returning to Home dashboard
   useEffect(() => {
     const onBackPress = () => {
-      clearActiveDriverRoute();
-      router.replace('/dashboard');
+      confirmExitTripToDashboard(router, { bypassConfirm: tripSuccess });
       return true;
     };
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
-  }, [router]);
+  }, [router, tripSuccess]);
 
   // Fetch active booking details strictly once on mount — match strictly by bookingId so multi-trip state cannot hijack
   const hasFetchedBookingRef = useRef(false);

@@ -44,6 +44,7 @@ import {
   isTripDestinationReachedSync,
   setActiveDriverRoute,
   clearActiveDriverRoute,
+  confirmExitTripToDashboard,
   WaitingSession,
 } from '../../lib/tripState';
 
@@ -149,6 +150,7 @@ export default function DriverTripActiveScreen() {
         }
         activeBookingCache.set(active.id, active);
         setBooking(active);
+        setActiveDriverRoute('/trip/active', active.id);
         locationTracker.startActiveTripTracking(active.id);
         if (active?.waitingState) {
           const ws = active.waitingState;
@@ -161,20 +163,29 @@ export default function DriverTripActiveScreen() {
             setDisplaySeconds(ws.totalAccumulatedSeconds || 0);
           }
         }
-      } else if (res?.success && !active && !bookingId) {
-        // No booking specified and no active booking
-        clearActiveDriverRoute();
-        routerRef.current.replace('/dashboard');
-      } else if (res?.success && !active && bookingId) {
-        // Only leave if /api/driver/trips confirms this booking is done/cancelled
+      } else if (res?.success && !active) {
+        // Verify against /api/driver/trips before leaving active trip screen
         const tripsRes = await driverApiClient.fetch('/api/driver/trips').catch(() => null);
-        const foundTrip = Array.isArray(tripsRes?.trips)
-          ? tripsRes.trips.find((t: any) => t.id === bookingId)
-          : null;
-        if (foundTrip && ['COMPLETED', 'TRIP_COMPLETED', 'TRIP_ENDED', 'CANCELLED'].includes(foundTrip.status)) {
-          activeBookingCache.delete(bookingId);
-          clearActiveDriverRoute();
-          routerRef.current.replace('/dashboard');
+        const tripsList: any[] = Array.isArray(tripsRes?.trips) ? tripsRes.trips : [];
+        if (bookingId) {
+          const foundTrip = tripsList.find((t: any) => t.id === bookingId);
+          if (foundTrip && ['COMPLETED', 'TRIP_COMPLETED', 'TRIP_ENDED', 'CANCELLED'].includes(foundTrip.status)) {
+            activeBookingCache.delete(bookingId);
+            clearActiveDriverRoute();
+            routerRef.current.replace('/dashboard');
+          }
+        } else {
+          const startedFromTrips = tripsList.find((t: any) =>
+            ['TRIP_STARTED', 'ON_TRIP', 'IN_PROGRESS'].includes(String(t?.status || '').toUpperCase())
+          );
+          if (startedFromTrips) {
+            activeBookingCache.set(startedFromTrips.id, startedFromTrips);
+            setBooking(startedFromTrips);
+            setActiveDriverRoute('/trip/active', startedFromTrips.id);
+          } else {
+            clearActiveDriverRoute();
+            routerRef.current.replace('/dashboard');
+          }
         }
       } else {
         setErrorMsg(res?.message || 'Unable to load active trip details.');
@@ -196,11 +207,10 @@ export default function DriverTripActiveScreen() {
     }
   }, [bookingId, fetchTrip]);
 
-  // Block going back to previous screens; if back is pressed, direct to driver home dashboard
+  // Block accidental back gesture while trip is running; confirm before leaving to Home dashboard
   useEffect(() => {
     const onBackPress = () => {
-      clearActiveDriverRoute();
-      router.replace('/dashboard');
+      confirmExitTripToDashboard(router);
       return true; // Prevent default pop behavior
     };
 

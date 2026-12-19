@@ -759,7 +759,7 @@ export function UpcomingTripCard({
         (e: any) => e.type === 'DRIVER_ARRIVED_AT_DESTINATION' || e.type === 'DESTINATION_REACHED'
       );
     if (isDestReached) {
-      router.push({ pathname: '/trip/complete', params: { bookingId: targetBookingId } });
+      router.replace({ pathname: '/trip/complete', params: { bookingId: targetBookingId } });
       return;
     }
 
@@ -771,12 +771,12 @@ export function UpcomingTripCard({
       trip?.startedAt ||
       (isMatchingActive && activeBooking?.startedAt)
     ) {
-      router.push({ pathname: '/trip/active', params: { bookingId: targetBookingId } });
+      router.replace({ pathname: '/trip/active', params: { bookingId: targetBookingId } });
       return;
     }
 
     if (trip?.startingOdometer != null || (targetBookingId && isTripOdometerCompletedSync(targetBookingId))) {
-      router.push({ pathname: '/trip/start', params: { bookingId: targetBookingId, step: '2', arrived: 'true' } });
+      router.replace({ pathname: '/trip/start', params: { bookingId: targetBookingId, step: '2', arrived: 'true' } });
       return;
     }
 
@@ -784,7 +784,7 @@ export function UpcomingTripCard({
       (targetBookingId && isTripPickupReachedSync(targetBookingId)) ||
       trip?.tripEvents?.some((e: any) => e.type === 'DRIVER_ARRIVED_AT_PICKUP')
     ) {
-      router.push({ pathname: '/trip/odometer', params: { bookingId: targetBookingId } });
+      router.replace({ pathname: '/trip/odometer', params: { bookingId: targetBookingId } });
       return;
     }
 
@@ -793,11 +793,11 @@ export function UpcomingTripCard({
       (Array.isArray(trip?.vehicleInspectionPhotos) && trip.vehicleInspectionPhotos.filter(Boolean).length >= 4) ||
       effectiveStatus === 'DRIVER_EN_ROUTE'
     ) {
-      router.push({ pathname: '/trip/en-route', params: { bookingId: targetBookingId } });
+      router.replace({ pathname: '/trip/en-route', params: { bookingId: targetBookingId } });
       return;
     }
 
-    router.push({ pathname: '/trip/inspection', params: { bookingId: targetBookingId } });
+    router.replace({ pathname: '/trip/inspection', params: { bookingId: targetBookingId } });
   };
 
   const viaStopsList = parseViaStops(trip);
@@ -880,14 +880,14 @@ export function UpcomingTripCard({
 
       // Determine the exact step the trip is already at so we never re-show submitted steps
       if (trip.status === 'COMPLETED' || trip.status === 'TRIP_COMPLETED' || trip.status === 'TRIP_ENDED') {
-        router.push('/dashboard');
+        router.replace('/dashboard');
       } else if (trip.status === 'TRIP_STARTED' || trip.status === 'ON_TRIP' || trip.status === 'IN_PROGRESS') {
-        router.push({
+        router.replace({
           pathname: '/trip/active',
           params: { bookingId: trip.id },
         });
       } else if (trip.startingOdometer != null || isTripOdometerCompletedSync(trip.id)) {
-        router.push({
+        router.replace({
           pathname: '/trip/start',
           params: { bookingId: trip.id, step: '2', arrived: 'true' },
         });
@@ -895,7 +895,7 @@ export function UpcomingTripCard({
         isTripPickupReachedSync(trip.id) ||
         trip.tripEvents?.some((e: any) => e.type === 'DRIVER_ARRIVED_AT_PICKUP')
       ) {
-        router.push({
+        router.replace({
           pathname: '/trip/odometer',
           params: { bookingId: trip.id },
         });
@@ -904,12 +904,12 @@ export function UpcomingTripCard({
         (Array.isArray(trip.vehicleInspectionPhotos) && trip.vehicleInspectionPhotos.filter(Boolean).length >= 4) ||
         trip.status === 'DRIVER_EN_ROUTE'
       ) {
-        router.push({
+        router.replace({
           pathname: '/trip/en-route',
           params: { bookingId: trip.id },
         });
       } else {
-        router.push({
+        router.replace({
           pathname: '/trip/inspection',
           params: { bookingId: trip.id },
         });

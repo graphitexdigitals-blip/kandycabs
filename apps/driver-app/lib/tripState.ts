@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 
 const TRIP_PROCESS_KEY = 'kandy_trip_in_process_';
@@ -694,8 +694,8 @@ export async function getActiveDriverRoute(): Promise<ActiveDriverRoute | null> 
     if (!raw) return null;
     const parsed = JSON.parse(raw) as ActiveDriverRoute;
     if (!parsed?.pathname) return null;
-    // Ignore stale routes older than 2 hours
-    if (parsed.updatedAt && Date.now() - parsed.updatedAt > 2 * 60 * 60 * 1000) {
+    // Ignore stale routes older than 48 hours (covers full local rentals & multi-day outstation trips)
+    if (parsed.updatedAt && Date.now() - parsed.updatedAt > 48 * 60 * 60 * 1000) {
       await clearActiveDriverRoute();
       return null;
     }
@@ -715,6 +715,35 @@ export async function clearActiveDriverRoute() {
       await SecureStore.deleteItemAsync(ACTIVE_DRIVER_ROUTE_KEY);
     }
   } catch (_) {}
+}
+
+/**
+ * Shared confirmation guard for Android hardware back / edge-swipe gestures on active trip screens
+ * so accidental swipes never drop a driver back to the Home dashboard mid-trip.
+ */
+export function confirmExitTripToDashboard(
+  router: { replace: (href: any) => void },
+  options?: { bypassConfirm?: boolean }
+) {
+  if (options?.bypassConfirm) {
+    clearActiveDriverRoute();
+    router.replace('/dashboard');
+    return;
+  }
+  Alert.alert(
+    'Trip in Progress',
+    'Your active trip is still running. Do you want to go back to the Home dashboard?',
+    [
+      { text: 'Stay on Trip', style: 'cancel' },
+      {
+        text: 'Go to Home',
+        onPress: () => {
+          clearActiveDriverRoute();
+          router.replace('/dashboard');
+        },
+      },
+    ]
+  );
 }
 
 
