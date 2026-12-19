@@ -334,6 +334,7 @@ function normalizeInvoiceData(raw: any): any {
       specialPermitAmount: Number(financials.specialPermitAmount || 0),
       statePermitAmount: Number(financials.statePermitAmount || 0),
       airportFeeAmount: Number(financials.airportFeeAmount || 0),
+      airportTollAmount: Number(financials.airportTollAmount || 0),
       parkingAmount,
       chargingAmount: Number(financials.chargingAmount || 0),
       foodCharges: Number(financials.foodCharges || 0),

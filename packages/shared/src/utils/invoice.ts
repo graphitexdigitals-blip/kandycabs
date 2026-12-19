@@ -60,6 +60,7 @@ export interface KandyInvoiceFinancials {
   specialPermitAmount?: number;
   statePermitAmount?: number;
   airportFeeAmount?: number;
+  airportTollAmount?: number;
   parkingAmount: number;
   chargingAmount?: number;
   foodCharges?: number;
@@ -534,6 +535,7 @@ export function buildKandyInvoiceData(booking: any): KandyInvoiceData {
   const specialPermitAmount = Number(completedPayload.specialPermitAmount || 0);
   const statePermitAmount = Number(completedPayload.statePermitAmount || 0);
   const airportFeeAmount = Number(completedPayload.airportFeeAmount || 0);
+  const airportTollAmount = Number(completedPayload.airportTollAmount || 0);
   const waitingCharges = Number(completedPayload.waitingCharges || completedPayload.waitingAmount || booking.waitingCharges || 0);
   const waitingMinutes = Number(completedPayload.waitingMinutes || 0);
   const totalAdditionalCharges = driverExtraAddons + extraKmAmount + extraHourAmount + waitingCharges;
@@ -543,9 +545,10 @@ export function buildKandyInvoiceData(booking: any): KandyInvoiceData {
   if (expresswayTollAmount > 0) additionalChargeItems.push({ label: 'Expressway Toll Charges', amount: expresswayTollAmount });
   if (specialPermitAmount > 0) additionalChargeItems.push({ label: 'Special Entry Permit', amount: specialPermitAmount });
   if (statePermitAmount > 0) additionalChargeItems.push({ label: 'State Border Permit', amount: statePermitAmount });
-  if (airportFeeAmount > 0) additionalChargeItems.push({ label: 'Airport Entry / Toll Fee', amount: airportFeeAmount });
+  if (airportFeeAmount > 0) additionalChargeItems.push({ label: 'Airport Fee Charges', amount: airportFeeAmount });
+  if (airportTollAmount > 0) additionalChargeItems.push({ label: 'Airport Toll Charges', amount: airportTollAmount });
   const itemizedTollSum =
-    nhTollAmount + expresswayTollAmount + specialPermitAmount + statePermitAmount + airportFeeAmount;
+    nhTollAmount + expresswayTollAmount + specialPermitAmount + statePermitAmount + airportFeeAmount + airportTollAmount;
   const remainingToll = Math.max(0, Math.round((tollAmount - itemizedTollSum) * 100) / 100);
   if (remainingToll > 0) {
     additionalChargeItems.push({ label: 'Highway Toll Charges (FASTag)', amount: remainingToll });
@@ -715,6 +718,7 @@ export function buildKandyInvoiceData(booking: any): KandyInvoiceData {
       specialPermitAmount,
       statePermitAmount,
       airportFeeAmount,
+      airportTollAmount,
       parkingAmount,
       chargingAmount,
       foodCharges,

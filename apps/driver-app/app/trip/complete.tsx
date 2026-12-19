@@ -70,6 +70,7 @@ const EXPENSE_CATEGORIES = [
   { id: 'expressway_toll', title: 'Expressway Toll', icon: 'git-merge-outline', iconFamily: 'ionicons' },
   { id: 'parking', title: 'Parking', icon: 'parking', iconFamily: 'material' },
   { id: 'airport_fee', title: 'Airport Fee', icon: 'airplane-outline', iconFamily: 'ionicons' },
+  { id: 'airport_toll', title: 'Airport Toll', icon: 'airplane', iconFamily: 'ionicons' },
   { id: 'state_permit', title: 'State Permit', icon: 'shield-checkmark-outline', iconFamily: 'ionicons' },
   { id: 'special_permit', title: 'Special Permit', icon: 'ribbon-outline', iconFamily: 'ionicons' },
 ];
@@ -104,6 +105,7 @@ export default function DriverTripCompleteScreen() {
   const [specialPermitAmount, setSpecialPermitAmount] = useState('');
   const [statePermitAmount, setStatePermitAmount] = useState('');
   const [airportFeeAmount, setAirportFeeAmount] = useState('');
+  const [airportTollAmount, setAirportTollAmount] = useState('');
   const [parkingAmount, setParkingAmount] = useState('');
   const [addedExpenses, setAddedExpenses] = useState<AddedExpenseItem[]>([]);
   const [showChooseExpensesModal, setShowChooseExpensesModal] = useState(false);
@@ -230,6 +232,9 @@ export default function DriverTripCompleteScreen() {
         if (draft.airportFeeAmount) {
           legacy.push({ id: 'airport_fee', type: 'airport_fee', title: 'Airport Fee', amount: parseFloat(draft.airportFeeAmount) });
         }
+        if (draft.airportTollAmount) {
+          legacy.push({ id: 'airport_toll', type: 'airport_toll', title: 'Airport Toll', amount: parseFloat(draft.airportTollAmount) });
+        }
         if (draft.statePermitAmount) {
           legacy.push({ id: 'state_permit', type: 'state_permit', title: 'State Permit', amount: parseFloat(draft.statePermitAmount) });
         }
@@ -256,6 +261,9 @@ export default function DriverTripCompleteScreen() {
       }
       if (draft.airportFeeAmount) {
         setAirportFeeAmount(draft.airportFeeAmount);
+      }
+      if (draft.airportTollAmount) {
+        setAirportTollAmount(draft.airportTollAmount);
       }
       if (draft.parkingAmount) {
         setParkingAmount(draft.parkingAmount);
@@ -311,6 +319,7 @@ export default function DriverTripCompleteScreen() {
     const specPermit = newList.find((e) => e.type === 'special_permit')?.amount || 0;
     const statePermit = newList.find((e) => e.type === 'state_permit')?.amount || 0;
     const airportFee = newList.find((e) => e.type === 'airport_fee')?.amount || 0;
+    const airportToll = newList.find((e) => e.type === 'airport_toll')?.amount || 0;
     const parking = newList.find((e) => e.type === 'parking')?.amount || 0;
 
     setNhTollAmount(nhToll ? String(nhToll) : '');
@@ -318,6 +327,7 @@ export default function DriverTripCompleteScreen() {
     setSpecialPermitAmount(specPermit ? String(specPermit) : '');
     setStatePermitAmount(statePermit ? String(statePermit) : '');
     setAirportFeeAmount(airportFee ? String(airportFee) : '');
+    setAirportTollAmount(airportToll ? String(airportToll) : '');
     setParkingAmount(parking ? String(parking) : '');
 
     const id = bookingId || booking?.id;
@@ -329,6 +339,7 @@ export default function DriverTripCompleteScreen() {
         specialPermitAmount: specPermit ? String(specPermit) : '',
         statePermitAmount: statePermit ? String(statePermit) : '',
         airportFeeAmount: airportFee ? String(airportFee) : '',
+        airportTollAmount: airportToll ? String(airportToll) : '',
         parkingAmount: parking ? String(parking) : '',
       });
     }
@@ -667,6 +678,7 @@ export default function DriverTripCompleteScreen() {
   const parsedSpecialPermit = parseFloat(specialPermitAmount) || 0;
   const parsedStatePermit = parseFloat(statePermitAmount) || 0;
   const parsedAirportFee = parseFloat(airportFeeAmount) || 0;
+  const parsedAirportToll = parseFloat(airportTollAmount) || 0;
   const parsedParking = parseFloat(parkingAmount) || 0;
 
   const totalExtraCharges = useMemo(() => {
@@ -679,6 +691,7 @@ export default function DriverTripCompleteScreen() {
       parsedSpecialPermit +
       parsedStatePermit +
       parsedAirportFee +
+      parsedAirportToll +
       parsedParking
     );
   }, [
@@ -688,6 +701,7 @@ export default function DriverTripCompleteScreen() {
     parsedSpecialPermit,
     parsedStatePermit,
     parsedAirportFee,
+    parsedAirportToll,
     parsedParking,
   ]);
 
@@ -761,13 +775,15 @@ export default function DriverTripCompleteScreen() {
     const parsedSpecialPermitVal = parseFloat(specialPermitAmount) || 0;
     const parsedStatePermitVal = parseFloat(statePermitAmount) || 0;
     const parsedAirportFeeVal = parseFloat(airportFeeAmount) || 0;
+    const parsedAirportTollVal = parseFloat(airportTollAmount) || 0;
     const parsedParkingVal = parseFloat(parkingAmount) || 0;
     const parsedTollVal =
       parsedNhTollVal +
       parsedExpresswayTollVal +
       parsedSpecialPermitVal +
       parsedStatePermitVal +
-      parsedAirportFeeVal;
+      parsedAirportFeeVal +
+      parsedAirportTollVal;
 
     setLoading(true);
     setPaymentError('');
@@ -813,6 +829,7 @@ export default function DriverTripCompleteScreen() {
           specialPermitAmount: parsedSpecialPermitVal,
           statePermitAmount: parsedStatePermitVal,
           airportFeeAmount: parsedAirportFeeVal,
+          airportTollAmount: parsedAirportTollVal,
           tollAmount: parsedTollVal,
           parkingAmount: parsedParkingVal,
           chargingAmount: addedExpenses.find((e) => e.type === 'charging')?.amount || 0,

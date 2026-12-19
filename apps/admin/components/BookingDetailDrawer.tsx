@@ -2078,6 +2078,15 @@ Exclusions (If applicable):
               const completeEvent = booking.tripEvents?.find((e: any) => e.type === 'TRIP_COMPLETED');
               const completedPayload = (completeEvent?.payloadJson as any) || {};
               const tollAmt = Number(booking.tollAmount || completedPayload.tollAmount || 0);
+              const nhTollAmt = Number(completedPayload.nhTollAmount || 0);
+              const expresswayTollAmt = Number(completedPayload.expresswayTollAmount || 0);
+              const airportFeeAmt = Number(completedPayload.airportFeeAmount || 0);
+              const airportTollAmt = Number(completedPayload.airportTollAmount || 0);
+              const statePermitAmt = Number(completedPayload.statePermitAmount || 0);
+              const specialPermitAmt = Number(completedPayload.specialPermitAmount || 0);
+              const itemizedTollTotal =
+                nhTollAmt + expresswayTollAmt + airportFeeAmt + airportTollAmt + statePermitAmt + specialPermitAmt;
+              const unitemizedTollAmt = Math.max(0, Math.round((tollAmt - itemizedTollTotal) * 100) / 100);
               const parkingAmt = Number(booking.parkingAmount || completedPayload.parkingAmount || 0);
               const chargingAmt = Number(completedPayload.chargingAmount || 0);
               const foodAmt = Number(completedPayload.foodCharges || completedPayload.foodAmount || 0);
@@ -2229,10 +2238,48 @@ Exclusions (If applicable):
                   </div>
                   {extraAddons > 0 && (
                     <div className="pt-1.5 border-t border-slate-200 space-y-1">
-                      {tollAmt > 0 && (
+                      {nhTollAmt > 0 && (
+                        <div className="flex justify-between text-amber-700">
+                          <span>NH Toll (Driver Added):</span>
+                          <span className="font-bold">+₹{nhTollAmt.toFixed(2)}</span>
+                        </div>
+                      )}
+                      {expresswayTollAmt > 0 && (
+                        <div className="flex justify-between text-amber-700">
+                          <span>Expressway Toll (Driver Added):</span>
+                          <span className="font-bold">+₹{expresswayTollAmt.toFixed(2)}</span>
+                        </div>
+                      )}
+                      {airportFeeAmt > 0 && (
+                        <div className="flex justify-between text-sky-700">
+                          <span>Airport Fee (Driver Added):</span>
+                          <span className="font-bold">+₹{airportFeeAmt.toFixed(2)}</span>
+                        </div>
+                      )}
+                      {airportTollAmt > 0 && (
+                        <div className="flex justify-between text-sky-700">
+                          <span>Airport Toll (Driver Added):</span>
+                          <span className="font-bold">+₹{airportTollAmt.toFixed(2)}</span>
+                        </div>
+                      )}
+                      {statePermitAmt > 0 && (
+                        <div className="flex justify-between text-amber-700">
+                          <span>State Permit (Driver Added):</span>
+                          <span className="font-bold">+₹{statePermitAmt.toFixed(2)}</span>
+                        </div>
+                      )}
+                      {specialPermitAmt > 0 && (
+                        <div className="flex justify-between text-amber-700">
+                          <span>Special Permit (Driver Added):</span>
+                          <span className="font-bold">+₹{specialPermitAmt.toFixed(2)}</span>
+                        </div>
+                      )}
+                      {(itemizedTollTotal === 0 ? tollAmt > 0 : unitemizedTollAmt > 0) && (
                         <div className="flex justify-between text-amber-700">
                           <span>Toll Gate Charges (Driver Added):</span>
-                          <span className="font-bold">+₹{tollAmt.toFixed(2)}</span>
+                          <span className="font-bold">
+                            +₹{(itemizedTollTotal === 0 ? tollAmt : unitemizedTollAmt).toFixed(2)}
+                          </span>
                         </div>
                       )}
                       {parkingAmt > 0 && (

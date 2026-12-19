@@ -36,6 +36,7 @@ export async function POST(req: NextRequest) {
       specialPermitAmount = 0,
       statePermitAmount = 0,
       airportFeeAmount = 0,
+      airportTollAmount = 0,
       parkingAmount = 0,
       chargingAmount = 0,
       foodAmount = 0,
@@ -152,6 +153,7 @@ export async function POST(req: NextRequest) {
     const parsedSpecialPermit = Math.max(0, parseFloat(String(specialPermitAmount)) || 0);
     const parsedStatePermit = Math.max(0, parseFloat(String(statePermitAmount)) || 0);
     const parsedAirportFee = Math.max(0, parseFloat(String(airportFeeAmount)) || 0);
+    const parsedAirportToll = Math.max(0, parseFloat(String(airportTollAmount)) || 0);
     const parsedParking = Math.max(0, parseFloat(String(parkingAmount)) || 0);
     const parsedCharging = Math.max(0, parseFloat(String(chargingAmount)) || 0);
     const parsedFood = Math.max(0, parseFloat(String(foodAmount)) || 0);
@@ -162,7 +164,8 @@ export async function POST(req: NextRequest) {
       parsedExpresswayToll +
       parsedSpecialPermit +
       parsedStatePermit +
-      parsedAirportFee;
+      parsedAirportFee +
+      parsedAirportToll;
     const parsedToll = calculatedToll > 0 ? calculatedToll : Math.max(0, parseFloat(String(tollAmount)) || 0);
     const totalExtraCharges = parsedToll + parsedParking + parsedCharging + parsedFood + parsedGeneral;
 
@@ -231,6 +234,7 @@ export async function POST(req: NextRequest) {
                 specialPermitAmount: parsedSpecialPermit,
                 statePermitAmount: parsedStatePermit,
                 airportFeeAmount: parsedAirportFee,
+                airportTollAmount: parsedAirportToll,
                 parkingAmount: parsedParking,
                 totalExtraCharges,
                 reason: 'Customer will pay balance later to Admin/Office. Driver collected ₹0.',
@@ -285,6 +289,7 @@ export async function POST(req: NextRequest) {
               specialPermitAmount: parsedSpecialPermit,
               statePermitAmount: parsedStatePermit,
               airportFeeAmount: parsedAirportFee,
+              airportTollAmount: parsedAirportToll,
               parkingAmount: parsedParking,
               chargingAmount: parsedCharging,
               foodAmount: parsedFood,

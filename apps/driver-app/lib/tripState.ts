@@ -216,6 +216,7 @@ export interface TripCompletionDraft {
   specialPermitAmount?: string;
   statePermitAmount?: string;
   airportFeeAmount?: string;
+  airportTollAmount?: string;
   parkingAmount?: string;
   chargingAmount?: string;
   foodAmount?: string;

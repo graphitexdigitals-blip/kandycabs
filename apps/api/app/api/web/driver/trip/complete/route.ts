@@ -36,6 +36,7 @@ export async function POST(req: NextRequest) {
       specialPermitAmount = 0,
       statePermitAmount = 0,
       airportFeeAmount = 0,
+      airportTollAmount = 0,
       parkingAmount = 0,
       paymentMethod = 'CASH', // CASH or UPI_QR
       actualDropLat,
@@ -145,6 +146,7 @@ export async function POST(req: NextRequest) {
     const parsedSpecialPermit = Math.max(0, parseFloat(String(specialPermitAmount)) || 0);
     const parsedStatePermit = Math.max(0, parseFloat(String(statePermitAmount)) || 0);
     const parsedAirportFee = Math.max(0, parseFloat(String(airportFeeAmount)) || 0);
+    const parsedAirportToll = Math.max(0, parseFloat(String(airportTollAmount)) || 0);
     const parsedParking = Math.max(0, parseFloat(String(parkingAmount)) || 0);
 
     const calculatedToll =
@@ -152,7 +154,8 @@ export async function POST(req: NextRequest) {
       parsedExpresswayToll +
       parsedSpecialPermit +
       parsedStatePermit +
-      parsedAirportFee;
+      parsedAirportFee +
+      parsedAirportToll;
     const parsedToll = calculatedToll > 0 ? calculatedToll : Math.max(0, parseFloat(String(tollAmount)) || 0);
     const totalExtraCharges = parsedToll + parsedParking;
 
@@ -220,6 +223,7 @@ export async function POST(req: NextRequest) {
                 specialPermitAmount: parsedSpecialPermit,
                 statePermitAmount: parsedStatePermit,
                 airportFeeAmount: parsedAirportFee,
+                airportTollAmount: parsedAirportToll,
                 parkingAmount: parsedParking,
                 totalExtraCharges,
                 reason: 'Customer will pay balance later to Admin/Office. Driver collected ₹0.',
@@ -274,6 +278,7 @@ export async function POST(req: NextRequest) {
               specialPermitAmount: parsedSpecialPermit,
               statePermitAmount: parsedStatePermit,
               airportFeeAmount: parsedAirportFee,
+              airportTollAmount: parsedAirportToll,
               tollAmount: parsedToll,
               parkingAmount: parsedParking,
               totalExtraCharges,

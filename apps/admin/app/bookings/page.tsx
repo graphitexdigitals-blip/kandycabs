@@ -1257,11 +1257,24 @@ export default function AdminBookingsPage() {
                     <span className="text-[10px] font-bold text-slate-400 block -mt-0.5">
                       Customer Pays
                     </span>
-                    {extraAddons > 0 && (
-                      <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 mt-0.5 inline-block">
-                        incl. +₹{extraAddons.toLocaleString('en-IN')} Driver Extras
-                      </span>
-                    )}
+                    {extraAddons > 0 && (() => {
+                      const extraParts: string[] = [];
+                      if (Number(completedPayload.nhTollAmount || 0) > 0) extraParts.push(`NH Toll: ₹${completedPayload.nhTollAmount}`);
+                      if (Number(completedPayload.expresswayTollAmount || 0) > 0) extraParts.push(`Expressway Toll: ₹${completedPayload.expresswayTollAmount}`);
+                      if (parkingAmt > 0) extraParts.push(`Parking: ₹${parkingAmt}`);
+                      if (Number(completedPayload.airportFeeAmount || 0) > 0) extraParts.push(`Airport Fee: ₹${completedPayload.airportFeeAmount}`);
+                      if (Number(completedPayload.airportTollAmount || 0) > 0) extraParts.push(`Airport Toll: ₹${completedPayload.airportTollAmount}`);
+                      if (Number(completedPayload.statePermitAmount || 0) > 0) extraParts.push(`State Permit: ₹${completedPayload.statePermitAmount}`);
+                      if (Number(completedPayload.specialPermitAmount || 0) > 0) extraParts.push(`Special Permit: ₹${completedPayload.specialPermitAmount}`);
+                      return (
+                        <span
+                          title={extraParts.length > 0 ? extraParts.join(' • ') : undefined}
+                          className="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 mt-0.5 inline-block"
+                        >
+                          incl. +₹{extraAddons.toLocaleString('en-IN')} Driver Extras
+                        </span>
+                      );
+                    })()}
 
                     {/* Driver Cost & Net Profit Margin Badge */}
                     {vendorCost !== null ? (

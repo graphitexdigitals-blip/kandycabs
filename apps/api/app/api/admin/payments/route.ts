@@ -398,11 +398,15 @@ export async function GET(req: NextRequest) {
       // Extract vehicle category and trip driver rates from trip events
       let vehicleCategory = 'SWIFT_DZIRE';
       let tripDriverRates: any = null;
+      let completedPayload: any = {};
       for (const te of b.tripEvents || []) {
         try {
           const p = typeof te.payloadJson === 'string' ? JSON.parse(te.payloadJson) : te.payloadJson;
           if (p?.category) vehicleCategory = p.category;
           if (p?.driverRates) tripDriverRates = p.driverRates;
+          if (te.type === 'TRIP_COMPLETED' && p && typeof p === 'object') {
+            completedPayload = p;
+          }
         } catch {}
       }
 
@@ -464,6 +468,15 @@ export async function GET(req: NextRequest) {
         isPayLater,
         tollAmount: b.tollAmount ? Number(b.tollAmount) : 0,
         parkingAmount: b.parkingAmount ? Number(b.parkingAmount) : 0,
+        expenseBreakdown: {
+          nhTollAmount: Number(completedPayload.nhTollAmount || 0),
+          expresswayTollAmount: Number(completedPayload.expresswayTollAmount || 0),
+          parkingAmount: Number(b.parkingAmount || completedPayload.parkingAmount || 0),
+          airportFeeAmount: Number(completedPayload.airportFeeAmount || 0),
+          airportTollAmount: Number(completedPayload.airportTollAmount || 0),
+          statePermitAmount: Number(completedPayload.statePermitAmount || 0),
+          specialPermitAmount: Number(completedPayload.specialPermitAmount || 0),
+        },
         driverAllowance,
         driverPayeeAmount: driverKmPayee,
         driverTotalPayout,

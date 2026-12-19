@@ -1685,10 +1685,52 @@ Support: +91 9786452563`;
                           <td className="py-3.5 px-4 align-top">
                             {t.tollAmount > 0 || t.parkingAmount > 0 ? (
                               <div className="space-y-0.5 text-[11px]">
-                                {t.tollAmount > 0 && (
-                                  <div className="text-amber-800 font-semibold font-mono">
-                                    Toll: ₹{t.tollAmount.toLocaleString('en-IN')}
-                                  </div>
+                                {t.expenseBreakdown && (
+                                  t.expenseBreakdown.nhTollAmount > 0 ||
+                                  t.expenseBreakdown.expresswayTollAmount > 0 ||
+                                  t.expenseBreakdown.airportFeeAmount > 0 ||
+                                  t.expenseBreakdown.airportTollAmount > 0 ||
+                                  t.expenseBreakdown.statePermitAmount > 0 ||
+                                  t.expenseBreakdown.specialPermitAmount > 0
+                                ) ? (
+                                  <>
+                                    {t.expenseBreakdown.nhTollAmount > 0 && (
+                                      <div className="text-amber-800 font-semibold font-mono">
+                                        NH Toll: ₹{t.expenseBreakdown.nhTollAmount.toLocaleString('en-IN')}
+                                      </div>
+                                    )}
+                                    {t.expenseBreakdown.expresswayTollAmount > 0 && (
+                                      <div className="text-amber-800 font-semibold font-mono">
+                                        Exp Toll: ₹{t.expenseBreakdown.expresswayTollAmount.toLocaleString('en-IN')}
+                                      </div>
+                                    )}
+                                    {t.expenseBreakdown.airportFeeAmount > 0 && (
+                                      <div className="text-sky-800 font-semibold font-mono">
+                                        Airport Fee: ₹{t.expenseBreakdown.airportFeeAmount.toLocaleString('en-IN')}
+                                      </div>
+                                    )}
+                                    {t.expenseBreakdown.airportTollAmount > 0 && (
+                                      <div className="text-sky-800 font-semibold font-mono">
+                                        Airport Toll: ₹{t.expenseBreakdown.airportTollAmount.toLocaleString('en-IN')}
+                                      </div>
+                                    )}
+                                    {t.expenseBreakdown.statePermitAmount > 0 && (
+                                      <div className="text-amber-800 font-semibold font-mono">
+                                        State Permit: ₹{t.expenseBreakdown.statePermitAmount.toLocaleString('en-IN')}
+                                      </div>
+                                    )}
+                                    {t.expenseBreakdown.specialPermitAmount > 0 && (
+                                      <div className="text-amber-800 font-semibold font-mono">
+                                        Special Permit: ₹{t.expenseBreakdown.specialPermitAmount.toLocaleString('en-IN')}
+                                      </div>
+                                    )}
+                                  </>
+                                ) : (
+                                  t.tollAmount > 0 && (
+                                    <div className="text-amber-800 font-semibold font-mono">
+                                      Toll: ₹{t.tollAmount.toLocaleString('en-IN')}
+                                    </div>
+                                  )
                                 )}
                                 {t.parkingAmount > 0 && (
                                   <div className="text-sky-800 font-semibold font-mono">
@@ -2090,8 +2132,36 @@ Support: +91 9786452563`;
                             <div className="bg-white p-2.5 rounded-xl border border-slate-200/80 shadow-2xs flex items-center justify-between text-xs">
                               <div>
                                 <span className="text-[10px] text-slate-400 uppercase font-bold block">Tolls & Parking</span>
-                                <div className="flex gap-2 text-[11px] mt-0.5">
-                                  {t.tollAmount > 0 && <span className="text-amber-800 font-semibold font-mono">Toll: ₹{t.tollAmount.toLocaleString('en-IN')}</span>}
+                                <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] mt-0.5">
+                                  {t.expenseBreakdown?.nhTollAmount > 0 && (
+                                    <span className="text-amber-800 font-semibold font-mono">NH Toll: ₹{t.expenseBreakdown.nhTollAmount.toLocaleString('en-IN')}</span>
+                                  )}
+                                  {t.expenseBreakdown?.expresswayTollAmount > 0 && (
+                                    <span className="text-amber-800 font-semibold font-mono">Exp Toll: ₹{t.expenseBreakdown.expresswayTollAmount.toLocaleString('en-IN')}</span>
+                                  )}
+                                  {t.expenseBreakdown?.airportFeeAmount > 0 && (
+                                    <span className="text-sky-800 font-semibold font-mono">Airport Fee: ₹{t.expenseBreakdown.airportFeeAmount.toLocaleString('en-IN')}</span>
+                                  )}
+                                  {t.expenseBreakdown?.airportTollAmount > 0 && (
+                                    <span className="text-sky-800 font-semibold font-mono">Airport Toll: ₹{t.expenseBreakdown.airportTollAmount.toLocaleString('en-IN')}</span>
+                                  )}
+                                  {t.expenseBreakdown?.statePermitAmount > 0 && (
+                                    <span className="text-amber-800 font-semibold font-mono">State Permit: ₹{t.expenseBreakdown.statePermitAmount.toLocaleString('en-IN')}</span>
+                                  )}
+                                  {t.expenseBreakdown?.specialPermitAmount > 0 && (
+                                    <span className="text-amber-800 font-semibold font-mono">Special Permit: ₹{t.expenseBreakdown.specialPermitAmount.toLocaleString('en-IN')}</span>
+                                  )}
+                                  {t.tollAmount > 0 &&
+                                    !(
+                                      t.expenseBreakdown?.nhTollAmount ||
+                                      t.expenseBreakdown?.expresswayTollAmount ||
+                                      t.expenseBreakdown?.airportFeeAmount ||
+                                      t.expenseBreakdown?.airportTollAmount ||
+                                      t.expenseBreakdown?.statePermitAmount ||
+                                      t.expenseBreakdown?.specialPermitAmount
+                                    ) && (
+                                      <span className="text-amber-800 font-semibold font-mono">Toll: ₹{t.tollAmount.toLocaleString('en-IN')}</span>
+                                    )}
                                   {t.parkingAmount > 0 && <span className="text-sky-800 font-semibold font-mono">Park: ₹{t.parkingAmount.toLocaleString('en-IN')}</span>}
                                 </div>
                               </div>
