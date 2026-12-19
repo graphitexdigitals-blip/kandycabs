@@ -1227,7 +1227,7 @@ export default function DriverTripCompleteScreen() {
               ) : (
                 <View style={styles.centerBtnRow}>
                   <Text style={[styles.yellowPrimaryButtonText, styles.yellowPrimaryButtonTextReady]} numberOfLines={1}>
-                    {t('complete_trip.end_trip', 'End Trip')}
+                    {t('complete_trip.end_trip', 'Submit')}
                   </Text>
                   <Ionicons name="arrow-forward" size={19} color="#ffffff" style={{ marginLeft: 8 }} />
                 </View>
