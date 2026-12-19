@@ -10,7 +10,7 @@ import { BookingDetailDrawer } from '@/components/BookingDetailDrawer';
 import { CreateBookingModal } from '@/components/CreateBookingModal';
 import { EditBookingModal } from '@/components/EditBookingModal';
 import { AdminNavbar } from '@/components/AdminNavbar';
-import { parseIntermediateStops, getBookingMetadata, getTripVerificationPhotos, getPhotoGpsLocations, getTripTimingMilestones, isBookingMissed } from '@/lib/bookingHelpers';
+import { parseIntermediateStops, getBookingMetadata, getTripVerificationPhotos, getPhotoGpsLocations, getTripTimingMilestones, isBookingMissed, getDriverCompletionSummary } from '@/lib/bookingHelpers';
 import { useResolvedPhotoAddresses, getResolvedPhotoAddress } from '@/lib/useResolvedPhotoLocations';
 import { resolveImageUrl, handleAdminImageError } from '@/lib/resolveImageUrl';
 import {
@@ -1234,20 +1234,20 @@ export default function AdminBookingsPage() {
               };
 
               const renderFareContent = (isMobileLayout: boolean = false) => {
-                const completedPayload =
-                  (b.tripEvents?.find((e: any) => e.type === 'TRIP_COMPLETED')?.payloadJson as any) || {};
-                const tollAmt = Number(b.tollAmount || completedPayload.tollAmount || 0);
-                const parkingAmt = Number(b.parkingAmount || completedPayload.parkingAmount || 0);
-                const chargingAmt = Number(completedPayload.chargingAmount || 0);
-                const foodAmt = Number(completedPayload.foodCharges || 0);
-                const generalAmt = Number(completedPayload.generalCharges || 0);
-                const extraAddons = tollAmt + parkingAmt + chargingAmt + foodAmt + generalAmt;
-                const customerFare = Number(b.estimatedFare || 0) + extraAddons;
+                const comp = getDriverCompletionSummary(b);
+                const extraAddons = comp.totalExtras;
+                const customerFare = comp.exactGrandTotal;
                 const savedVendorCost = Number(b.driverPayeeAmount || 0);
                 const distanceKm = Number(b.distanceKm || 0);
                 const autoVendorCost = distanceKm > 0 ? Math.round(distanceKm * 10 + Number(b.driverAllowance ?? 300)) : null;
                 const vendorCost = savedVendorCost > 0 ? savedVendorCost : autoVendorCost;
                 const netMargin = vendorCost !== null ? Number(b.estimatedFare || 0) - vendorCost : null;
+                const completionPayToneClass =
+                  comp.paymentTone === 'emerald'
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : comp.paymentTone === 'sky'
+                    ? 'bg-sky-50 text-sky-800 border-sky-200'
+                    : 'bg-amber-50 text-amber-800 border-amber-200';
 
                 return (
                   <div className={`flex flex-col ${isMobileLayout ? 'items-end text-right' : 'xl:items-end xl:text-right'}`}>
@@ -1257,24 +1257,37 @@ export default function AdminBookingsPage() {
                     <span className="text-[10px] font-bold text-slate-400 block -mt-0.5">
                       Customer Pays
                     </span>
-                    {extraAddons > 0 && (() => {
-                      const extraParts: string[] = [];
-                      if (Number(completedPayload.nhTollAmount || 0) > 0) extraParts.push(`NH Toll: ₹${completedPayload.nhTollAmount}`);
-                      if (Number(completedPayload.expresswayTollAmount || 0) > 0) extraParts.push(`Expressway Toll: ₹${completedPayload.expresswayTollAmount}`);
-                      if (parkingAmt > 0) extraParts.push(`Parking: ₹${parkingAmt}`);
-                      if (Number(completedPayload.airportFeeAmount || 0) > 0) extraParts.push(`Airport Fee: ₹${completedPayload.airportFeeAmount}`);
-                      if (Number(completedPayload.airportTollAmount || 0) > 0) extraParts.push(`Airport Toll: ₹${completedPayload.airportTollAmount}`);
-                      if (Number(completedPayload.statePermitAmount || 0) > 0) extraParts.push(`State Permit: ₹${completedPayload.statePermitAmount}`);
-                      if (Number(completedPayload.specialPermitAmount || 0) > 0) extraParts.push(`Special Permit: ₹${completedPayload.specialPermitAmount}`);
-                      return (
+
+                    {comp.isCompleted && (comp.startOdometer !== null || comp.finalOdometer !== null) && (
+                      <span className="text-[10px] font-mono font-semibold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 mt-0.5 inline-block">
+                        Odo: {comp.startOdometer ?? '—'} → {comp.finalOdometer ?? '—'} km
+                        {comp.actualDistanceKm !== null ? ` (${comp.actualDistanceKm} km)` : ''}
+                      </span>
+                    )}
+
+                    {comp.isCompleted && (comp.extraKmCharge > 0 || comp.extraHourCharge > 0) && (
+                      <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200 mt-0.5 inline-block">
+                        {comp.extraKmCharge > 0 ? `+${comp.extraKm} Extra km (₹${comp.extraKmCharge})` : ''}
+                        {comp.extraKmCharge > 0 && comp.extraHourCharge > 0 ? ' • ' : ''}
+                        {comp.extraHourCharge > 0 ? `+${comp.extraHours} Extra hr (₹${comp.extraHourCharge})` : ''}
+                      </span>
+                    )}
+
+                    {extraAddons > 0 && (
+                      <div className={`mt-0.5 flex flex-col gap-0.5 ${isMobileLayout ? 'items-end' : 'xl:items-end'}`}>
                         <span
-                          title={extraParts.length > 0 ? extraParts.join(' • ') : undefined}
-                          className="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 mt-0.5 inline-block"
+                          title={comp.expenseItems.map((e) => `${e.label}: ₹${e.amount}`).join(' • ') || undefined}
+                          className="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 inline-block"
                         >
                           incl. +₹{extraAddons.toLocaleString('en-IN')} Driver Extras
                         </span>
-                      );
-                    })()}
+                        {comp.expenseItems.length > 0 && (
+                          <span className="text-[10px] font-semibold text-slate-600 max-w-[210px] leading-snug">
+                            {comp.expenseItems.map((e) => `${e.shortLabel}: ₹${e.amount}`).join(' • ')}
+                          </span>
+                        )}
+                      </div>
+                    )}
 
                     {/* Driver Cost & Net Profit Margin Badge */}
                     {vendorCost !== null ? (
@@ -1301,6 +1314,12 @@ export default function AdminBookingsPage() {
                     ) : (
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 mt-1">
                         Adv: ₹{Number(b.advanceAmount || 0).toFixed(2)} (Advance Pending)
+                      </span>
+                    )}
+
+                    {comp.isCompleted && (
+                      <span className={`inline-flex items-center gap-1 text-[10.5px] font-extrabold px-2 py-0.5 rounded border mt-1 ${completionPayToneClass}`}>
+                        {comp.paymentBadgeShort}
                       </span>
                     )}
 
@@ -2073,6 +2092,76 @@ export default function AdminBookingsPage() {
                   </div>
                 </div>
               </div>
+                );
+              })()}
+
+              {/* Driver Trip Completion, Additional Expenses & Payment Summary */}
+              {(() => {
+                const comp = getDriverCompletionSummary(galleryBooking);
+                if (!comp.isCompleted) return null;
+                const badgeCls =
+                  comp.paymentTone === 'emerald'
+                    ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                    : comp.paymentTone === 'sky'
+                    ? 'bg-sky-100 text-sky-900 border-sky-300'
+                    : 'bg-amber-100 text-amber-900 border-amber-300';
+
+                return (
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 sm:p-4 space-y-2.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
+                      <span className="font-extrabold text-slate-900 uppercase tracking-wider text-[11px]">
+                        Trip Completion, Expenses & Payment Summary
+                      </span>
+                      <span className={`px-2 py-0.5 rounded-md border text-[10.5px] font-black uppercase ${badgeCls}`}>
+                        {comp.paymentBadgeLabel}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                      <div className="bg-white rounded-lg p-2 border border-slate-200">
+                        <span className="text-[10px] text-slate-500 font-semibold block">Actual Distance</span>
+                        <span className="font-mono font-bold text-slate-900">
+                          {comp.actualDistanceKm !== null ? `${comp.actualDistanceKm} KM` : 'N/A'}
+                        </span>
+                      </div>
+                      <div className="bg-white rounded-lg p-2 border border-slate-200">
+                        <span className="text-[10px] text-slate-500 font-semibold block">Waiting Time</span>
+                        <span className="font-mono font-bold text-slate-900">
+                          {comp.waitingMinutes > 0 ? `${comp.waitingMinutes} mins` : '0 mins'}
+                        </span>
+                      </div>
+                      <div className="bg-white rounded-lg p-2 border border-slate-200">
+                        <span className="text-[10px] text-slate-500 font-semibold block">Driver Extras</span>
+                        <span className="font-mono font-bold text-amber-800">
+                          +₹{comp.totalExtras.toFixed(2)}
+                        </span>
+                      </div>
+                      <div className="bg-white rounded-lg p-2 border border-slate-200">
+                        <span className="text-[10px] text-slate-500 font-semibold block">Final Trip Total</span>
+                        <span className="font-mono font-extrabold text-slate-900">
+                          ₹{comp.exactGrandTotal.toFixed(2)}
+                        </span>
+                      </div>
+                    </div>
+
+                    {comp.expenseItems.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {comp.expenseItems.map((item) => (
+                          <span
+                            key={item.key}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-slate-200 text-[11px] font-semibold text-slate-800"
+                          >
+                            <span>{item.label}:</span>
+                            <span className="font-mono font-bold text-amber-800">₹{item.amount.toFixed(2)}</span>
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-[11px] text-slate-500 block">
+                        No additional toll, airport, parking, or permit charges entered.
+                      </span>
+                    )}
+                  </div>
                 );
               })()}
             </div>

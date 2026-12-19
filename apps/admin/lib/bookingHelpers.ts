@@ -868,3 +868,298 @@ export function isBookingMissed(b: any): boolean {
   if (isNaN(d.getTime())) return false;
   return d.getTime() < Date.now();
 }
+
+export interface DriverExpenseLine {
+  key: string;
+  label: string;
+  shortLabel: string;
+  amount: number;
+}
+
+export interface DriverCompletionSummary {
+  isCompleted: boolean;
+  startOdometer: number | null;
+  finalOdometer: number | null;
+  bookedDistanceKm: number;
+  actualDistanceKm: number | null;
+  extraKm: number;
+  extraKmRate: number;
+  extraKmCharge: number;
+  packageHours: number;
+  extraHours: number;
+  extraHourRate: number;
+  extraHourCharge: number;
+  waitingMinutes: number;
+  baseBookedFare: number;
+  finalTripFare: number;
+  expenseItems: DriverExpenseLine[];
+  tollAmount: number;
+  parkingAmount: number;
+  chargingAmount: number;
+  foodAmount: number;
+  generalAmount: number;
+  totalExtras: number;
+  advancePaid: number;
+  isAdvancePaid: boolean;
+  baseBalance: number;
+  finalBalanceAmount: number;
+  exactGrandTotal: number;
+  paymentMethod: string | null;
+  isPayLater: boolean;
+  isBalancePaid: boolean;
+  paymentBadgeLabel: string;
+  paymentBadgeShort: string;
+  paymentTone: 'emerald' | 'sky' | 'amber' | 'slate';
+  actualDropAddress: string | null;
+  completedAt: string | null;
+}
+
+const EXPENSE_FIELD_DEFINITIONS: Array<{
+  key: string;
+  payloadKeys: string[];
+  label: string;
+  shortLabel: string;
+}> = [
+  { key: 'nh_toll', payloadKeys: ['nhTollAmount'], label: 'NH Toll', shortLabel: 'NH Toll' },
+  {
+    key: 'expressway_toll',
+    payloadKeys: ['expresswayTollAmount', 'niceRoadTollAmount'],
+    label: 'Expressway Toll',
+    shortLabel: 'Exp Toll',
+  },
+  { key: 'parking', payloadKeys: ['parkingAmount'], label: 'Parking', shortLabel: 'Parking' },
+  { key: 'airport_fee', payloadKeys: ['airportFeeAmount'], label: 'Airport Fee', shortLabel: 'Airport Fee' },
+  { key: 'airport_toll', payloadKeys: ['airportTollAmount'], label: 'Airport Toll', shortLabel: 'Airport Toll' },
+  { key: 'state_permit', payloadKeys: ['statePermitAmount'], label: 'State Permit', shortLabel: 'State Permit' },
+  { key: 'special_permit', payloadKeys: ['specialPermitAmount'], label: 'Special Permit', shortLabel: 'Special Permit' },
+  { key: 'charging', payloadKeys: ['chargingAmount'], label: 'EV Charging', shortLabel: 'Charging' },
+  { key: 'food', payloadKeys: ['foodAmount', 'foodCharges'], label: 'Food / Refreshment', shortLabel: 'Food' },
+  { key: 'general', payloadKeys: ['generalAmount', 'generalCharges'], label: 'Other Charges', shortLabel: 'Other' },
+];
+
+/**
+ * Extracts all driver-entered trip completion metrics, itemized additional expenses,
+ * and final customer payment settlement state from a booking record.
+ */
+export function getDriverCompletionSummary(booking: any): DriverCompletionSummary {
+  const events: any[] = Array.isArray(booking?.tripEvents) ? booking.tripEvents : [];
+  const completeEvent = events.find((e) => e?.type === 'TRIP_COMPLETED');
+  const payLaterEvent = events.find(
+    (e) => e?.type === 'CUSTOMER_PAY_LATER' || e?.type === 'CUSTOMER_PAY_LATER_REVERTED'
+  );
+  const completedPayload =
+    (typeof completeEvent?.payloadJson === 'string'
+      ? safeJsonParse(completeEvent.payloadJson)
+      : completeEvent?.payloadJson) || {};
+  const payLaterPayload =
+    (payLaterEvent?.type === 'CUSTOMER_PAY_LATER'
+      ? typeof payLaterEvent.payloadJson === 'string'
+        ? safeJsonParse(payLaterEvent.payloadJson)
+        : payLaterEvent.payloadJson
+      : null) || {};
+  const waitEvent = events.find((e) => e?.type === 'WAITING_RECORDED');
+  const waitPayload =
+    (typeof waitEvent?.payloadJson === 'string'
+      ? safeJsonParse(waitEvent.payloadJson)
+      : waitEvent?.payloadJson) || {};
+
+  const isCompleted = booking?.status === 'TRIP_COMPLETED' || Boolean(completeEvent);
+
+  const startOdoRaw = booking?.startingOdometer ?? completedPayload.startOdometer;
+  const finalOdoRaw = booking?.finalOdometer ?? completedPayload.finalOdometer;
+  const startOdometer =
+    startOdoRaw !== null && startOdoRaw !== undefined && !isNaN(Number(startOdoRaw))
+      ? Number(startOdoRaw)
+      : null;
+  const finalOdometer =
+    finalOdoRaw !== null && finalOdoRaw !== undefined && !isNaN(Number(finalOdoRaw))
+      ? Number(finalOdoRaw)
+      : null;
+
+  const bookedDistanceKm = Number(completedPayload.bookedDistanceKm ?? booking?.distanceKm ?? 0);
+  const rawActualDist = booking?.actualDistanceKm ?? completedPayload.actualDistanceKm;
+  const actualDistanceKm =
+    rawActualDist !== null && rawActualDist !== undefined && !isNaN(Number(rawActualDist))
+      ? Number(rawActualDist)
+      : startOdometer !== null && finalOdometer !== null && finalOdometer >= startOdometer
+      ? Math.round((finalOdometer - startOdometer) * 10) / 10
+      : null;
+
+  const extraKm = Number(completedPayload.extraKm || 0);
+  const extraKmRate = Number(completedPayload.extraKmRate || 0);
+  const extraKmCharge = Number(completedPayload.extraKmCharge || 0);
+  const packageHours = Number(completedPayload.packageHours || 0);
+  const extraHours = Number(completedPayload.extraHours || 0);
+  const extraHourRate = Number(completedPayload.extraHourRate || 0);
+  const extraHourCharge = Number(completedPayload.extraHourCharge || 0);
+  const waitingMinutes = Number(
+    completedPayload.waitingMinutes ?? waitPayload.waitingMinutes ?? 0
+  );
+
+  const finalTripFare = Number(completedPayload.finalTripFare ?? booking?.estimatedFare ?? 0);
+  const baseBookedFare = Number(completedPayload.baseBookedFare || finalTripFare);
+
+  const tollAmount = Number(booking?.tollAmount ?? completedPayload.tollAmount ?? 0);
+  const parkingAmount = Number(booking?.parkingAmount ?? completedPayload.parkingAmount ?? 0);
+  const chargingAmount = Number(completedPayload.chargingAmount || 0);
+  const foodAmount = Number(completedPayload.foodAmount ?? completedPayload.foodCharges ?? 0);
+  const generalAmount = Number(completedPayload.generalAmount ?? completedPayload.generalCharges ?? 0);
+
+  const expenseItems: DriverExpenseLine[] = [];
+  for (const def of EXPENSE_FIELD_DEFINITIONS) {
+    let val = 0;
+    if (def.key === 'parking') {
+      val = parkingAmount;
+    } else {
+      for (const pk of def.payloadKeys) {
+        const candidate = Number(completedPayload[pk] ?? payLaterPayload[pk] ?? 0);
+        if (candidate > 0) {
+          val = candidate;
+          break;
+        }
+      }
+    }
+    if (val > 0) {
+      expenseItems.push({
+        key: def.key,
+        label: def.label,
+        shortLabel: def.shortLabel,
+        amount: val,
+      });
+    }
+  }
+
+  // Fallback to addedExpenses array when itemized keys aren't populated yet
+  if (expenseItems.length === 0 && Array.isArray(completedPayload.addedExpenses)) {
+    for (const item of completedPayload.addedExpenses) {
+      const amt = Number(item?.amount || 0);
+      if (amt > 0) {
+        expenseItems.push({
+          key: String(item.type || item.id || item.title || 'extra'),
+          label: String(item.title || 'Trip Expense'),
+          shortLabel: String(item.title || 'Expense'),
+          amount: amt,
+        });
+      }
+    }
+  }
+
+  const tollKeySet = new Set([
+    'nh_toll',
+    'expressway_toll',
+    'airport_fee',
+    'airport_toll',
+    'state_permit',
+    'special_permit',
+  ]);
+  const itemizedTollSum = expenseItems
+    .filter((i) => tollKeySet.has(i.key))
+    .reduce((sum, i) => sum + i.amount, 0);
+  const leftoverToll = Math.max(0, Math.round((tollAmount - itemizedTollSum) * 100) / 100);
+  if (leftoverToll > 0) {
+    expenseItems.push({
+      key: 'toll_gate',
+      label: itemizedTollSum > 0 ? 'Other Toll Charges' : 'Toll Gate Charges',
+      shortLabel: 'Toll',
+      amount: leftoverToll,
+    });
+  }
+
+  const summedItemsTotal = expenseItems.reduce((sum, i) => sum + i.amount, 0);
+  const rawTotals = tollAmount + parkingAmount + chargingAmount + foodAmount + generalAmount;
+  const totalExtras =
+    Math.max(
+      summedItemsTotal,
+      rawTotals,
+      Number(completedPayload.totalExtraCharges || 0)
+    ) || 0;
+
+  const isAdvancePaid = booking?.advancePaymentStatus === 'PAID';
+  const advancePaid = isAdvancePaid ? Number(booking?.advanceAmount || 0) : 0;
+  const baseBalance = Math.max(0, Math.round(finalTripFare - advancePaid));
+  const finalBalanceAmount = baseBalance + totalExtras;
+  const exactGrandTotal = finalTripFare + totalExtras;
+
+  const balancePayment = Array.isArray(booking?.payments)
+    ? booking.payments.find((p: any) => p?.type === 'BALANCE')
+    : null;
+  const isPayLater =
+    Boolean(booking?.isPayLater) ||
+    Boolean(booking?.customerPaysLater) ||
+    payLaterEvent?.type === 'CUSTOMER_PAY_LATER' ||
+    completedPayload.isPayLater === true ||
+    completedPayload.paymentMethod === 'PAY_LATER';
+  const paymentMethod: string | null =
+    balancePayment?.paymentMethod || completedPayload.paymentMethod || null;
+  const isBalancePaid =
+    booking?.balancePaymentStatus === 'PAID' || balancePayment?.status === 'PAID';
+
+  let paymentBadgeLabel = 'Balance Pending';
+  let paymentBadgeShort = 'Balance Pending';
+  let paymentTone: 'emerald' | 'sky' | 'amber' | 'slate' = 'amber';
+
+  if (isPayLater && !isBalancePaid) {
+    paymentBadgeLabel = `Pay Later — Balance Pending (₹${finalBalanceAmount.toLocaleString('en-IN')})`;
+    paymentBadgeShort = `Pay Later: ₹${finalBalanceAmount.toLocaleString('en-IN')} Due`;
+    paymentTone = 'amber';
+  } else if (isCompleted && finalBalanceAmount === 0 && isAdvancePaid) {
+    paymentBadgeLabel = `Full Payment Paid (₹${exactGrandTotal.toLocaleString('en-IN')})`;
+    paymentBadgeShort = 'Full Pay ✓';
+    paymentTone = 'emerald';
+  } else if (paymentMethod === 'CASH') {
+    paymentBadgeLabel = `Paid Cash to Driver (₹${finalBalanceAmount.toLocaleString('en-IN')})`;
+    paymentBadgeShort = `Paid Cash ₹${finalBalanceAmount.toLocaleString('en-IN')}`;
+    paymentTone = 'emerald';
+  } else if (paymentMethod === 'UPI_QR' || paymentMethod === 'RAZORPAY' || paymentMethod === 'NET_BANKING') {
+    const label = paymentMethod === 'UPI_QR' ? 'Paid via UPI QR' : `Paid via ${paymentMethod}`;
+    paymentBadgeLabel = `${label} (₹${finalBalanceAmount.toLocaleString('en-IN')})`;
+    paymentBadgeShort = `${paymentMethod === 'UPI_QR' ? 'UPI Paid' : 'Full Paid'} ₹${finalBalanceAmount.toLocaleString('en-IN')}`;
+    paymentTone = 'sky';
+  } else if (isBalancePaid) {
+    paymentBadgeLabel = isPayLater
+      ? `Admin Collected Balance (₹${finalBalanceAmount.toLocaleString('en-IN')})`
+      : `Full Trip Payment Paid (₹${exactGrandTotal.toLocaleString('en-IN')})`;
+    paymentBadgeShort = 'Full Paid ✓';
+    paymentTone = 'emerald';
+  } else {
+    paymentTone = isCompleted ? 'amber' : 'slate';
+  }
+
+  return {
+    isCompleted,
+    startOdometer,
+    finalOdometer,
+    bookedDistanceKm,
+    actualDistanceKm,
+    extraKm,
+    extraKmRate,
+    extraKmCharge,
+    packageHours,
+    extraHours,
+    extraHourRate,
+    extraHourCharge,
+    waitingMinutes,
+    baseBookedFare,
+    finalTripFare,
+    expenseItems,
+    tollAmount,
+    parkingAmount,
+    chargingAmount,
+    foodAmount,
+    generalAmount,
+    totalExtras,
+    advancePaid,
+    isAdvancePaid,
+    baseBalance,
+    finalBalanceAmount,
+    exactGrandTotal,
+    paymentMethod,
+    isPayLater,
+    isBalancePaid,
+    paymentBadgeLabel,
+    paymentBadgeShort,
+    paymentTone,
+    actualDropAddress: booking?.actualDropAddress || completedPayload.actualDropAddress || null,
+    completedAt: booking?.actualCompletedAt || completedPayload.timestamp || null,
+  };
+}

@@ -136,8 +136,14 @@ export async function GET(req: NextRequest) {
         actualDropLng: true,
         actualCompletedAt: true,
         distanceKm: true,
+        actualDistanceKm: true,
         estimatedFare: true,
         advanceAmount: true,
+        advancePaymentStatus: true,
+        balanceAmount: true,
+        balancePaymentStatus: true,
+        tollAmount: true,
+        parkingAmount: true,
         driverPayeeAmount: true,
         driverAllowance: true,
         scheduledAt: true,
@@ -175,6 +181,10 @@ export async function GET(req: NextRequest) {
           select: { id: true, type: true, payloadJson: true, createdAt: true },
           orderBy: { createdAt: 'desc' },
         },
+        payments: {
+          select: { id: true, type: true, amount: true, paymentMethod: true, status: true, verifiedAt: true },
+          orderBy: { verifiedAt: 'desc' },
+        },
         dispatches: {
           select: {
             id: true,
@@ -200,6 +210,10 @@ export async function GET(req: NextRequest) {
     // Format lightweight image paths (AWS S3 presigned URLs / legacy Storage URLs / local paths)
     const bookings = await Promise.all(
       rawBookings.map(async (b) => {
+        const payLaterEvent = b.tripEvents?.find(
+          (e: any) => e.type === 'CUSTOMER_PAY_LATER' || e.type === 'CUSTOMER_PAY_LATER_REVERTED'
+        );
+        const isPayLater = payLaterEvent ? payLaterEvent.type === 'CUSTOMER_PAY_LATER' : false;
         const [startOdo, finalOdo, inspPhotos] = await Promise.all([
           resolveImageUrlAsync(b.startingOdometerImagePath),
           resolveImageUrlAsync(b.finalOdometerImagePath),
@@ -209,6 +223,8 @@ export async function GET(req: NextRequest) {
         ]);
         return {
           ...b,
+          isPayLater,
+          customerPaysLater: isPayLater,
           customerPhoneReleased: isBookingPhoneReleased(b),
           startingOdometerImagePath: startOdo || null,
           finalOdometerImagePath: finalOdo || null,

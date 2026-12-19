@@ -13,6 +13,7 @@ import {
   getTripTimingMilestones,
   formatPickupDateTime,
   isBookingMissed,
+  getDriverCompletionSummary,
 } from '@/lib/bookingHelpers';
 import { resolveImageUrl, handleAdminImageError } from '@/lib/resolveImageUrl';
 import {
@@ -1964,6 +1965,100 @@ export function BookingDetailDrawer({
                   )}
                 </div>
               </div>
+
+              {/* Driver Trip Completion Summary (Visible once trip is completed) */}
+              {(() => {
+                const comp = getDriverCompletionSummary(booking);
+                if (!comp.isCompleted) return null;
+                const badgeToneClass =
+                  comp.paymentTone === 'emerald'
+                    ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                    : comp.paymentTone === 'sky'
+                    ? 'bg-sky-100 text-sky-900 border-sky-300'
+                    : comp.paymentTone === 'amber'
+                    ? 'bg-amber-100 text-amber-900 border-amber-300'
+                    : 'bg-slate-100 text-slate-800 border-slate-300';
+
+                return (
+                  <div className="mt-2 bg-white rounded-xl border border-emerald-200 p-3 space-y-2.5 shadow-2xs text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                      <span className="font-extrabold text-emerald-900 uppercase tracking-wider text-[11px]">
+                        Driver Trip Completion Summary
+                      </span>
+                      <span className={`px-2 py-0.5 rounded-md border text-[10.5px] font-black uppercase tracking-wide ${badgeToneClass}`}>
+                        {comp.paymentBadgeLabel}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                      <div className="bg-slate-50 rounded-lg p-2 border border-slate-200/80">
+                        <span className="text-[10px] text-slate-500 font-semibold block">Start → Final Odo</span>
+                        <span className="font-mono font-bold text-slate-900">
+                          {comp.startOdometer ?? 'N/A'} → {comp.finalOdometer ?? 'N/A'} KM
+                        </span>
+                      </div>
+                      <div className="bg-slate-50 rounded-lg p-2 border border-slate-200/80">
+                        <span className="text-[10px] text-slate-500 font-semibold block">Actual Distance</span>
+                        <span className="font-mono font-bold text-slate-900">
+                          {comp.actualDistanceKm !== null ? `${comp.actualDistanceKm} KM` : 'N/A'}
+                          {comp.bookedDistanceKm > 0 ? ` / ${comp.bookedDistanceKm} KM` : ''}
+                        </span>
+                      </div>
+                      <div className="bg-slate-50 rounded-lg p-2 border border-slate-200/80">
+                        <span className="text-[10px] text-slate-500 font-semibold block">Extra KM / Hours</span>
+                        <span className="font-mono font-bold text-indigo-800">
+                          {comp.extraKmCharge > 0
+                            ? `+${comp.extraKm} km (₹${comp.extraKmCharge})`
+                            : comp.extraHourCharge > 0
+                            ? `+${comp.extraHours} hr (₹${comp.extraHourCharge})`
+                            : 'Within Limit'}
+                        </span>
+                      </div>
+                      <div className="bg-slate-50 rounded-lg p-2 border border-slate-200/80">
+                        <span className="text-[10px] text-slate-500 font-semibold block">Customer Waiting</span>
+                        <span className="font-mono font-bold text-slate-900">
+                          {comp.waitingMinutes > 0 ? `${comp.waitingMinutes} mins` : '0 mins'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="bg-slate-50 rounded-lg p-2.5 border border-slate-200/80 space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10.5px] font-bold text-slate-600 uppercase">
+                          Driver-Entered Additional Expenses
+                        </span>
+                        <span className="font-mono font-extrabold text-amber-800">
+                          +₹{comp.totalExtras.toFixed(2)}
+                        </span>
+                      </div>
+                      {comp.expenseItems.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {comp.expenseItems.map((item) => (
+                            <span
+                              key={item.key}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-slate-200 text-[11px] font-semibold text-slate-800"
+                            >
+                              <span>{item.label}:</span>
+                              <span className="font-mono font-bold text-amber-800">₹{item.amount.toFixed(2)}</span>
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-[11px] text-slate-500 block">
+                          No additional toll, airport, parking, or permit charges entered.
+                        </span>
+                      )}
+                    </div>
+
+                    {comp.actualDropAddress && (
+                      <div className="text-[11px] text-slate-600 flex items-start gap-1.5">
+                        <span className="font-bold text-slate-700 shrink-0">Drop Point:</span>
+                        <span className="text-slate-800">{comp.actualDropAddress}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Financial Overview */}
@@ -1971,35 +2066,20 @@ export function BookingDetailDrawer({
               const fMeta = getBookingMetadata(booking);
               const createdEvent = booking.tripEvents?.find((e: any) => e.type === 'BOOKING_CREATED');
               const createdPayload = (createdEvent?.payloadJson as any) || {};
-              const completeEvent = booking.tripEvents?.find((e: any) => e.type === 'TRIP_COMPLETED');
-              const completedPayload = (completeEvent?.payloadJson as any) || {};
-              const tollAmt = Number(booking.tollAmount || completedPayload.tollAmount || 0);
-              const nhTollAmt = Number(completedPayload.nhTollAmount || 0);
-              const expresswayTollAmt = Number(completedPayload.expresswayTollAmount || 0);
-              const airportFeeAmt = Number(completedPayload.airportFeeAmount || 0);
-              const airportTollAmt = Number(completedPayload.airportTollAmount || 0);
-              const statePermitAmt = Number(completedPayload.statePermitAmount || 0);
-              const specialPermitAmt = Number(completedPayload.specialPermitAmount || 0);
-              const itemizedTollTotal =
-                nhTollAmt + expresswayTollAmt + airportFeeAmt + airportTollAmt + statePermitAmt + specialPermitAmt;
-              const unitemizedTollAmt = Math.max(0, Math.round((tollAmt - itemizedTollTotal) * 100) / 100);
-              const parkingAmt = Number(booking.parkingAmount || completedPayload.parkingAmount || 0);
-              const chargingAmt = Number(completedPayload.chargingAmount || 0);
-              const foodAmt = Number(completedPayload.foodCharges || completedPayload.foodAmount || 0);
-              const generalAmt = Number(completedPayload.generalCharges || completedPayload.generalAmount || 0);
-              const extraAddons = tollAmt + parkingAmt + chargingAmt + foodAmt + generalAmt;
-              const finalTotalFare = Number(booking.estimatedFare || 0) + extraAddons;
-              const finalBalanceToBill = Number(booking.balanceAmount || 0) + extraAddons;
-              const extraHoursCount = Number(completedPayload.extraHours || 0);
-              const extraHourRateAmt = Number(completedPayload.extraHourRate || 0);
-              const extraHourChargeAmt = Number(completedPayload.extraHourCharge || 0);
-              const extraKmCount = Number(completedPayload.extraKm || 0);
-              const extraKmRateAmt = Number(completedPayload.extraKmRate || 0);
-              const extraKmChargeAmt = Number(completedPayload.extraKmCharge || 0);
-              const baseBookedTotal = Number(completedPayload.baseBookedFare || 0);
+              const comp = getDriverCompletionSummary(booking);
+              const extraAddons = comp.totalExtras;
+              const finalTotalFare = comp.exactGrandTotal;
+              const finalBalanceToBill = comp.finalBalanceAmount;
+              const extraHoursCount = comp.extraHours;
+              const extraHourRateAmt = comp.extraHourRate;
+              const extraHourChargeAmt = comp.extraHourCharge;
+              const extraKmCount = comp.extraKm;
+              const extraKmRateAmt = comp.extraKmRate;
+              const extraKmChargeAmt = comp.extraKmCharge;
+              const baseBookedTotal = comp.baseBookedFare;
               const isLocalBooking = String(booking.tripType || '').toUpperCase() === 'LOCAL';
               const pkgHoursLabel = Number(
-                completedPayload.packageHours ||
+                comp.packageHours ||
                   createdPayload.packageHours ||
                   createdPayload.localHours ||
                   (isLocalBooking
@@ -2132,78 +2212,16 @@ export function BookingDetailDrawer({
                     <span>Base Balance (75%):</span>
                     <span className="font-bold">₹{Number(booking.balanceAmount).toFixed(2)} ({booking.balancePaymentStatus})</span>
                   </div>
-                  {extraAddons > 0 && (
+                  {(extraAddons > 0 || comp.isCompleted) && (
                     <div className="pt-1.5 border-t border-slate-200 space-y-1">
-                      {nhTollAmt > 0 && (
-                        <div className="flex justify-between text-amber-700">
-                          <span>NH Toll (Driver Added):</span>
-                          <span className="font-bold">+₹{nhTollAmt.toFixed(2)}</span>
+                      {comp.expenseItems.map((item) => (
+                        <div key={item.key} className="flex justify-between text-amber-700">
+                          <span>{item.label} (Driver Added):</span>
+                          <span className="font-bold">+₹{item.amount.toFixed(2)}</span>
                         </div>
-                      )}
-                      {expresswayTollAmt > 0 && (
-                        <div className="flex justify-between text-amber-700">
-                          <span>Expressway Toll (Driver Added):</span>
-                          <span className="font-bold">+₹{expresswayTollAmt.toFixed(2)}</span>
-                        </div>
-                      )}
-                      {airportFeeAmt > 0 && (
-                        <div className="flex justify-between text-sky-700">
-                          <span>Airport Fee (Driver Added):</span>
-                          <span className="font-bold">+₹{airportFeeAmt.toFixed(2)}</span>
-                        </div>
-                      )}
-                      {airportTollAmt > 0 && (
-                        <div className="flex justify-between text-sky-700">
-                          <span>Airport Toll (Driver Added):</span>
-                          <span className="font-bold">+₹{airportTollAmt.toFixed(2)}</span>
-                        </div>
-                      )}
-                      {statePermitAmt > 0 && (
-                        <div className="flex justify-between text-amber-700">
-                          <span>State Permit (Driver Added):</span>
-                          <span className="font-bold">+₹{statePermitAmt.toFixed(2)}</span>
-                        </div>
-                      )}
-                      {specialPermitAmt > 0 && (
-                        <div className="flex justify-between text-amber-700">
-                          <span>Special Permit (Driver Added):</span>
-                          <span className="font-bold">+₹{specialPermitAmt.toFixed(2)}</span>
-                        </div>
-                      )}
-                      {(itemizedTollTotal === 0 ? tollAmt > 0 : unitemizedTollAmt > 0) && (
-                        <div className="flex justify-between text-amber-700">
-                          <span>Toll Gate Charges (Driver Added):</span>
-                          <span className="font-bold">
-                            +₹{(itemizedTollTotal === 0 ? tollAmt : unitemizedTollAmt).toFixed(2)}
-                          </span>
-                        </div>
-                      )}
-                      {parkingAmt > 0 && (
-                        <div className="flex justify-between text-blue-700">
-                          <span>Parking Charges (Driver Added):</span>
-                          <span className="font-bold">+₹{parkingAmt.toFixed(2)}</span>
-                        </div>
-                      )}
-                      {chargingAmt > 0 && (
-                        <div className="flex justify-between text-emerald-700">
-                          <span>EV Charging Charges (Driver Added):</span>
-                          <span className="font-bold">+₹{chargingAmt.toFixed(2)}</span>
-                        </div>
-                      )}
-                      {foodAmt > 0 && (
-                        <div className="flex justify-between text-orange-700">
-                          <span>Food / Refreshment Charges (Driver Added):</span>
-                          <span className="font-bold">+₹{foodAmt.toFixed(2)}</span>
-                        </div>
-                      )}
-                      {generalAmt > 0 && (
-                        <div className="flex justify-between text-purple-700">
-                          <span>Other Additional Charges (Driver Added):</span>
-                          <span className="font-bold">+₹{generalAmt.toFixed(2)}</span>
-                        </div>
-                      )}
+                      ))}
                       <div className="flex justify-between text-slate-900 font-bold pt-1 border-t border-slate-200">
-                        <span>Exact Trip Total (incl. Driver Charges):</span>
+                        <span>Exact Trip Total{extraAddons > 0 ? ' (incl. Driver Charges)' : ''}:</span>
                         <span>₹{finalTotalFare.toFixed(2)}</span>
                       </div>
                       <div className="flex justify-between text-indigo-900 font-bold">
@@ -2213,20 +2231,17 @@ export function BookingDetailDrawer({
                     </div>
                   )}
 
-                  {/* Trip Completion Payment Method Badge (Admin UPI QR vs Cash Collected vs Pay Later) */}
+                  {/* Trip Completion Payment Method Badge (Admin UPI QR vs Cash Collected vs Full Paid vs Pay Later) */}
                   {(() => {
-                    const completeEvent = booking.tripEvents?.find((e: any) => e.type === 'TRIP_COMPLETED');
-                    const balancePayment = booking.payments?.find((p: any) => p.type === 'BALANCE');
-                    const method = balancePayment?.paymentMethod || completeEvent?.payloadJson?.paymentMethod;
-                    const hasPayLater = isPayLater || method === 'PAY_LATER';
-                    const isUpi = method === 'UPI_QR';
+                    const hasPayLater = comp.isPayLater;
+                    const isUpi = comp.paymentMethod === 'UPI_QR' || comp.paymentMethod === 'RAZORPAY' || comp.paymentMethod === 'NET_BANKING';
 
-                    if (!method && !hasPayLater) return null;
+                    if (!comp.paymentMethod && !hasPayLater && !comp.isCompleted) return null;
 
                     return (
                       <div className="space-y-2 mt-2">
                         <div className={`p-2 rounded-lg border flex items-center justify-between text-xs font-bold ${
-                          hasPayLater
+                          hasPayLater && !comp.isBalancePaid
                             ? 'bg-amber-50 text-amber-950 border-amber-200'
                             : isUpi
                             ? 'bg-sky-50 text-sky-950 border-sky-200'
@@ -2237,13 +2252,13 @@ export function BookingDetailDrawer({
                             <span>Balance Collection:</span>
                           </span>
                           <span className={`px-2 py-0.5 rounded-md border text-[10.5px] font-black uppercase tracking-wide ${
-                            hasPayLater
+                            hasPayLater && !comp.isBalancePaid
                               ? 'bg-amber-100 text-amber-900 border-amber-300'
                               : isUpi
                               ? 'bg-sky-100 text-sky-900 border-sky-300'
                               : 'bg-emerald-100 text-emerald-900 border-emerald-300'
                           }`}>
-                            {hasPayLater ? 'Customer Pays Later (Admin Pending)' : isUpi ? 'Admin UPI QR (Direct)' : 'Cash Collected by Driver'}
+                            {comp.paymentBadgeLabel}
                           </span>
                         </div>
 
@@ -2258,7 +2273,7 @@ export function BookingDetailDrawer({
                                 </span>
                               </div>
                               <p className="text-[11px] text-amber-800 mt-0.5">
-                                Driver collected ₹0. Remaining balance to collect from passenger: <strong className="text-amber-950 font-black">₹{Number(booking.balanceAmount).toLocaleString('en-IN')}</strong>
+                                Driver collected ₹0. Remaining balance to collect from passenger: <strong className="text-amber-950 font-black">₹{finalBalanceToBill.toLocaleString('en-IN')}</strong>
                               </p>
                             </div>
                             <button
@@ -2315,29 +2330,36 @@ export function BookingDetailDrawer({
               </div>
 
               {/* Profit & Commercials Quick Summary Bar */}
-              <div className="grid grid-cols-3 gap-2 bg-white p-2.5 rounded-lg border border-indigo-100 text-center shadow-2xs">
-                <div>
-                  <span className="text-[10px] text-slate-500 font-bold block uppercase">Customer Total</span>
-                  <span className="text-xs sm:text-sm font-extrabold text-slate-900 font-mono">
-                    ₹{Number(booking.estimatedFare || 0).toFixed(2)}
-                  </span>
-                </div>
-                <div className="border-x border-slate-100">
-                  <span className="text-[10px] text-indigo-600 font-bold block uppercase">Vendor Cost</span>
-                  <span className="text-xs sm:text-sm font-extrabold text-indigo-700 font-mono">
-                    ₹{Number(driverPayeeVal || 0).toFixed(2)}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[10px] text-emerald-600 font-bold block uppercase">Net Profit Margin</span>
-                  <span className={`text-xs sm:text-sm font-extrabold font-mono ${
-                    (Number(booking.estimatedFare || 0) - Number(driverPayeeVal || 0)) >= 0 ? 'text-emerald-700' : 'text-rose-600'
-                  }`}>
-                    {((Number(booking.estimatedFare || 0) - Number(driverPayeeVal || 0)) >= 0 ? '+' : '')}
-                    ₹{(Number(booking.estimatedFare || 0) - Number(driverPayeeVal || 0)).toFixed(2)}
-                  </span>
-                </div>
-              </div>
+              {(() => {
+                const commercialsComp = getDriverCompletionSummary(booking);
+                const customerGrandTotal = commercialsComp.exactGrandTotal;
+                const marginVsVendor = customerGrandTotal - Number(driverPayeeVal || 0);
+                return (
+                  <div className="grid grid-cols-3 gap-2 bg-white p-2.5 rounded-lg border border-indigo-100 text-center shadow-2xs">
+                    <div>
+                      <span className="text-[10px] text-slate-500 font-bold block uppercase">Customer Total</span>
+                      <span className="text-xs sm:text-sm font-extrabold text-slate-900 font-mono">
+                        ₹{customerGrandTotal.toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="border-x border-slate-100">
+                      <span className="text-[10px] text-indigo-600 font-bold block uppercase">Vendor Cost</span>
+                      <span className="text-xs sm:text-sm font-extrabold text-indigo-700 font-mono">
+                        ₹{Number(driverPayeeVal || 0).toFixed(2)}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-emerald-600 font-bold block uppercase">Net Profit Margin</span>
+                      <span className={`text-xs sm:text-sm font-extrabold font-mono ${
+                        marginVsVendor >= 0 ? 'text-emerald-700' : 'text-rose-600'
+                      }`}>
+                        {marginVsVendor >= 0 ? '+' : ''}
+                        ₹{marginVsVendor.toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Commercial Inputs */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
