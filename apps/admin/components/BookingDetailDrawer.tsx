@@ -66,7 +66,6 @@ export function BookingDetailDrawer({
   const [kmRateVal, setKmRateVal] = useState<string>('13');
   const [extraKmRateVal, setExtraKmRateVal] = useState<string>('13');
   const [vehicleLabelVal, setVehicleLabelVal] = useState<string>('Sedan - Toyota Etios');
-  const [copiedVendorText, setCopiedVendorText] = useState<boolean>(false);
   const [savingDriverPay, setSavingDriverPay] = useState<boolean>(false);
   const [approvingFleet, setApprovingFleet] = useState<boolean>(false);
   const [cancellingBooking, setCancellingBooking] = useState<boolean>(false);
@@ -211,109 +210,6 @@ export function BookingDetailDrawer({
     } finally {
       setSavingDriverPay(false);
     }
-  };
-
-  const buildVendorTripDetails = () => {
-    if (!booking) return '';
-    const rawVal = booking.scheduledAt || booking.createdAt;
-    let cleanStr = typeof rawVal === 'string' ? rawVal : (rawVal ? new Date(rawVal).toISOString() : new Date().toISOString());
-    cleanStr = cleanStr.replace(/^00(\d{2})/, (_, yy) => `20${yy}`);
-    cleanStr = cleanStr.replace(/^(\d{1,3})-/, (_, y) => `${String(Number(y) < 100 ? 2000 + Number(y) : Number(y)).padStart(4, '0')}-`);
-    const d = new Date(cleanStr);
-    if (d.getFullYear() < 100) d.setFullYear(2000 + d.getFullYear());
-
-    const getOrdinal = (n: number) => {
-      const s = ['th', 'st', 'nd', 'rd'];
-      const v = n % 100;
-      return n + (s[(v - 20) % 10] || s[v] || s[0]);
-    };
-
-    const dayOrdinal = getOrdinal(d.getDate());
-    const monthShort = d.toLocaleDateString('en-US', { month: 'short' });
-    const weekdayShort = d.toLocaleDateString('en-US', { weekday: 'short' });
-    const year = d.getFullYear();
-    const pickupDateFormatted = `${dayOrdinal} ${monthShort}, ${weekdayShort} ${year}`;
-
-    // Pickup time
-    const minutes = d.getMinutes();
-    const hours = d.getHours();
-    const ampm = hours >= 12 ? 'PM' : 'AM';
-    const displayHours = hours % 12 || 12;
-    const pickupTimeFormatted = minutes === 0 ? `${displayHours} ${ampm}` : `${displayHours}:${minutes.toString().padStart(2, '0')} ${ampm}`;
-
-    // Reporting time: 15 mins before
-    const repDate = new Date(d.getTime() - 15 * 60 * 1000);
-    const repMinutes = repDate.getMinutes();
-    const repHours = repDate.getHours();
-    const repAmpm = repHours >= 12 ? 'PM' : 'AM';
-    const repDisplayHours = repHours % 12 || 12;
-    const reportingTimeFormatted = repMinutes === 0 ? `${repDisplayHours} ${repAmpm}` : `${repDisplayHours}:${repMinutes.toString().padStart(2, '0')} ${repAmpm}`;
-
-    const pickupCity = booking.pickupAddress?.split(',')[0]?.trim() || 'Mangaluru';
-    const dropCity = booking.dropAddress?.split(',')[0]?.trim() || 'Bengaluru';
-    const tripTypeWord = booking.tripType === 'ROUND_TRIP' ? 'round trip' : 'one way';
-    const distanceKm = Math.round(Number(booking.distanceKm) || 0);
-    const kmRate = parseFloat(kmRateVal) || 13;
-    const extraRate = parseFloat(extraKmRateVal) || 13;
-    const driverBata = Math.round(parseFloat(driverAllowanceVal) || 300);
-    const parsedVendor = parseFloat(driverPayeeVal);
-    const vendorCost = !isNaN(parsedVendor) && parsedVendor > 0
-      ? Math.round(parsedVendor)
-      : Math.round(distanceKm * kmRate + driverBata);
-
-    return `TRIP DETAILS 
-
-${pickupCity} to ${dropCity} ${tripTypeWord} drop 
-Km limit: ${distanceKm} Kms
-Pick-up date: ${pickupDateFormatted} 
-Pick-up time: ${pickupTimeFormatted} 
-Reporting time: ${reportingTimeFormatted}
-
-Vehicle Type: ${vehicleLabelVal || 'Sedan - Toyota Etios'}
-
-VENDOR COST ₹${vendorCost} 
-
-Inclusions:
-- Km Price: ₹${kmRate}/ Km
-- Driver Bata: ₹${driverBata}
-
-Exclusions (If applicable):
-- Km Price: ₹${extraRate}/Km after ${distanceKm} Kms
-- Toll
-- Parking`;
-  };
-
-  const handleCopyVendorTripDetails = async () => {
-    const text = buildVendorTripDetails();
-    if (!text) return;
-    try {
-      if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(text);
-      } else {
-        const textarea = document.createElement('textarea');
-        textarea.value = text;
-        document.body.appendChild(textarea);
-        textarea.select();
-        document.execCommand('copy');
-        document.body.removeChild(textarea);
-      }
-      setCopiedVendorText(true);
-      setTimeout(() => setCopiedVendorText(false), 2500);
-    } catch (e) {
-      console.error('Failed to copy vendor text:', e);
-    }
-  };
-
-  const handleWhatsAppVendor = () => {
-    const text = buildVendorTripDetails();
-    if (!text) return;
-    const rawPhone = assignedDriver?.user?.phone || '';
-    const cleanPhone = rawPhone.replace(/\D/g, '');
-    const phoneParam = cleanPhone.length >= 10 ? (cleanPhone.startsWith('91') ? cleanPhone : `91${cleanPhone.slice(-10)}`) : '';
-    const url = phoneParam
-      ? `https://wa.me/${phoneParam}?text=${encodeURIComponent(text)}`
-      : `https://wa.me/?text=${encodeURIComponent(text)}`;
-    window.open(url, '_blank');
   };
 
   const handleApproveFleet = async () => {
@@ -2607,40 +2503,6 @@ Exclusions (If applicable):
                   <IconCash className="w-3.5 h-3.5" />
                   <span>{savingDriverPay ? 'Saving Vendor Cost...' : `Update Vendor Cost (₹${driverPayeeVal || '0'})`}</span>
                 </button>
-              </div>
-
-              {/* Vendor Trip Details Dispatch Template Card */}
-              <div className="mt-3 p-3 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-2">
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-800">
-                    Vendor WhatsApp / SMS Dispatch Format
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={handleCopyVendorTripDetails}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 shadow-2xs ${
-                        copiedVendorText
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-slate-800 hover:bg-slate-900 text-white'
-                      }`}
-                    >
-                      <span>{copiedVendorText ? 'Copied to Clipboard!' : 'Copy Vendor Trip Details'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleWhatsAppVendor}
-                      className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition flex items-center gap-1.5 shadow-2xs"
-                    >
-                      <span>WhatsApp</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Preformatted Text Preview Box */}
-                <pre className="p-3 bg-slate-900 text-emerald-400 font-mono text-[11px] rounded-lg whitespace-pre-wrap leading-relaxed overflow-x-auto border border-slate-800 select-all">
-                  {buildVendorTripDetails()}
-                </pre>
               </div>
             </div>
 
