@@ -400,20 +400,17 @@ export async function GET(req: NextRequest) {
       totalCashCollected = Number(totalCashCollected.toFixed(2));
       driverPendingTransfer = Number(driverPendingTransfer.toFixed(2));
 
-      // Exact same formula as Driver App:
+      // Signed wallet balance (preserves negative/minus balances when payouts exceed adjusted earnings):
       // (Trip Earnings + Security Deposit) - Payouts Settled - Fines - Cash Collected - Pending Transfers
-      const availableBalance = Math.max(
-        0,
-        Number(
-          (
-            grossTripEarnings +
-            securityDepositHeld -
-            settledPayouts -
-            totalFines -
-            totalCashCollected -
-            driverPendingTransfer
-          ).toFixed(2)
-        )
+      const availableBalance = Number(
+        (
+          grossTripEarnings +
+          securityDepositHeld -
+          settledPayouts -
+          totalFines -
+          totalCashCollected -
+          driverPendingTransfer
+        ).toFixed(2)
       );
 
       totalFleetWalletBalance = Number((totalFleetWalletBalance + availableBalance).toFixed(2));

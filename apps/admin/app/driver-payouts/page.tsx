@@ -620,6 +620,7 @@ export default function DriverPayoutsPage() {
                   <tbody className="divide-y divide-slate-100">
                     {filteredDrivers.map((d) => {
                       const hasPayableBalance = d.availableBalance > 0;
+                      const isNegativeBalance = d.availableBalance < 0;
                       return (
                         <tr key={d.id} className="hover:bg-slate-50/70 transition">
                           {/* Driver Name & Phone */}
@@ -710,12 +711,22 @@ export default function DriverPayoutsPage() {
                             <div className="space-y-0.5">
                               <div
                                 className={`text-base font-black ${
-                                  hasPayableBalance ? 'text-emerald-700' : 'text-slate-400'
+                                  isNegativeBalance
+                                    ? 'text-rose-600'
+                                    : hasPayableBalance
+                                    ? 'text-emerald-700'
+                                    : 'text-slate-400'
                                 }`}
                               >
-                                ₹{d.availableBalance.toLocaleString('en-IN')}
+                                {isNegativeBalance
+                                  ? `-₹${Math.abs(d.availableBalance).toLocaleString('en-IN')}`
+                                  : `₹${d.availableBalance.toLocaleString('en-IN')}`}
                               </div>
-                              {hasPayableBalance ? (
+                              {isNegativeBalance ? (
+                                <span className="inline-block px-1.5 py-0.5 rounded text-[9.5px] font-black uppercase bg-rose-50 text-rose-700 border border-rose-200">
+                                  Minus Deficit
+                                </span>
+                              ) : hasPayableBalance ? (
                                 <span className="inline-block px-1.5 py-0.5 rounded text-[9.5px] font-black uppercase bg-emerald-50 text-emerald-800 border border-emerald-200">
                                   Payable
                                 </span>
@@ -829,9 +840,16 @@ export default function DriverPayoutsPage() {
                   </span>
                 </div>
 
-                <div className="text-3xl sm:text-4xl font-black tracking-tight text-white">
-                  ₹{Number(ledgerData?.summary?.availableBalance ?? currentLedgerDriver.availableBalance ?? 0).toLocaleString('en-IN')}
-                </div>
+                {(() => {
+                  const ledgerBal = Number(ledgerData?.summary?.availableBalance ?? currentLedgerDriver.availableBalance ?? 0);
+                  return (
+                    <div className={`text-3xl sm:text-4xl font-black tracking-tight ${ledgerBal < 0 ? 'text-rose-400' : 'text-white'}`}>
+                      {ledgerBal < 0
+                        ? `-₹${Math.abs(ledgerBal).toLocaleString('en-IN')}`
+                        : `₹${ledgerBal.toLocaleString('en-IN')}`}
+                    </div>
+                  );
+                })()}
 
                 {/* In-flight pending transfer banner */}
                 {(currentLedgerDriver.pendingTransferAmount && currentLedgerDriver.pendingTransferAmount > 0) || (ledgerData?.summary?.pendingTransferAmount && ledgerData?.summary?.pendingTransferAmount > 0) ? (

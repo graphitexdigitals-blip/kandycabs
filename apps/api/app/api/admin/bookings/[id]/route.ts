@@ -6,6 +6,8 @@ import { resolveImageUrlAsync } from '@/lib/resolveImageUrl';
 import { isBookingPhoneReleased } from '@/lib/phoneRelease';
 import { geocodeAddressServer, resolveStopsCoordinates } from '@/lib/geocode';
 import { triggerExotelVoiceReminder } from '@/lib/exotel-voice';
+import { resolveBookingDriverTariff } from '@/lib/driver-pricing';
+import { computeDriverWalletState, freezeDriverPriorSettledPayout } from '@/lib/driver-wallet';
 
 export const dynamic = 'force-dynamic';
 
@@ -89,12 +91,16 @@ export async function GET(
     );
     const isPayLater = payLaterEvent ? payLaterEvent.type === 'CUSTOMER_PAY_LATER' : false;
 
-    const [startOdo, finalOdo, inspPhotos] = await Promise.all([
+    const [startOdo, finalOdo, inspPhotos, driverTariff, driverWalletState] = await Promise.all([
       resolveImageUrlAsync(booking.startingOdometerImagePath),
       resolveImageUrlAsync(booking.finalOdometerImagePath),
       Array.isArray(booking.vehicleInspectionPhotos)
         ? Promise.all(booking.vehicleInspectionPhotos.map((p) => resolveImageUrlAsync(p)))
         : Promise.resolve([] as string[]),
+      resolveBookingDriverTariff(booking).catch(() => null),
+      booking.assignedDriverId
+        ? computeDriverWalletState(booking.assignedDriverId).catch(() => null)
+        : Promise.resolve(null),
     ]);
 
     const formattedBooking = {
@@ -111,6 +117,8 @@ export async function GET(
       {
         success: true,
         booking: formattedBooking,
+        driverTariff,
+        driverWalletState,
         auditLogs,
       },
       {
@@ -148,6 +156,7 @@ export async function PATCH(
       driverAllowance,
       driverPayeeAmount,
       driverPaymentStatus,
+      allowPostWithdrawalAdjustment,
       advancePaymentStatus,
       advanceAmount,
       pickupAddress,
@@ -188,12 +197,63 @@ export async function PATCH(
       );
     }
 
+    const oldPayee = Number(currentBooking.driverPayeeAmount ?? 0);
+    const oldAllowance = Number(currentBooking.driverAllowance ?? 0);
+    const nextPayee =
+      driverPayeeAmount !== undefined
+        ? Math.max(0, parseFloat(String(driverPayeeAmount)) || 0)
+        : oldPayee;
+    const nextAllowance =
+      driverAllowance !== undefined
+        ? Math.max(0, parseFloat(String(driverAllowance)) || 0)
+        : oldAllowance;
+    const payoutDelta = Number(((nextPayee + nextAllowance) - (oldPayee + oldAllowance)).toFixed(2));
+    const isPayoutAmountChanged =
+      (driverPayeeAmount !== undefined && Math.abs(nextPayee - oldPayee) > 0.01) ||
+      (driverAllowance !== undefined && Math.abs(nextAllowance - oldAllowance) > 0.01);
+
+    let walletBefore: Awaited<ReturnType<typeof computeDriverWalletState>> = null;
+    if (isPayoutAmountChanged && currentBooking.assignedDriverId) {
+      walletBefore = await computeDriverWalletState(currentBooking.assignedDriverId).catch(() => null);
+      if (walletBefore?.isFullAmountWithdrawn && !allowPostWithdrawalAdjustment) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: 'FULL_AMOUNT_WITHDRAWN',
+            message:
+              'Full amount already withdrawn by driver — unable to update driver payout.',
+            walletState: walletBefore,
+            proposedDelta: payoutDelta,
+            projectedRawWithdrawableBalance: Number(
+              (walletBefore.rawWithdrawableBalance + payoutDelta).toFixed(2)
+            ),
+            projectedRawNetBalance: Number(
+              (walletBefore.rawNetBalance + payoutDelta).toFixed(2)
+            ),
+          },
+          { status: 400 }
+        );
+      }
+      if (
+        allowPostWithdrawalAdjustment &&
+        walletBefore &&
+        !walletBefore.hasExplicitWithdrawalRecords &&
+        walletBefore.tripsSettledSum > 0
+      ) {
+        await freezeDriverPriorSettledPayout(
+          currentBooking.assignedDriverId,
+          walletBefore.tripsSettledSum,
+          currentBooking.humanReadableRef
+        );
+      }
+    }
+
     const dataToUpdate: any = {};
     if (driverAllowance !== undefined) {
-      dataToUpdate.driverAllowance = parseFloat(String(driverAllowance)) || 0;
+      dataToUpdate.driverAllowance = nextAllowance;
     }
     if (driverPayeeAmount !== undefined) {
-      dataToUpdate.driverPayeeAmount = parseFloat(String(driverPayeeAmount)) || 0;
+      dataToUpdate.driverPayeeAmount = nextPayee;
     }
     if (driverPaymentStatus !== undefined) {
       dataToUpdate.driverPaymentStatus = driverPaymentStatus;
@@ -439,6 +499,8 @@ export async function PATCH(
             ? 'ADMIN_BOOKING_EDITED'
             : isAdvanceStatusChanged
             ? 'ADMIN_UPDATE_ADVANCE_PAYMENT'
+            : allowPostWithdrawalAdjustment && isPayoutAmountChanged
+            ? 'ADMIN_POST_WITHDRAWAL_ADJUSTMENT'
             : 'ADMIN_UPDATE_DRIVER_PAYMENT',
           entityType: 'Booking',
           entityId: id,
@@ -446,6 +508,8 @@ export async function PATCH(
             ? `Admin edited trip details for ${b.humanReadableRef}`
             : isAdvanceStatusChanged
             ? `Admin changed advance payment status to ${advancePaymentStatus} (₹${b.advanceAmount})`
+            : allowPostWithdrawalAdjustment && isPayoutAmountChanged
+            ? `Post-withdrawal driver payout adjustment: Vendor=₹${nextPayee}, Bata=₹${nextAllowance} (Delta ${payoutDelta >= 0 ? '+' : ''}₹${payoutDelta})`
             : `Admin updated driver payment: Allowance=₹${driverAllowance ?? 'unchanged'}, Payee=₹${driverPayeeAmount ?? 'unchanged'}, Status=${driverPaymentStatus ?? 'unchanged'}`,
         },
       });
@@ -460,11 +524,18 @@ export async function PATCH(
       }).catch(() => {});
     }
 
+    const walletAfter =
+      isPayoutAmountChanged && currentBooking.assignedDriverId
+        ? await computeDriverWalletState(currentBooking.assignedDriverId).catch(() => null)
+        : null;
+
     return NextResponse.json(
       {
         success: true,
         message: 'Booking details updated successfully',
         booking: updatedBooking,
+        walletState: walletAfter,
+        payoutDelta: isPayoutAmountChanged ? payoutDelta : 0,
       },
       { status: 200 }
     );

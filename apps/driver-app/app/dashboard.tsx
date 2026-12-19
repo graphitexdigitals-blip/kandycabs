@@ -3348,10 +3348,18 @@ export default function DriverDashboardScreen() {
                 const isCompleted = trip.status === 'TRIP_COMPLETED';
                 const isCancelled = trip.status === 'CANCELLED';
                 const isMissed = trip.status === 'MISSED' || trip.isMissed;
+                const hasExplicitEarnings =
+                  trip.totalEarnings !== undefined && trip.totalEarnings !== null
+                    ? true
+                    : (trip.driverPayeeAmount !== undefined && trip.driverPayeeAmount !== null) ||
+                      (trip.driverAllowance !== undefined && trip.driverAllowance !== null);
                 const vendorCost = Math.round(
-                  Number(trip.driverPayeeAmount || 0) > 0
-                    ? Number(trip.driverPayeeAmount)
-                    : (Number(trip.distanceKm || 0) * 10 + (Number(trip.driverAllowance) || 300))
+                  hasExplicitEarnings
+                    ? Number(
+                        trip.totalEarnings ??
+                          Number(trip.driverPayeeAmount || 0) + Number(trip.driverAllowance || 0)
+                      )
+                    : Number(trip.distanceKm || 0) * 10 + 300
                 );
 
                 return (

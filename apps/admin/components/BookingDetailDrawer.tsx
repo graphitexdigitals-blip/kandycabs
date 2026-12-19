@@ -61,12 +61,21 @@ export function BookingDetailDrawer({
   const [togglingPhone, setTogglingPhone] = useState(false);
   const [isPhoneReleased, setIsPhoneReleased] = useState<boolean>(false);
   const [driverLocationName, setDriverLocationName] = useState<string>('');
-  const [driverAllowanceVal, setDriverAllowanceVal] = useState<string>('300');
-  const [driverPayeeVal, setDriverPayeeVal] = useState<string>('4850');
+  const [driverAllowanceVal, setDriverAllowanceVal] = useState<string>('0');
+  const [driverPayeeVal, setDriverPayeeVal] = useState<string>('0');
   const [driverPayStatus, setDriverPayStatus] = useState<string>('PENDING');
   const [kmRateVal, setKmRateVal] = useState<string>('13');
-  const [extraKmRateVal, setExtraKmRateVal] = useState<string>('13');
-  const [vehicleLabelVal, setVehicleLabelVal] = useState<string>('Sedan - Toyota Etios');
+  const [packageBaseVal, setPackageBaseVal] = useState<string>('1000');
+  const [extraKmRateVal, setExtraKmRateVal] = useState<string>('15');
+  const [extraHrRateVal, setExtraHrRateVal] = useState<string>('150');
+  const [nightChargeVal, setNightChargeVal] = useState<string>('0');
+  const [driverPayError, setDriverPayError] = useState<string | null>(null);
+  const [driverPayNotice, setDriverPayNotice] = useState<string | null>(null);
+  const [postWithdrawalPrompt, setPostWithdrawalPrompt] = useState<{
+    message: string;
+    proposedDelta: number;
+    projectedRawWithdrawableBalance: number;
+  } | null>(null);
   const [savingDriverPay, setSavingDriverPay] = useState<boolean>(false);
   const [approvingFleet, setApprovingFleet] = useState<boolean>(false);
   const [cancellingBooking, setCancellingBooking] = useState<boolean>(false);
@@ -123,11 +132,38 @@ export function BookingDetailDrawer({
         const json = await resDetail.json();
         setData(json);
         const b = json.booking;
+        const tariff = json.driverTariff;
+        const logs = Array.isArray(json.auditLogs) ? json.auditLogs : [];
+        const hasAdminPayoutEdit = logs.some(
+          (l: any) =>
+            l.action === 'ADMIN_UPDATE_DRIVER_PAYMENT' ||
+            l.action === 'ADMIN_POST_WITHDRAWAL_ADJUSTMENT'
+        );
+
         if (b) {
           setIsPhoneReleased(Boolean(b.customerPhoneReleased));
+          setDriverPayError(null);
+          setPostWithdrawalPrompt(null);
+
+          // Always populate editable Pricing & Tariffs rate fields from live Pricing & Tariffs
+          if (tariff) {
+            setKmRateVal(String(tariff.driverBaseRatePerKm ?? 13));
+            setPackageBaseVal(String(tariff.driverPackageBasePrice ?? 1000));
+            setExtraKmRateVal(String(tariff.driverExtraKmRate ?? 15));
+            setExtraHrRateVal(String(tariff.driverExtraHourRate ?? 150));
+            setNightChargeVal(String(tariff.appliedNightCharge ?? 0));
+          } else {
+            setKmRateVal('13');
+            setExtraKmRateVal('15');
+            setExtraHrRateVal('150');
+            setNightChargeVal('0');
+          }
+
           let bata = 0;
           if (b.driverAllowance !== undefined && b.driverAllowance !== null && !isNaN(Number(b.driverAllowance))) {
             bata = Number(b.driverAllowance);
+          } else if (tariff) {
+            bata = Number(tariff.computedDriverAllowance || 0);
           } else {
             const policy = calculateTripChauffeurAllowance({
               tripType: b.tripType,
@@ -139,17 +175,17 @@ export function BookingDetailDrawer({
           }
           setDriverAllowanceVal(String(bata));
 
-          // Automatically calculate vendor cost based on distance if not explicitly set
           const distance = Number(b.distanceKm) || 0;
-          const autoComputed = Math.round(distance * 13 + bata);
-          const savedVendor = Number(b.driverPayeeAmount || 0);
-          const initialVendor = savedVendor > 0 ? savedVendor : autoComputed;
+          const fallbackComputed = Math.round(distance * 13);
+          const autoTariffVendor = tariff ? Number(tariff.computedVendorCost || 0) : fallbackComputed;
+          const hasSavedVendor =
+            b.driverPayeeAmount !== undefined &&
+            b.driverPayeeAmount !== null &&
+            (hasAdminPayoutEdit || Number(b.driverPayeeAmount) > 0);
+          const initialVendor = hasSavedVendor ? Number(b.driverPayeeAmount) : autoTariffVendor;
 
           setDriverPayeeVal(String(initialVendor));
           setDriverPayStatus(b.driverPaymentStatus || 'PENDING');
-          const vCat = b.vehicle?.category || 'Sedan';
-          const vModel = b.vehicle?.plateNumber ? `Toyota Etios (${b.vehicle.plateNumber})` : 'Toyota Etios';
-          setVehicleLabelVal(`${vCat} - ${vModel}`);
         }
         const drv = json.booking?.assignedDriver;
         if (drv?.currentLat && drv?.currentLng) {
@@ -189,25 +225,105 @@ export function BookingDetailDrawer({
     }
   };
 
-  const handleSaveDriverPayment = async () => {
+  const computeVendorFromRates = (overrides?: {
+    pkgBase?: string;
+    kmRate?: string;
+    extraKmRate?: string;
+    extraHrRate?: string;
+    nightCharge?: string;
+  }) => {
+    const tariff = data?.driverTariff;
+    const isLocalTrip = Boolean(tariff?.isLocal || String(booking?.tripType || '').toUpperCase() === 'LOCAL');
+    const pkgBaseNum = Math.max(0, parseFloat(overrides?.pkgBase ?? packageBaseVal) || 0);
+    const kmRateNum = Math.max(0, parseFloat(overrides?.kmRate ?? kmRateVal) || 0);
+    const exKmRateNum = Math.max(0, parseFloat(overrides?.extraKmRate ?? extraKmRateVal) || 0);
+    const exHrRateNum = Math.max(0, parseFloat(overrides?.extraHrRate ?? extraHrRateVal) || 0);
+    const nightNum = Math.max(0, parseFloat(overrides?.nightCharge ?? nightChargeVal) || 0);
+
+    const extraKm = Number(tariff?.extraKm || 0);
+    const extraHrs = Number(tariff?.extraHours || 0);
+
+    if (isLocalTrip) {
+      return Math.round(pkgBaseNum + extraKm * exKmRateNum + extraHrs * exHrRateNum + nightNum);
+    }
+    const baseKm =
+      extraKm > 0
+        ? Number(tariff?.includedKm || 0)
+        : Number(tariff?.billableKm || booking?.distanceKm || 0);
+    return Math.round(baseKm * kmRateNum + extraKm * exKmRateNum + nightNum);
+  };
+
+  const handleApplyLiveTariff = () => {
+    const tariff = data?.driverTariff;
+    if (!tariff) return;
+    setKmRateVal(String(tariff.driverBaseRatePerKm ?? 13));
+    setPackageBaseVal(String(tariff.driverPackageBasePrice ?? 1000));
+    setExtraKmRateVal(String(tariff.driverExtraKmRate ?? 15));
+    setExtraHrRateVal(String(tariff.driverExtraHourRate ?? 150));
+    setNightChargeVal(String(tariff.appliedNightCharge ?? 0));
+    setDriverAllowanceVal(String(tariff.computedDriverAllowance ?? 0));
+    setDriverPayeeVal(String(tariff.computedVendorCost ?? 0));
+    setDriverPayError(null);
+    setPostWithdrawalPrompt(null);
+    setDriverPayNotice(
+      `Loaded from Pricing & Tariffs: Vendor ₹${tariff.computedVendorCost} + Bata ₹${tariff.computedDriverAllowance} = ₹${tariff.computedTotalDriverEarning}`
+    );
+  };
+
+  const handleSaveDriverPayment = async (allowPostWithdrawalAdjustment = false) => {
     if (!booking) return;
     setSavingDriverPay(true);
+    setDriverPayError(null);
+    setDriverPayNotice(null);
     try {
+      const nextVendor = Math.max(0, parseFloat(driverPayeeVal) || 0);
+      const nextBata = Math.max(0, parseFloat(driverAllowanceVal) || 0);
       const res = await fetch(`/api/admin/bookings/${booking.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          driverAllowance: parseFloat(driverAllowanceVal) || 0,
-          driverPayeeAmount: parseFloat(driverPayeeVal) || 0,
+          driverAllowance: nextBata,
+          driverPayeeAmount: nextVendor,
           driverPaymentStatus: driverPayStatus,
+          allowPostWithdrawalAdjustment,
         }),
       });
-      if (res.ok) {
-        await fetchDetail(booking.id);
-        onRefresh();
+      const resJson = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (resJson?.code === 'FULL_AMOUNT_WITHDRAWN') {
+          setDriverPayError(resJson.message || 'Full amount already withdrawn by driver — unable to update.');
+          setPostWithdrawalPrompt({
+            message: resJson.message,
+            proposedDelta: Number(resJson.proposedDelta || 0),
+            projectedRawWithdrawableBalance: Number(resJson.projectedRawWithdrawableBalance || 0),
+          });
+        } else {
+          setDriverPayError(resJson?.message || 'Failed to update driver payout details');
+        }
+        return;
       }
-    } catch (err) {
+
+      setPostWithdrawalPrompt(null);
+      const delta = Number(resJson?.payoutDelta || 0);
+      const walletAfter = resJson?.walletState;
+      if (allowPostWithdrawalAdjustment && delta !== 0 && walletAfter) {
+        const bal = Number(walletAfter.rawWithdrawableBalance ?? 0);
+        setDriverPayNotice(
+          delta > 0
+            ? `Updated: +₹${delta.toLocaleString('en-IN')} added to Driver Wallet & My Trips (Wallet: ₹${bal.toLocaleString('en-IN')}).`
+            : `Updated: ₹${Math.abs(delta).toLocaleString('en-IN')} deducted in Driver Wallet & My Trips (Wallet: ${
+                bal < 0 ? `-₹${Math.abs(bal).toLocaleString('en-IN')}` : `₹${bal.toLocaleString('en-IN')}`
+              }).`
+        );
+      } else {
+        setDriverPayNotice('Driver payout updated and synced to Driver Wallet & My Trips.');
+      }
+
+      await fetchDetail(booking.id);
+      onRefresh();
+    } catch (err: any) {
       console.error('Failed to update driver payment details:', err);
+      setDriverPayError(err?.message || 'Network error while updating driver payout');
     } finally {
       setSavingDriverPay(false);
     }
@@ -2311,29 +2427,50 @@ export function BookingDetailDrawer({
 
             {/* Vendor Cost & Trip Commercials Management */}
             <div className="p-3.5 sm:p-4 rounded-xl border border-indigo-200 bg-indigo-50/40 space-y-3 text-xs">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center space-x-1.5">
                   <IconCash className="w-4 h-4 text-indigo-950 shrink-0" />
                   <h4 className="font-extrabold text-indigo-950 uppercase tracking-wider">
                     Vendor Cost & Trip Commercials
                   </h4>
                 </div>
-                <span
-                  className={`px-2 py-0.5 rounded-md text-[11px] font-black border flex items-center gap-1 ${
-                    driverPayStatus === 'PAID'
-                      ? 'bg-emerald-100 text-emerald-800 border-emerald-300 shadow-xs'
-                      : 'bg-amber-100 text-amber-800 border-amber-300 shadow-xs'
-                  }`}
-                >
-                  {driverPayStatus === 'PAID' ? 'PAID (SETTLED)' : 'VENDOR PENDING'}
-                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {data?.driverWalletState && (
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10.5px] font-black border ${
+                        Number(data.driverWalletState.rawWithdrawableBalance) < 0
+                          ? 'bg-rose-100 text-rose-800 border-rose-300'
+                          : data.driverWalletState.isFullAmountWithdrawn
+                          ? 'bg-amber-100 text-amber-800 border-amber-300'
+                          : 'bg-slate-100 text-slate-700 border-slate-200'
+                      }`}
+                    >
+                      Wallet:{' '}
+                      {Number(data.driverWalletState.rawWithdrawableBalance) < 0
+                        ? `-₹${Math.abs(Number(data.driverWalletState.rawWithdrawableBalance)).toLocaleString('en-IN')}`
+                        : `₹${Number(data.driverWalletState.rawWithdrawableBalance).toLocaleString('en-IN')}`}
+                    </span>
+                  )}
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-black border flex items-center gap-1 ${
+                      driverPayStatus === 'PAID'
+                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300 shadow-xs'
+                        : 'bg-amber-100 text-amber-800 border-amber-300 shadow-xs'
+                    }`}
+                  >
+                    {driverPayStatus === 'PAID' ? 'PAID (SETTLED)' : 'VENDOR PENDING'}
+                  </span>
+                </div>
               </div>
 
               {/* Profit & Commercials Quick Summary Bar */}
               {(() => {
                 const commercialsComp = getDriverCompletionSummary(booking);
                 const customerGrandTotal = commercialsComp.exactGrandTotal;
-                const marginVsVendor = customerGrandTotal - Number(driverPayeeVal || 0);
+                const vendorCostNum = Math.max(0, Number(driverPayeeVal || 0));
+                const bataNum = Math.max(0, Number(driverAllowanceVal || 0));
+                const totalDriverEarning = vendorCostNum + bataNum;
+                const marginVsVendor = customerGrandTotal - totalDriverEarning;
                 return (
                   <div className="grid grid-cols-3 gap-2 bg-white p-2.5 rounded-lg border border-indigo-100 text-center shadow-2xs">
                     <div>
@@ -2343,16 +2480,25 @@ export function BookingDetailDrawer({
                       </span>
                     </div>
                     <div className="border-x border-slate-100">
-                      <span className="text-[10px] text-indigo-600 font-bold block uppercase">Vendor Cost</span>
-                      <span className="text-xs sm:text-sm font-extrabold text-indigo-700 font-mono">
-                        ₹{Number(driverPayeeVal || 0).toFixed(2)}
+                      <span className="text-[10px] text-indigo-600 font-bold block uppercase">
+                        Driver Earning
                       </span>
+                      <span className="text-xs sm:text-sm font-extrabold text-indigo-700 font-mono block">
+                        ₹{totalDriverEarning.toFixed(2)}
+                      </span>
+                      {bataNum > 0 && (
+                        <span className="text-[9.5px] font-semibold text-slate-500 block">
+                          ₹{vendorCostNum.toLocaleString('en-IN')} + ₹{bataNum.toLocaleString('en-IN')} bata
+                        </span>
+                      )}
                     </div>
                     <div>
                       <span className="text-[10px] text-emerald-600 font-bold block uppercase">Net Profit Margin</span>
-                      <span className={`text-xs sm:text-sm font-extrabold font-mono ${
-                        marginVsVendor >= 0 ? 'text-emerald-700' : 'text-rose-600'
-                      }`}>
+                      <span
+                        className={`text-xs sm:text-sm font-extrabold font-mono ${
+                          marginVsVendor >= 0 ? 'text-emerald-700' : 'text-rose-600'
+                        }`}
+                      >
                         {marginVsVendor >= 0 ? '+' : ''}
                         ₹{marginVsVendor.toFixed(2)}
                       </span>
@@ -2361,8 +2507,45 @@ export function BookingDetailDrawer({
                 );
               })()}
 
+              {/* Auto-Fetched Pricing & Tariffs Banner */}
+              {data?.driverTariff && (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 bg-white/90 border border-indigo-200 rounded-lg text-[11px]">
+                  <div className="text-slate-700 leading-snug">
+                    <span className="font-extrabold text-indigo-900">Tariff ({data.driverTariff.category} • {data.driverTariff.tripType}): </span>
+                    {data.driverTariff.isLocal ? (
+                      <span>
+                        {data.driverTariff.packageHours}h / {data.driverTariff.includedKm} km Base ₹{data.driverTariff.driverPackageBasePrice}
+                        {' • '}Extra ₹{data.driverTariff.driverExtraKmRate}/km, ₹{data.driverTariff.driverExtraHourRate}/hr
+                      </span>
+                    ) : (
+                      <span>
+                        ₹{data.driverTariff.driverBaseRatePerKm}/km
+                        {' • '}Extra ₹{data.driverTariff.driverExtraKmRate}/km
+                        {data.driverTariff.extraKm > 0 ? ` (${data.driverTariff.extraKm} extra km)` : ''}
+                      </span>
+                    )}
+                    {data.driverTariff.appliedNightCharge > 0 ? ` • Night ₹${data.driverTariff.appliedNightCharge}` : ''}
+                    {` • Policy Bata ₹${data.driverTariff.computedDriverAllowance}`}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleApplyLiveTariff}
+                    className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[10.5px] rounded-md shadow-2xs shrink-0 cursor-pointer"
+                  >
+                    Auto-Fill from Pricing & Tariffs (₹{data.driverTariff.computedTotalDriverEarning})
+                  </button>
+                </div>
+              )}
+
+              {/* Full Withdrawal Warning Banner */}
+              {data?.driverWalletState?.isFullAmountWithdrawn && (
+                <div className="px-3 py-2 bg-amber-50 border border-amber-300 rounded-lg text-[11px] font-semibold text-amber-900">
+                  Full amount already withdrawn by driver (Settled ₹{Number(data.driverWalletState.settledPayouts || 0).toLocaleString('en-IN')}). Standard updates are locked unless confirmed as a post-withdrawal adjustment.
+                </div>
+              )}
+
               {/* Commercial Inputs */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                 {/* Vendor Cost Input */}
                 <div className="col-span-2 sm:col-span-1">
                   <label className="block text-[11px] font-extrabold text-indigo-950 mb-1">
@@ -2373,11 +2556,15 @@ export function BookingDetailDrawer({
                     min="0"
                     step="50"
                     value={driverPayeeVal}
-                    onChange={(e) => setDriverPayeeVal(e.target.value)}
-                    placeholder="e.g. 4850"
+                    onChange={(e) => {
+                      setDriverPayeeVal(e.target.value);
+                      setDriverPayError(null);
+                      setPostWithdrawalPrompt(null);
+                    }}
+                    placeholder="e.g. 1000"
                     className="w-full px-2.5 py-1.5 bg-white border border-indigo-300 rounded-lg font-mono font-bold text-xs text-indigo-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-2xs"
                   />
-                  <span className="text-[9.5px] text-slate-500 mt-0.5 block">Vendor agreed payout</span>
+                  <span className="text-[9.5px] text-slate-500 mt-0.5 block">Base/km + overages + night</span>
                 </div>
 
                 {/* Driver Bata Input */}
@@ -2386,13 +2573,6 @@ export function BookingDetailDrawer({
                     <label className="block text-[11px] font-bold text-slate-700">
                       Driver Bata (₹)
                     </label>
-                    {chauffeurCalc && (
-                      <span className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${
-                        chauffeurCalc.isDayIncluded ? 'text-indigo-700 bg-indigo-50 border border-indigo-200' : 'text-slate-500 bg-slate-100 border border-slate-200'
-                      }`}>
-                        {chauffeurCalc.isDayIncluded ? 'Day Included' : 'No Day Bata'}
-                      </span>
-                    )}
                   </div>
                   <input
                     type="number"
@@ -2400,59 +2580,74 @@ export function BookingDetailDrawer({
                     step="50"
                     value={driverAllowanceVal}
                     onChange={(e) => {
-                      const newBata = e.target.value;
-                      setDriverAllowanceVal(newBata);
-                      const dist = Number(booking.distanceKm) || 0;
-                      const newTotal = Math.round(dist * (parseFloat(kmRateVal) || 13) + (parseFloat(newBata) || 0));
-                      setDriverPayeeVal(String(newTotal));
+                      setDriverAllowanceVal(e.target.value);
+                      setDriverPayError(null);
+                      setPostWithdrawalPrompt(null);
                     }}
-                    placeholder="e.g. 350"
+                    placeholder="e.g. 0"
                     className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-mono text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-bold"
                   />
                   <div className="flex flex-col gap-0.5 mt-1">
                     <span className="text-[9.5px] text-slate-500 leading-tight">
-                      {chauffeurCalc ? `Policy: ${chauffeurCalc.summaryText}` : 'Driver allowance / day'}
+                      Tariff: ₹{data?.driverTariff?.computedDriverAllowance ?? chauffeurCalc?.totalAllowance ?? 0}
                     </span>
-                    {chauffeurCalc && parseFloat(driverAllowanceVal || '0') !== chauffeurCalc.totalAllowance && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDriverAllowanceVal(String(chauffeurCalc.totalAllowance));
-                          const dist = Number(booking.distanceKm) || 0;
-                          const newTotal = Math.round(dist * (parseFloat(kmRateVal) || 13) + chauffeurCalc.totalAllowance);
-                          setDriverPayeeVal(String(newTotal));
-                        }}
-                        className="text-[9.5px] font-bold text-indigo-600 hover:text-indigo-800 underline text-left cursor-pointer"
-                        title="Sync with configured Chauffeur Allowance policy"
-                      >
-                        Reset to Policy (₹{chauffeurCalc.totalAllowance})
-                      </button>
-                    )}
+                    {data?.driverTariff &&
+                      parseFloat(driverAllowanceVal || '0') !== Number(data.driverTariff.computedDriverAllowance) && (
+                        <button
+                          type="button"
+                          onClick={() => setDriverAllowanceVal(String(data.driverTariff.computedDriverAllowance))}
+                          className="text-[9.5px] font-bold text-indigo-600 hover:text-indigo-800 underline text-left cursor-pointer"
+                        >
+                          Reset to Tariff (₹{data.driverTariff.computedDriverAllowance})
+                        </button>
+                      )}
                   </div>
                 </div>
 
-                {/* Base Km Rate */}
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    Km Price (₹/Km)
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    step="0.5"
-                    value={kmRateVal}
-                    onChange={(e) => {
-                      const newRate = e.target.value;
-                      setKmRateVal(newRate);
-                      const dist = Number(booking.distanceKm) || 0;
-                      const newTotal = Math.round(dist * (parseFloat(newRate) || 0) + (parseFloat(driverAllowanceVal) || 0));
-                      setDriverPayeeVal(String(newTotal));
-                    }}
-                    placeholder="e.g. 13"
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-mono text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                  <span className="text-[9.5px] text-slate-500 mt-0.5 block">Base rate inclusion</span>
-                </div>
+                {/* Package Base (LOCAL) OR Km Price (OUTSTATION/AIRPORT) */}
+                {data?.driverTariff?.isLocal ? (
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      {data.driverTariff.packageHours}h Package (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="50"
+                      value={packageBaseVal}
+                      onChange={(e) => {
+                        const nextPkg = e.target.value;
+                        setPackageBaseVal(nextPkg);
+                        setDriverPayeeVal(String(computeVendorFromRates({ pkgBase: nextPkg })));
+                      }}
+                      placeholder="1000"
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-mono text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                    <span className="text-[9.5px] text-slate-500 mt-0.5 block">
+                      Incl. {data.driverTariff.includedKm} km
+                    </span>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Km Price (₹/Km)
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      step="0.5"
+                      value={kmRateVal}
+                      onChange={(e) => {
+                        const newRate = e.target.value;
+                        setKmRateVal(newRate);
+                        setDriverPayeeVal(String(computeVendorFromRates({ kmRate: newRate })));
+                      }}
+                      placeholder="13"
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-mono text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                    <span className="text-[9.5px] text-slate-500 mt-0.5 block">Base rate / km</span>
+                  </div>
+                )}
 
                 {/* Extra Km Price */}
                 <div>
@@ -2461,46 +2656,161 @@ export function BookingDetailDrawer({
                   </label>
                   <input
                     type="number"
-                    min="1"
+                    min="0"
                     step="0.5"
                     value={extraKmRateVal}
-                    onChange={(e) => setExtraKmRateVal(e.target.value)}
-                    placeholder="e.g. 13"
+                    onChange={(e) => {
+                      const nextEx = e.target.value;
+                      setExtraKmRateVal(nextEx);
+                      setDriverPayeeVal(String(computeVendorFromRates({ extraKmRate: nextEx })));
+                    }}
+                    placeholder="15"
                     className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-mono text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
-                  <span className="text-[9.5px] text-slate-500 mt-0.5 block">After limit rate</span>
-                </div>
-              </div>
-
-              {/* Vehicle Type override & Auto Calculate row */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
-                <div className="sm:col-span-2">
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    Vehicle Type Display in Vendor Template
-                  </label>
-                  <input
-                    type="text"
-                    value={vehicleLabelVal}
-                    onChange={(e) => setVehicleLabelVal(e.target.value)}
-                    placeholder="e.g. Sedan - Toyota Etios"
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-semibold"
-                  />
+                  <span className="text-[9.5px] text-slate-500 mt-0.5 block">
+                    {data?.driverTariff?.extraKm > 0 ? `${data.driverTariff.extraKm} extra km` : 'After limit rate'}
+                  </span>
                 </div>
 
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const auto = Math.round((Number(booking.distanceKm) || 0) * (parseFloat(kmRateVal) || 13) + (parseFloat(driverAllowanceVal) || 0));
-                      setDriverPayeeVal(String(auto));
-                    }}
-                    className="w-full px-2.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs rounded-lg transition text-center shadow-2xs cursor-pointer"
-                    title="Calculate: Distance × Km Price + Driver Bata"
-                  >
-                    Compute ({Number(booking.distanceKm || 0)} km × ₹{kmRateVal || 13} + ₹{driverAllowanceVal || 0})
-                  </button>
-                </div>
+                {/* Extra Hour Rate (LOCAL) or Night Charge (Non-LOCAL) */}
+                {data?.driverTariff?.isLocal ? (
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Extra Hr (₹/Hr)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="10"
+                      value={extraHrRateVal}
+                      onChange={(e) => {
+                        const nextHr = e.target.value;
+                        setExtraHrRateVal(nextHr);
+                        setDriverPayeeVal(String(computeVendorFromRates({ extraHrRate: nextHr })));
+                      }}
+                      placeholder="150"
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-mono text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                    <span className="text-[9.5px] text-slate-500 mt-0.5 block">
+                      {data.driverTariff.extraHours > 0 ? `${data.driverTariff.extraHours} extra hr` : 'Per extra hr'}
+                    </span>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Night Charge (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="50"
+                      value={nightChargeVal}
+                      onChange={(e) => {
+                        const nextNight = e.target.value;
+                        setNightChargeVal(nextNight);
+                        setDriverPayeeVal(String(computeVendorFromRates({ nightCharge: nextNight })));
+                      }}
+                      placeholder="0"
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-mono text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                    <span className="text-[9.5px] text-slate-500 mt-0.5 block">
+                      Tariff night: ₹{data?.driverTariff?.configuredNightCharge ?? 0}
+                    </span>
+                  </div>
+                )}
               </div>
+
+              {/* Local Night Charge & Compute Strip */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                {data?.driverTariff?.isLocal && (
+                  <div className="flex items-center gap-2">
+                    <label className="text-[11px] font-bold text-slate-700">Night Charge (₹):</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="50"
+                      value={nightChargeVal}
+                      onChange={(e) => {
+                        const nextNight = e.target.value;
+                        setNightChargeVal(nextNight);
+                        setDriverPayeeVal(String(computeVendorFromRates({ nightCharge: nextNight })));
+                      }}
+                      className="w-24 px-2 py-1 bg-white border border-slate-300 rounded-lg font-mono text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                    <span className="text-[9.5px] text-slate-500">
+                      (Tariff: ₹{data.driverTariff.configuredNightCharge})
+                    </span>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setDriverPayeeVal(String(computeVendorFromRates()))}
+                  className="ml-auto px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs rounded-lg transition text-center shadow-2xs cursor-pointer"
+                >
+                  {data?.driverTariff?.isLocal
+                    ? `Compute Local (₹${packageBaseVal || 0}${
+                        Number(data?.driverTariff?.extraKm || 0) > 0
+                          ? ` + ${data.driverTariff.extraKm}km × ₹${extraKmRateVal}`
+                          : ''
+                      }${
+                        Number(data?.driverTariff?.extraHours || 0) > 0
+                          ? ` + ${data.driverTariff.extraHours}hr × ₹${extraHrRateVal}`
+                          : ''
+                      }${Number(nightChargeVal || 0) > 0 ? ` + ₹${nightChargeVal} night` : ''})`
+                    : `Compute (${Number(data?.driverTariff?.billableKm || booking.distanceKm || 0)} km × ₹${kmRateVal || 13}${
+                        Number(nightChargeVal || 0) > 0 ? ` + ₹${nightChargeVal} night` : ''
+                      })`}
+                </button>
+              </div>
+
+              {/* Error / Post-Withdrawal Adjustment Confirmation Box */}
+              {driverPayError && (
+                <div className="p-3 bg-rose-50 border border-rose-300 rounded-xl space-y-2">
+                  <p className="text-xs font-extrabold text-rose-800">{driverPayError}</p>
+                  {postWithdrawalPrompt && (
+                    <div className="space-y-2">
+                      <p className="text-[11px] font-semibold text-rose-900">
+                        {postWithdrawalPrompt.proposedDelta > 0
+                          ? `If you proceed as a post-withdrawal adjustment, +₹${postWithdrawalPrompt.proposedDelta.toLocaleString('en-IN')} additional amount will be credited to Driver Wallet (projected wallet: ₹${postWithdrawalPrompt.projectedRawWithdrawableBalance.toLocaleString('en-IN')}).`
+                          : postWithdrawalPrompt.proposedDelta < 0
+                          ? `If you proceed as a post-withdrawal adjustment, ₹${Math.abs(postWithdrawalPrompt.proposedDelta).toLocaleString('en-IN')} will be deducted — Driver Wallet will show ${
+                              postWithdrawalPrompt.projectedRawWithdrawableBalance < 0
+                                ? `-₹${Math.abs(postWithdrawalPrompt.projectedRawWithdrawableBalance).toLocaleString('en-IN')}`
+                                : `₹${postWithdrawalPrompt.projectedRawWithdrawableBalance.toLocaleString('en-IN')}`
+                            }.`
+                          : 'Confirm post-withdrawal adjustment to proceed.'}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={savingDriverPay}
+                          onClick={() => handleSaveDriverPayment(true)}
+                          className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-[11px] rounded-lg shadow-2xs cursor-pointer"
+                        >
+                          {savingDriverPay ? 'Applying...' : 'Confirm Post-Withdrawal Adjustment'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPostWithdrawalPrompt(null);
+                            setDriverPayError(null);
+                          }}
+                          className="px-3 py-1.5 bg-white border border-slate-300 text-slate-700 font-bold text-[11px] rounded-lg cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {driverPayNotice && (
+                <div className="px-3 py-2 bg-emerald-50 border border-emerald-300 rounded-lg text-[11px] font-bold text-emerald-800">
+                  {driverPayNotice}
+                </div>
+              )}
 
               {/* Status & Save Button */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-indigo-100">
@@ -2519,11 +2829,18 @@ export function BookingDetailDrawer({
                 <button
                   type="button"
                   disabled={savingDriverPay}
-                  onClick={handleSaveDriverPayment}
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-extrabold text-xs rounded-xl shadow-xs transition flex items-center justify-center space-x-1.5"
+                  onClick={() => handleSaveDriverPayment(false)}
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-extrabold text-xs rounded-xl shadow-xs transition flex items-center justify-center space-x-1.5 cursor-pointer"
                 >
                   <IconCash className="w-3.5 h-3.5" />
-                  <span>{savingDriverPay ? 'Saving Vendor Cost...' : `Update Vendor Cost (₹${driverPayeeVal || '0'})`}</span>
+                  <span>
+                    {savingDriverPay
+                      ? 'Saving Vendor Cost...'
+                      : `Update Driver Payout (₹${(
+                          Math.max(0, Number(driverPayeeVal || 0)) +
+                          Math.max(0, Number(driverAllowanceVal || 0))
+                        ).toLocaleString('en-IN')})`}
+                  </span>
                 </button>
               </div>
             </div>

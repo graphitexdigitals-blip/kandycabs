@@ -3,6 +3,7 @@ import { prisma } from '@kandy-cabs/db';
 import { getDriverSession } from '@/lib/driver-auth';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 import { callRazorpayX, getRazorpayXConfig } from '@/lib/razorpayx';
+import { computeDriverWalletState } from '@/lib/driver-wallet';
 
 export const dynamic = 'force-dynamic';
 
@@ -202,10 +203,13 @@ export async function GET(req: NextRequest) {
       }
     });
 
+    const walletState = await computeDriverWalletState(session.driverId).catch(() => null);
+
     const res = NextResponse.json({
       success: true,
-      settledAmount: totalSettled,
-      pendingAmount: totalPending,
+      settledAmount: walletState ? walletState.settledPayouts : totalSettled,
+      pendingAmount: walletState ? walletState.pendingTransferAmount : totalPending,
+      walletState,
       payouts: formattedPayouts,
     });
     return setCorsHeaders(res);
@@ -320,46 +324,19 @@ export async function POST(req: NextRequest) {
       return setCorsHeaders(res);
     }
 
-    // Server-side balance check: ensure requested withdrawal does not exceed (completed trip earnings - cash collected)
-    const completedTripsForBalance = await prisma.booking.findMany({
-      where: {
-        assignedDriverId: session.driverId,
-        deletedAt: null,
-        status: 'TRIP_COMPLETED',
-      },
-      select: {
-        driverAllowance: true,
-        driverPayeeAmount: true,
-        payments: {
-          where: { type: 'BALANCE', paymentMethod: 'CASH', status: 'PAID' },
-          select: { amount: true },
-        },
-        tripEvents: {
-          where: { type: 'TRIP_COMPLETED' },
-          select: { payloadJson: true },
-          take: 1,
-        },
-      },
-    });
-    let serverTotalEarnings = 0;
-    let serverTotalCashCollected = 0;
-    for (const tb of completedTripsForBalance) {
-      serverTotalEarnings += Number(tb.driverAllowance || 0) + Number(tb.driverPayeeAmount || 0);
-      if (tb.payments && tb.payments.length > 0) {
-        serverTotalCashCollected += tb.payments.reduce((s, p) => s + Number(p.amount || 0), 0);
-      } else if (tb.tripEvents?.[0]?.payloadJson) {
-        const ev: any = tb.tripEvents[0].payloadJson;
-        if (ev?.paymentMethod === 'CASH') {
-          serverTotalCashCollected += Number(ev.totalBalanceCollected || 0);
-        }
-      }
-    }
-    const maxAllowedByCash = Math.max(0, serverTotalEarnings - serverTotalCashCollected);
-    if (amount > maxAllowedByCash) {
+    // Authoritative server-side wallet check: accounts for trip earnings, settled/pending withdrawals, fines & cash collected
+    const walletState = await computeDriverWalletState(session.driverId);
+    const maxWithdrawable = walletState ? walletState.withdrawableBalance : 0;
+    const rawWithdrawable = walletState ? walletState.rawWithdrawableBalance : 0;
+    if (amount > maxWithdrawable) {
+      const msg =
+        rawWithdrawable < 0
+          ? `Your wallet currently has a negative adjustment balance (-₹${Math.abs(rawWithdrawable).toLocaleString('en-IN')}). Withdrawals are disabled until new trip earnings cover the deficit.`
+          : `Withdrawal amount ₹${amount} exceeds available withdrawable balance (₹${maxWithdrawable.toFixed(2)}).`;
       const res = NextResponse.json(
         {
           success: false,
-          message: `Withdrawal amount ₹${amount} exceeds available wallet balance (₹${maxAllowedByCash.toFixed(2)}) after deducting ₹${serverTotalCashCollected.toFixed(2)} cash collected from passengers.`,
+          message: msg,
         },
         { status: 400 }
       );

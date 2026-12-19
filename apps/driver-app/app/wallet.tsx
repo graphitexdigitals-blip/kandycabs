@@ -144,16 +144,28 @@ export default function DriverWalletScreen() {
       let dynamicSettled = 0;
       let dynamicPendingTransfer = 0;
       let dynamicCashCollected = 0;
+      let dynamicFines = 0;
+      let dynamicDeposit = 0;
+      let hasAuthoritativeWalletState = false;
       const realRazorpayPayouts: WalletTransaction[] = [];
 
-      // Fetch live payouts from RazorpayX to reflect real settled and pending withdrawals
+      // Fetch live payouts & authoritative wallet state from backend
       try {
         const payoutsRes = await driverApiClient.fetch('/api/driver/wallet/withdraw');
-        if (payoutsRes && payoutsRes.success && Array.isArray(payoutsRes.payouts)) {
-          dynamicSettled += Number(payoutsRes.settledAmount || 0);
-          dynamicPendingTransfer = Number(payoutsRes.pendingAmount || 0);
+        if (payoutsRes && payoutsRes.success) {
+          if (payoutsRes.walletState) {
+            hasAuthoritativeWalletState = true;
+            dynamicSettled = Number(payoutsRes.walletState.settledPayouts || 0);
+            dynamicPendingTransfer = Number(payoutsRes.walletState.pendingTransferAmount || 0);
+            dynamicFines = Number(payoutsRes.walletState.totalFines || 0);
+            dynamicDeposit = Number(payoutsRes.walletState.securityDepositHeld || 0);
+          } else {
+            dynamicSettled += Number(payoutsRes.settledAmount || 0);
+            dynamicPendingTransfer = Number(payoutsRes.pendingAmount || 0);
+          }
 
-          payoutsRes.payouts.forEach((p: any) => {
+          if (Array.isArray(payoutsRes.payouts)) {
+            payoutsRes.payouts.forEach((p: any) => {
             const isCancelled = p.status === 'CANCELLED';
             realRazorpayPayouts.push({
               id: p.id,
@@ -170,9 +182,10 @@ export default function DriverWalletScreen() {
               status: p.status, // 'PROCESSED', 'PENDING', or 'CANCELLED'
               settlementAccount: `${p.recipientName || payoutAccount.holderName} (${p.destination})`,
               utrNumber: p.utr,
-              sortTs: p.createdAt ? Number(p.createdAt) * 1000 : (Date.parse(`${p.date || ''} ${p.time || ''}`) || 0),
+                sortTs: p.createdAt ? Number(p.createdAt) * 1000 : (Date.parse(`${p.date || ''} ${p.time || ''}`) || 0),
+              });
             });
-          });
+          }
         }
       } catch (payoutErr) {
         console.warn('Could not load live RazorpayX payouts:', payoutErr);
@@ -244,7 +257,7 @@ export default function DriverWalletScreen() {
         dynamicEarnings = res.summary?.totalEarnings !== undefined ? Number(res.summary.totalEarnings) : earnedSum;
         dynamicCashCollected =
           res.summary?.totalCashCollected !== undefined ? Number(res.summary.totalCashCollected) : cashCollectedSum;
-        if (tripsSettledSum > 0 && dynamicSettled === 0) {
+        if (!hasAuthoritativeWalletState && tripsSettledSum > 0 && dynamicSettled === 0) {
           dynamicSettled = tripsSettledSum;
         }
       }
@@ -253,6 +266,10 @@ export default function DriverWalletScreen() {
       setSettledPayouts(dynamicSettled);
       setPendingTransferAmount(dynamicPendingTransfer);
       setTotalCashCollected(dynamicCashCollected);
+      if (hasAuthoritativeWalletState) {
+        setTotalFines(dynamicFines);
+        setSecurityDeposit(dynamicDeposit);
+      }
       const mergedTx = [...realRazorpayPayouts, ...dynamicTrips].sort(
         (a, b) => (b.sortTs || 0) - (a.sortTs || 0)
       );
@@ -264,11 +281,18 @@ export default function DriverWalletScreen() {
     }
   };
 
-  // Net Available Balance calculation: (Earnings + Security Deposit) - Payouts Settled - Fines - Cash Collected - Pending Transfers
+  // Signed Net Available Balance: (Earnings + Security Deposit) - Payouts Settled - Fines - Cash Collected - Pending Transfers
+  // Negative values are preserved to show minus wallet balance after post-withdrawal deductions/adjustments.
   const netBalance = useMemo(() => {
-    return Math.max(
-      0,
-      driverEarnings + securityDeposit - settledPayouts - totalFines - totalCashCollected - pendingTransferAmount
+    return Number(
+      (
+        driverEarnings +
+        securityDeposit -
+        settledPayouts -
+        totalFines -
+        totalCashCollected -
+        pendingTransferAmount
+      ).toFixed(2)
     );
   }, [driverEarnings, securityDeposit, settledPayouts, totalFines, totalCashCollected, pendingTransferAmount]);
 
@@ -571,11 +595,39 @@ export default function DriverWalletScreen() {
           {/* ============================================================ */}
           <View style={styles.heroBalanceCard}>
             <View style={styles.heroBalanceTopRow}>
-              <View>
-                <Text style={styles.heroBalanceLabel}>{t('wallet.available_balance', 'AVAILABLE WALLET BALANCE')}</Text>
-                <Text style={styles.heroBalanceAmount}>
-                  ₹{netBalance > 0 ? netBalance.toLocaleString('en-IN') : '0'}
+              <View style={{ flex: 1, paddingRight: 8 }}>
+                <Text style={styles.heroBalanceLabel}>
+                  {netBalance < 0
+                    ? 'WALLET DEFICIT (MINUS BALANCE)'
+                    : t('wallet.available_balance', 'AVAILABLE WALLET BALANCE')}
                 </Text>
+                <Text
+                  style={[
+                    styles.heroBalanceAmount,
+                    netBalance < 0 && { color: '#f87171' },
+                  ]}
+                >
+                  {netBalance < 0
+                    ? `-₹${Math.abs(netBalance).toLocaleString('en-IN')}`
+                    : `₹${netBalance.toLocaleString('en-IN')}`}
+                </Text>
+                {netBalance < 0 && (
+                  <View
+                    style={{
+                      marginTop: 6,
+                      paddingHorizontal: 10,
+                      paddingVertical: 6,
+                      borderRadius: 8,
+                      backgroundColor: 'rgba(248, 113, 113, 0.16)',
+                      borderWidth: 1,
+                      borderColor: 'rgba(248, 113, 113, 0.4)',
+                    }}
+                  >
+                    <Text style={{ color: '#fecaca', fontSize: 11.5, fontWeight: '700' }}>
+                      Wallet is in minus (-₹{Math.abs(netBalance).toLocaleString('en-IN')}) due to post-withdrawal payout adjustment or deductions. Future trip earnings will offset this balance.
+                    </Text>
+                  </View>
+                )}
                 {pendingTransferAmount > 0 && (
                   <View style={styles.heroPendingTransferBadge}>
                     <Ionicons name="time-outline" size={13} color="#f59e0b" />
@@ -585,9 +637,29 @@ export default function DriverWalletScreen() {
                   </View>
                 )}
               </View>
-              <View style={styles.heroActiveBadge}>
-                <View style={styles.heroActiveDot} />
-                <Text style={styles.heroActiveText}>{t('wallet.status_active', 'Active & Settling')}</Text>
+              <View
+                style={[
+                  styles.heroActiveBadge,
+                  netBalance < 0 && {
+                    backgroundColor: 'rgba(239, 68, 68, 0.2)',
+                    borderColor: 'rgba(248, 113, 113, 0.5)',
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.heroActiveDot,
+                    netBalance < 0 && { backgroundColor: '#f87171' },
+                  ]}
+                />
+                <Text
+                  style={[
+                    styles.heroActiveText,
+                    netBalance < 0 && { color: '#fecaca' },
+                  ]}
+                >
+                  {netBalance < 0 ? 'Minus Balance' : t('wallet.status_active', 'Active & Settling')}
+                </Text>
               </View>
             </View>
 

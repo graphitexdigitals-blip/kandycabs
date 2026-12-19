@@ -22,6 +22,9 @@ driver-app ─┘
 - [cms/blog-seo.md](cms/blog-seo.md): Admin CMS, blog engine, sitemap & SEO schema
 
 ## Change log
+- **2026-12-19: Driver Payout Auto-Fetch, Wallet Sync & Post-Withdrawal Guard.**
+  - Added `resolveBookingDriverTariff` (`apps/api/lib/driver-pricing.ts`) and `computeDriverWalletState` (`apps/api/lib/driver-wallet.ts`) so `GET/PATCH /api/admin/bookings/[id]` auto-fetches live Pricing & Tariffs (`LOCAL` packages/overages, outstation km/extra/night/bata) and enforces full-withdrawal locks (`FULL_AMOUNT_WITHDRAWN`) unless confirmed with `allowPostWithdrawalAdjustment`.
+  - Preserved signed negative wallet balances (`-₹...`) across `/api/admin/driver-payouts`, `/api/admin/deposits-fines/driver-statement`, `/api/driver/wallet/withdraw`, Admin payouts UI, and Driver Wallet / My Trips (`apps/driver-app`).
 - **2026-12-16: Driver Local Rental Package Payout Rates (`4h / 8h / 12h / Extra KM & Hour / Allowance / Night`).**
   - Extended `DynamicRateOverrides` (`packages/shared/src/pricing/types.ts`) and `calculateFare` (`pricingEngine.ts`) to support explicit Driver Local package payouts (`driverLocalPackage4hrBase`, `8hrBase`, `12hrBase`, per-package `ExtraKmRate`, `driverExtraHourRate`), persisted via `driver_pricing_rules` (`apps/api/app/api/admin/pricing/route.ts` and `apps/api/lib/driver-pricing.ts`).
   - Wired into quote routes, booking creation, `apps/api/lib/local-rental.ts` trip completion payouts, and Admin Fare Matrix (`apps/admin/app/pricing/page.tsx`).

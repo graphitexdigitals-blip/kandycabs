@@ -1237,11 +1237,12 @@ export default function AdminBookingsPage() {
                 const comp = getDriverCompletionSummary(b);
                 const extraAddons = comp.totalExtras;
                 const customerFare = comp.exactGrandTotal;
-                const savedVendorCost = Number(b.driverPayeeAmount || 0);
+                const savedVendorCost = b.driverPayeeAmount !== null && b.driverPayeeAmount !== undefined ? Number(b.driverPayeeAmount) : null;
+                const savedBata = Number(b.driverAllowance || 0);
                 const distanceKm = Number(b.distanceKm || 0);
                 const autoVendorCost = distanceKm > 0 ? Math.round(distanceKm * 10 + Number(b.driverAllowance ?? 300)) : null;
-                const vendorCost = savedVendorCost > 0 ? savedVendorCost : autoVendorCost;
-                const netMargin = vendorCost !== null ? Number(b.estimatedFare || 0) - vendorCost : null;
+                const vendorCost = savedVendorCost !== null ? savedVendorCost + savedBata : autoVendorCost;
+                const netMargin = vendorCost !== null ? customerFare - vendorCost : null;
                 const completionPayToneClass =
                   comp.paymentTone === 'emerald'
                     ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
@@ -1293,7 +1294,7 @@ export default function AdminBookingsPage() {
                     {vendorCost !== null ? (
                       <div className="mt-1 space-y-0.5">
                         <span className="text-[11px] font-extrabold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200 inline-block">
-                          Driver: ₹{vendorCost.toLocaleString('en-IN')}{savedVendorCost <= 0 ? ' (Est)' : ''}
+                          Driver: ₹{vendorCost.toLocaleString('en-IN')}{savedVendorCost === null ? ' (Est)' : ''}
                         </span>
                         {netMargin !== null && (
                           <span className={`text-[10.5px] font-black block ${netMargin >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>

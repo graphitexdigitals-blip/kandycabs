@@ -429,19 +429,16 @@ export async function GET(req: NextRequest) {
     pendingFines = Number(pendingFines.toFixed(2));
     pendingTransferAmount = Number(pendingTransferAmount.toFixed(2));
 
-    // E. Net Available Payable Balance (exact same formula as Driver App wallet)
-    const availableBalance = Math.max(
-      0,
-      Number(
-        (
-          grossTripEarnings +
-          securityDepositHeld -
-          settledPayouts -
-          totalFines -
-          totalCashCollected -
-          pendingTransferAmount
-        ).toFixed(2)
-      )
+    // E. Signed Net Available Balance (preserves minus balance when deductions/adjustments exceed earnings)
+    const availableBalance = Number(
+      (
+        grossTripEarnings +
+        securityDepositHeld -
+        settledPayouts -
+        totalFines -
+        totalCashCollected -
+        pendingTransferAmount
+      ).toFixed(2)
     );
 
     const allSettlementAndCash = [...settlementTransactions, ...cashTransactions];
