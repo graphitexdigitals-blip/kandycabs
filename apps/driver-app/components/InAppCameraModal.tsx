@@ -14,6 +14,7 @@ import {
   AppState,
 } from 'react-native';
 import { CameraView, CameraType, FlashMode, useCameraPermissions } from 'expo-camera';
+import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -40,30 +41,45 @@ export function InAppCameraModal({
 
   const [permission, requestPermission] = useCameraPermissions();
   const [facing, setFacing] = useState<CameraType>(initialFacing);
+  const [facingSynced, setFacingSynced] = useState(false);
   const [flash, setFlash] = useState<FlashMode>('off');
   const [capturing, setCapturing] = useState(false);
   const [previewUri, setPreviewUri] = useState<string | null>(null);
+  const [modalSettled, setModalSettled] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
+  const [showSlowFallback, setShowSlowFallback] = useState(false);
   const [cameraMountError, setCameraMountError] = useState<string | null>(null);
   const [cameraMountNonce, setCameraMountNonce] = useState(0);
   const cameraRef = useRef<CameraView | null>(null);
   const takingRef = useRef(false);
+  const appStateRef = useRef(AppState.currentState);
+  const launchingSystemCameraRef = useRef(false);
 
   useEffect(() => {
     if (visible) {
+      setFacingSynced(initialFacing === facing);
       setFacing(initialFacing);
       setFlash('off');
       setPreviewUri(null);
       setCapturing(false);
       takingRef.current = false;
       setCameraReady(false);
+      setShowSlowFallback(false);
       setCameraMountError(null);
-      setCameraMountNonce((n) => n + 1);
+      setModalSettled(false);
       if (!permission?.granted) {
         requestPermission().catch(() => {});
       }
+      const settleTimer = setTimeout(() => {
+        setModalSettled(true);
+      }, 220);
+      return () => clearTimeout(settleTimer);
     } else {
       takingRef.current = false;
+      setFacingSynced(false);
+      setModalSettled(false);
+      setCameraReady(false);
+      setShowSlowFallback(false);
       StatusBar.setBarStyle('dark-content', false);
       if (Platform.OS === 'android') {
         StatusBar.setBackgroundColor('#ffffff', false);
@@ -72,21 +88,37 @@ export function InAppCameraModal({
     }
   }, [visible, initialFacing]);
 
-  // Safety fallback: some Android OEM CameraX builds skip onCameraReady inside Modals
   useEffect(() => {
-    if (!visible || previewUri || !permission?.granted || cameraReady || cameraMountError) return;
-    const timer = setTimeout(() => {
-      setCameraReady(true);
-    }, 700);
-    return () => clearTimeout(timer);
-  }, [visible, previewUri, permission?.granted, cameraReady, cameraMountError, cameraMountNonce]);
+    if (visible && !facingSynced && facing === initialFacing) {
+      setFacingSynced(true);
+    }
+  }, [visible, facingSynced, facing, initialFacing]);
 
-  // Re-bind camera cleanly when app returns from background while camera modal is open
+  // If CameraX takes unusually long (>2.2s) or stays black on an OEM device, offer native phone camera fallback
+  useEffect(() => {
+    if (!visible || !modalSettled || previewUri || !permission?.granted || cameraReady || cameraMountError) {
+      return;
+    }
+    const slowTimer = setTimeout(() => {
+      setShowSlowFallback(true);
+    }, 2200);
+    return () => clearTimeout(slowTimer);
+  }, [visible, modalSettled, previewUri, permission?.granted, cameraReady, cameraMountError, cameraMountNonce]);
+
+  // Re-bind camera cleanly only when returning from genuine background (not permission popups or system camera launch)
   useEffect(() => {
     if (!visible) return;
     const sub = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'active' && !previewUri) {
+      const prevState = appStateRef.current;
+      appStateRef.current = nextState;
+      if (
+        prevState === 'background' &&
+        nextState === 'active' &&
+        !previewUri &&
+        !launchingSystemCameraRef.current
+      ) {
         setCameraReady(false);
+        setShowSlowFallback(false);
         setCameraMountError(null);
         setCameraMountNonce((n) => n + 1);
       }
@@ -94,26 +126,92 @@ export function InAppCameraModal({
     return () => sub.remove();
   }, [visible, previewUri]);
 
+  const handleSystemCameraFallback = async () => {
+    if (capturing || takingRef.current) return;
+    launchingSystemCameraRef.current = true;
+    try {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (perm.status !== 'granted') {
+        Alert.alert('Permission Needed', 'Please allow camera permission in settings.');
+        return;
+      }
+      const res = await ImagePicker.launchCameraAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        quality: 0.35,
+        allowsEditing: false,
+        cameraType:
+          facing === 'front' ? ImagePicker.CameraType.front : ImagePicker.CameraType.back,
+      });
+      if (!res.canceled && res.assets?.[0]?.uri) {
+        setCameraMountError(null);
+        setPreviewUri(res.assets[0].uri);
+      }
+    } catch (err: any) {
+      console.warn('[InAppCameraModal] System camera fallback error:', err);
+      Alert.alert('Camera Error', err?.message || 'Unable to open phone camera.');
+    } finally {
+      launchingSystemCameraRef.current = false;
+    }
+  };
+
   const handleTakePicture = async () => {
     if (takingRef.current || capturing || !cameraRef.current) return;
     takingRef.current = true;
     setCapturing(true);
     try {
-      const photo = await cameraRef.current.takePictureAsync({
-        quality: 0.28,
-        base64: false,
-        exif: false,
-      });
+      let photo = await cameraRef.current
+        .takePictureAsync({
+          quality: 0.3,
+          base64: false,
+          exif: false,
+        })
+        .catch(() => null);
+
+      // Some Android CameraX HALs fail orientation EXIF post-processing; retry once with skipProcessing
+      if (!photo?.uri && cameraRef.current) {
+        photo = await cameraRef.current
+          .takePictureAsync({
+            quality: 0.3,
+            base64: false,
+            exif: false,
+            skipProcessing: true,
+          })
+          .catch((retryErr: any) => {
+            throw retryErr;
+          });
+      }
+
       if (photo?.uri) {
         setPreviewUri(photo.uri);
       } else {
-        Alert.alert('Camera Notice', 'Could not capture photo. Please try again.');
+        Alert.alert('Camera Error', 'Failed to capture image. You can retry or use your phone camera.', [
+          {
+            text: 'Retry In-App',
+            onPress: () => {
+              setCameraReady(false);
+              setShowSlowFallback(false);
+              setCameraMountNonce((n) => n + 1);
+            },
+          },
+          { text: 'Use Phone Camera', onPress: handleSystemCameraFallback },
+        ]);
       }
     } catch (err: any) {
       console.warn('[InAppCameraModal] takePictureAsync error:', err);
       Alert.alert(
         'Camera Error',
-        err?.message || 'Unable to capture photo right now. Please retry.'
+        'Failed to capture image on in-app camera. Would you like to use your phone camera?',
+        [
+          {
+            text: 'Retry',
+            onPress: () => {
+              setCameraReady(false);
+              setShowSlowFallback(false);
+              setCameraMountNonce((n) => n + 1);
+            },
+          },
+          { text: 'Use Phone Camera', onPress: handleSystemCameraFallback },
+        ]
       );
     } finally {
       takingRef.current = false;
@@ -145,8 +243,10 @@ export function InAppCameraModal({
   return (
     <Modal
       visible={visible}
-      animationType="slide"
+      animationType="fade"
       presentationStyle="fullScreen"
+      statusBarTranslucent
+      onShow={() => setModalSettled(true)}
       onRequestClose={onClose}
     >
       <View style={styles.root}>
@@ -258,26 +358,58 @@ export function InAppCameraModal({
               onPress={() => {
                 setCameraMountError(null);
                 setCameraReady(false);
+                setShowSlowFallback(false);
                 setCameraMountNonce((n) => n + 1);
               }}
               activeOpacity={0.85}
             >
               <Text style={styles.primaryBtnText}>Retry Camera</Text>
             </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.secondaryBtn}
+              onPress={handleSystemCameraFallback}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.secondaryBtnText}>Use Phone Camera</Text>
+            </TouchableOpacity>
           </View>
         ) : (
           <View style={styles.cameraStage}>
-            <CameraView
-              key={`${facing}-${cameraMountNonce}`}
-              ref={cameraRef}
-              style={StyleSheet.absoluteFill}
-              facing={facing}
-              flash={flash}
-              onCameraReady={() => setCameraReady(true)}
-              onMountError={(e) => {
-                setCameraMountError(e?.message || 'Camera failed to start on this device.');
-              }}
-            />
+            {modalSettled && facingSynced ? (
+              <CameraView
+                key={`${facing}-${cameraMountNonce}`}
+                ref={cameraRef}
+                style={StyleSheet.absoluteFill}
+                mode="picture"
+                facing={facing}
+                flash={flash}
+                animateShutter={false}
+                onCameraReady={() => {
+                  setCameraReady(true);
+                  setShowSlowFallback(false);
+                }}
+                onMountError={(e) => {
+                  setCameraMountError(e?.message || 'Camera failed to start on this device.');
+                }}
+              />
+            ) : null}
+
+            {!cameraReady && (
+              <View style={styles.startingOverlay} pointerEvents="box-none">
+                <ActivityIndicator size="large" color="#f0750f" />
+                <Text style={styles.startingText}>Starting camera...</Text>
+                {showSlowFallback && (
+                  <TouchableOpacity
+                    style={styles.fallbackPillBtn}
+                    onPress={handleSystemCameraFallback}
+                    activeOpacity={0.85}
+                  >
+                    <Ionicons name="camera" size={16} color="#ffffff" />
+                    <Text style={styles.fallbackPillText}>Use Phone Camera Instead</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
 
             {/* Subtle Center Framing Guide */}
             <View style={styles.frameOverlay} pointerEvents="none">
@@ -314,7 +446,17 @@ export function InAppCameraModal({
                 </View>
               </TouchableOpacity>
 
-              <View style={styles.sideSlot} />
+              <View style={styles.sideSlot}>
+                <TouchableOpacity
+                  style={styles.sideBtn}
+                  onPress={handleSystemCameraFallback}
+                  activeOpacity={0.8}
+                  accessibilityLabel="Open phone camera"
+                >
+                  <Ionicons name="camera-outline" size={22} color="#ffffff" />
+                </TouchableOpacity>
+                <Text style={styles.sideLabel}>Phone Cam</Text>
+              </View>
             </View>
           </View>
         )}
@@ -533,5 +675,40 @@ const styles = StyleSheet.create({
     color: '#e2e8f0',
     fontSize: 14,
     fontWeight: '600',
+  },
+  startingOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingBottom: 90,
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    zIndex: 5,
+  },
+  startingText: {
+    color: '#e2e8f0',
+    fontSize: 13.5,
+    fontWeight: '600',
+    marginTop: 12,
+  },
+  fallbackPillBtn: {
+    marginTop: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 999,
+    backgroundColor: '#f0750f',
+  },
+  fallbackPillText: {
+    color: '#ffffff',
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  sideLabel: {
+    color: '#cbd5e1',
+    fontSize: 10,
+    fontWeight: '600',
+    marginTop: 4,
   },
 });
