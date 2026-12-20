@@ -22,6 +22,9 @@ driver-app ─┘
 - [cms/blog-seo.md](cms/blog-seo.md): Admin CMS, blog engine, sitemap & SEO schema
 
 ## Change log
+- **2026-12-20: Single-Instance All-in-One Dev & Prod EC2 Deployment (`kandy-dev` & `kandy-prod`).**
+  - Added `nginx/all-in-one-dev.conf` (`dev.kandycabs.com`, `admin-dev.kandycabs.com`, `api-dev.kandycabs.com`), `nginx/all-in-one-prod.conf` (`kandycabs.com`, `admin.kandycabs.com`, `api.kandycabs.com`), and `deploy/deploy-all.sh` (sequential swap-safe builds + PM2 reload for `kandy-api`, `kandy-web`, `kandy-admin`).
+  - Added `dev.kandycabs.com` & `admin-dev.kandycabs.com` to `apps/api/lib/cors.ts`, tuned `ecosystem.config.js` heap limits for `t3.micro`/`t3.small`, and bumped default swap in `deploy/setup-ec2.sh` to 3 GB.
 - **2026-12-20: Low-CPU WebSocket Gateway (`/ws`) & Polling Elimination.**
   - Added custom Node + `ws` server (`apps/api/server.mjs`), O(1) topic hub (`apps/api/lib/ws-hub-core.mjs`, `apps/api/lib/ws-hub.ts`), and `GET /api/admin/ws-token` (`apps/api/app/api/admin/ws-token/route.ts`) with `perMessageDeflate: false`, single 30s heartbeat sweep, pre-serialized broadcasts, and 15s write-behind GPS batching. See [api/routes.md](api/routes.md).
   - Replaced high-frequency polling across Admin Panel (`apps/admin/lib/wsClient.ts`), Driver App (`apps/driver-app/lib/realtime-client.ts` + WS GPS pings & instant `SESSION_TERMINATED`), and Customer App (`apps/customer-app/lib/realtime-client.ts`, eliminating 4s fleet polling & 6s/10s booking polling).

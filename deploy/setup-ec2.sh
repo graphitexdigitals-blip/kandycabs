@@ -26,9 +26,9 @@ echo "=== 4. Creating log directory ==="
 mkdir -p /var/log/kandycabs
 chown -R "${SUDO_USER:-ubuntu}:${SUDO_USER:-ubuntu}" /var/log/kandycabs
 
-echo "=== 5. Configuring 2 GB Swap File ==="
+echo "=== 5. Configuring 3 GB Swap File ==="
 if ! swapon --show | grep -q '/swapfile'; then
-  fallocate -l 2G /swapfile
+  fallocate -l 3G /swapfile
   chmod 600 /swapfile
   mkswap /swapfile
   swapon /swapfile

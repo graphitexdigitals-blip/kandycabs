@@ -4,6 +4,8 @@ const STATIC_ALLOWED_ORIGINS = [
   'https://kandycabs.com',
   'https://www.kandycabs.com',
   'https://admin.kandycabs.com',
+  'https://dev.kandycabs.com',
+  'https://admin-dev.kandycabs.com',
   'https://kandycabs.in',
   'https://www.kandycabs.in',
   'https://admin.kandycabs.in',

@@ -1,15 +1,11 @@
 /**
  * PM2 Ecosystem Configuration for KANDY CABS (AWS EC2 Ubuntu 24.04)
  *
- * Frontend EC2:
- *   pm2 start ecosystem.config.js --only kandy-web,kandy-admin
- *
- * Backend EC2:
- *   pm2 start ecosystem.config.js --only kandy-api
+ * All-in-One Single EC2 (recommended for both kandy-dev t3.micro & kandy-prod t3.small):
+ *   pm2 start ecosystem.config.js --only kandy-api,kandy-web,kandy-admin
  *
  * Note: kandy-api MUST run as a single fork-mode instance (instances: 1)
- * because SSE (/api/customer/events, /api/driver/events) uses an in-memory
- * EventEmitter singleton (global.__kandyRealtimeEmitter).
+ * because WebSocket (/ws) and SSE use the in-process hub (global.__kandyWsHub).
  */
 
 module.exports = {
@@ -27,10 +23,11 @@ module.exports = {
       min_uptime: '10s',
       restart_delay: 4000,
       kill_timeout: 8000,
-      max_memory_restart: '512M',
+      max_memory_restart: '320M',
       env: {
         NODE_ENV: 'production',
         PORT: 3000,
+        NODE_OPTIONS: '--max-old-space-size=256',
       },
       out_file: '/var/log/kandycabs/web-out.log',
       error_file: '/var/log/kandycabs/web-error.log',
@@ -50,10 +47,11 @@ module.exports = {
       min_uptime: '10s',
       restart_delay: 4000,
       kill_timeout: 8000,
-      max_memory_restart: '512M',
+      max_memory_restart: '320M',
       env: {
         NODE_ENV: 'production',
         PORT: 3002,
+        NODE_OPTIONS: '--max-old-space-size=256',
       },
       out_file: '/var/log/kandycabs/admin-out.log',
       error_file: '/var/log/kandycabs/admin-error.log',
@@ -74,10 +72,11 @@ module.exports = {
       restart_delay: 3000,
       kill_timeout: 10000,
       wait_ready: false,
-      max_memory_restart: '900M',
+      max_memory_restart: '650M',
       env: {
         NODE_ENV: 'production',
         PORT: 3001,
+        NODE_OPTIONS: '--max-old-space-size=512',
       },
       out_file: '/var/log/kandycabs/api-out.log',
       error_file: '/var/log/kandycabs/api-error.log',
