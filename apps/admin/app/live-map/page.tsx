@@ -10,7 +10,7 @@ import { reverseGeocodeLocation } from '@/lib/geocoding';
 import { ALL_LOCATIONS, PlaceLocation, calculateGeoDistanceKm } from '@/lib/locations';
 import { searchOlaPlacesAdmin, geocodeOlaAddressAdmin } from '@/lib/olaMaps';
 import { parseIntermediateStops } from '@/lib/bookingHelpers';
-import type { DriverMapMarker } from '@/components/LiveLeafletMap';
+import type { DriverMapMarker, TripTrackingMeta } from '@/components/LiveLeafletMap';
 import {
   IconMap,
   IconCar,
@@ -38,6 +38,7 @@ export default function AdminLiveMapPage() {
   const [selectedDriver, setSelectedDriver] = useState<DriverMapMarker | null>(null);
   const [selectedBookingFilter, setSelectedBookingFilter] = useState<string>('ALL');
   const [breadcrumbs, setBreadcrumbs] = useState<any[]>([]);
+  const [tripMeta, setTripMeta] = useState<TripTrackingMeta | null>(null);
   const [isReconnecting, setIsReconnecting] = useState(false);
   const [realtimeConnected, setRealtimeConnected] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -216,16 +217,37 @@ export default function AdminLiveMapPage() {
             : d
         );
       });
-      setSelectedDriver((curr) =>
-        curr && curr.id === loc.driverId
-          ? {
-              ...curr,
-              currentLat: loc.lat,
-              currentLng: loc.lng,
-              lastPingAt: loc.lastPingAt || new Date().toISOString(),
+      setSelectedDriver((curr) => {
+        if (!curr || curr.id !== loc.driverId) return curr;
+        // Extend live trail in real time if this driver is on an active trip
+        const hasActive = curr.assignedBookings.some(
+          (b) => b.status === 'TRIP_STARTED' || b.status === 'DRIVER_EN_ROUTE'
+        );
+        if (hasActive) {
+          setBreadcrumbs((prevTrail) => {
+            const last = prevTrail[prevTrail.length - 1];
+            if (last) {
+              const dLat = Math.abs(last.lat - loc.lat);
+              const dLng = Math.abs(last.lng - loc.lng);
+              if (dLat < 0.00008 && dLng < 0.00008) return prevTrail;
             }
-          : curr
-      );
+            return [
+              ...prevTrail,
+              {
+                lat: loc.lat,
+                lng: loc.lng,
+                recordedAt: loc.lastPingAt || new Date().toISOString(),
+              },
+            ];
+          });
+        }
+        return {
+          ...curr,
+          currentLat: loc.lat,
+          currentLng: loc.lng,
+          lastPingAt: loc.lastPingAt || new Date().toISOString(),
+        };
+      });
     });
 
     const unsubBooking = adminWsClient.on('BOOKING_CHANGED', () => {
@@ -244,20 +266,27 @@ export default function AdminLiveMapPage() {
     };
   }, [fetchOnlineDrivers]);
 
-  // Fetch breadcrumb points when a driver with active booking is selected
+  // Fetch breadcrumb points & customer waiting metadata when a driver with active booking is selected
   useEffect(() => {
     const activeBooking = selectedDriver?.assignedBookings.find(
-      (b) => b.status === 'TRIP_STARTED' || b.status === 'DRIVER_EN_ROUTE'
+      (b) => b.status === 'TRIP_STARTED' || b.status === 'DRIVER_EN_ROUTE' || b.status === 'DRIVER_ACCEPTED'
     );
     if (activeBooking) {
       fetch(`/api/admin/bookings/${activeBooking.id}/tracking`)
         .then((r) => r.json())
-        .then((d) => setBreadcrumbs(d.points || []))
-        .catch(() => setBreadcrumbs([]));
+        .then((d) => {
+          setBreadcrumbs(d.points || []);
+          setTripMeta(d.tripMeta || null);
+        })
+        .catch(() => {
+          setBreadcrumbs([]);
+          setTripMeta(null);
+        });
     } else {
       setBreadcrumbs([]);
+      setTripMeta(null);
     }
-  }, [selectedDriver]);
+  }, [selectedDriver?.id, selectedDriver?.assignedBookings?.[0]?.id, selectedDriver?.assignedBookings?.[0]?.status]);
 
   // Helper checks for true trip in progress vs idle vs offline vs pending review
   const LIVE_GPS_STALE_MS = 5 * 60 * 1000; // 5 minutes freshness window for idle online drivers
@@ -398,6 +427,7 @@ export default function AdminLiveMapPage() {
             }
           }}
           breadcrumbs={breadcrumbs}
+          tripMeta={tripMeta}
           areaFilter={activeAreaFilter}
         />
 

@@ -19,22 +19,88 @@ export async function GET(
 
     const { id } = params;
 
-    const points = await prisma.tripTracking.findMany({
-      where: { bookingId: id },
-      orderBy: { recordedAt: 'asc' },
-      take: 50,
-      select: {
-        id: true,
-        lat: true,
-        lng: true,
-        recordedAt: true,
-      },
-    });
+    const [points, booking] = await Promise.all([
+      prisma.tripTracking.findMany({
+        where: { bookingId: id },
+        orderBy: { recordedAt: 'asc' },
+        take: 500,
+        select: {
+          id: true,
+          lat: true,
+          lng: true,
+          recordedAt: true,
+        },
+      }),
+      prisma.booking.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          humanReadableRef: true,
+          status: true,
+          pickupAddress: true,
+          pickupLat: true,
+          pickupLng: true,
+          dropAddress: true,
+          dropLat: true,
+          dropLng: true,
+          actualPickupLat: true,
+          actualPickupLng: true,
+          actualStartedAt: true,
+          customerCurrentLat: true,
+          customerCurrentLng: true,
+          customerLocationUpdatedAt: true,
+          customerLocationSharingEnabled: true,
+          customer: {
+            select: {
+              user: { select: { fullName: true, phone: true } },
+            },
+          },
+          tripEvents: {
+            where: { type: 'BOOKING_CREATED' },
+            take: 1,
+            select: { payloadJson: true },
+          },
+        },
+      }),
+    ]);
+
+    const createdEv = booking?.tripEvents?.[0];
+    const createdMeta =
+      createdEv?.payloadJson && typeof createdEv.payloadJson === 'string'
+        ? (() => { try { return JSON.parse(createdEv.payloadJson); } catch { return {}; } })()
+        : (createdEv?.payloadJson as any) || {};
+
+    const tripMeta = booking
+      ? {
+          bookingId: booking.id,
+          humanReadableRef: booking.humanReadableRef,
+          status: booking.status,
+          customerName:
+            (createdMeta.passengerName ? String(createdMeta.passengerName).trim() : '') ||
+            booking.customer?.user?.fullName ||
+            'Customer',
+          pickupAddress: booking.pickupAddress,
+          pickupLat: booking.pickupLat,
+          pickupLng: booking.pickupLng,
+          dropAddress: booking.dropAddress,
+          dropLat: booking.dropLat,
+          dropLng: booking.dropLng,
+          actualPickupLat: booking.actualPickupLat,
+          actualPickupLng: booking.actualPickupLng,
+          actualStartedAt: booking.actualStartedAt ? booking.actualStartedAt.toISOString() : null,
+          customerCurrentLat: booking.customerLocationSharingEnabled ? booking.customerCurrentLat : null,
+          customerCurrentLng: booking.customerLocationSharingEnabled ? booking.customerCurrentLng : null,
+          customerLocationUpdatedAt: booking.customerLocationUpdatedAt
+            ? booking.customerLocationUpdatedAt.toISOString()
+            : null,
+        }
+      : null;
 
     return NextResponse.json(
       {
         success: true,
         points,
+        tripMeta,
       },
       { status: 200 }
     );
