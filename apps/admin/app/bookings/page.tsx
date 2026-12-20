@@ -1458,8 +1458,8 @@ export default function AdminBookingsPage() {
                       </div>
                     )}
 
-                    {/* Dropoff (hidden for LOCAL_RENTAL packages) */}
-                    {b.tripType !== 'LOCAL_RENTAL' && (
+                    {/* Dropoff (hidden for LOCAL / LOCAL_RENTAL packages) */}
+                    {b.tripType !== 'LOCAL' && b.tripType !== 'LOCAL_RENTAL' && (
                       <div className="flex items-center gap-2 text-xs text-slate-700">
                         <IconMapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
                         <span className="truncate font-medium text-slate-800 flex-1 min-w-0" title={b.actualDropAddress || b.dropAddress}>
@@ -1470,7 +1470,7 @@ export default function AdminBookingsPage() {
 
                     {/* Route Pills */}
                     <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                      {b.tripType === 'LOCAL_RENTAL' ? (() => {
+                      {b.tripType === 'LOCAL' || b.tripType === 'LOCAL_RENTAL' ? (() => {
                         const pkgHrsMatch = String(b.dropAddress || '').match(/(\d+)\s*(?:hr|hrs|hour|hours)/i);
                         const pkgHours = meta.packageHours || (pkgHrsMatch ? pkgHrsMatch[1] : null);
                         const pkgLabel = pkgHours ? `Local Rental • ${pkgHours} Hours Package` : 'Local Rental';

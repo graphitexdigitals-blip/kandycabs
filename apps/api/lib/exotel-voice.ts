@@ -481,7 +481,8 @@ export async function triggerExotelVoiceReminder(params: {
         : `Full payment of ₹${totalFareNum || actualAdvancePaidNum} has been received.`
       : `Advance payment is not received yet. Kindly pay ₹${balanceDueNum || totalFareNum} after the trip ends.`;
 
-    const isLocalRental = String(booking.tripType || '').toUpperCase() === 'LOCAL_RENTAL';
+    const rawTripType = String(booking.tripType || 'ONEWAY').toUpperCase();
+    const isLocalRental = rawTripType === 'LOCAL' || rawTripType === 'LOCAL_RENTAL';
     const localHrsMatch = String(booking.dropAddress || '').match(/(\d+)\s*(?:hr|hrs|hour|hours)/i);
     const localPackageHours =
       createdPayload.packageHours || (localHrsMatch ? localHrsMatch[1] : null);

@@ -1294,7 +1294,7 @@ export function BookingDetailDrawer({
                     <div className="flex items-center space-x-1.5 flex-wrap gap-1">
                       <span className="text-[10px] bg-indigo-50 text-indigo-700 font-bold px-2 py-0.5 rounded-md border border-indigo-200">
                         {(() => {
-                          if (booking.tripType === 'LOCAL_RENTAL') {
+                          if (booking.tripType === 'LOCAL' || booking.tripType === 'LOCAL_RENTAL') {
                             const pkgMatch = String(booking.dropAddress || '').match(/(\d+)\s*(?:hr|hrs|hour|hours)/i);
                             const hrs = meta.packageHours || (pkgMatch ? pkgMatch[1] : null);
                             return `LOCAL RENTAL${hrs ? ` • ${hrs} Hours Package` : ''}${booking.distanceKm ? ` • ${booking.distanceKm} KM` : ''}`;
@@ -1467,8 +1467,8 @@ export function BookingDetailDrawer({
                       </div>
                     ))}
 
-                    {/* Final Drop (hidden for LOCAL_RENTAL packages) */}
-                    {booking.tripType !== 'LOCAL_RENTAL' && (
+                    {/* Final Drop (hidden for LOCAL / LOCAL_RENTAL packages) */}
+                    {booking.tripType !== 'LOCAL' && booking.tripType !== 'LOCAL_RENTAL' && (
                       <div className="flex items-start gap-3">
                         <div className="flex flex-col items-center">
                           <div className="w-6 h-6 rounded-full bg-rose-100 border-2 border-rose-500 flex items-center justify-center text-xs font-bold text-rose-800 shrink-0">
