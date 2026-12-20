@@ -434,7 +434,7 @@ export async function triggerExotelVoiceReminder(params: {
     }
 
     const rawCustomerPhone =
-      booking.customer?.user?.phone || createdPayload.passengerPhone || '';
+      createdPayload.passengerPhone || booking.customer?.user?.phone || '';
     const dialNumber = formatExotelDialNumber(rawCustomerPhone);
 
     if (!dialNumber) {

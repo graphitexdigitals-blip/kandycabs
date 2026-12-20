@@ -196,14 +196,28 @@ export async function GET(req: NextRequest) {
       const schedTime = b.scheduledAt ? new Date(b.scheduledAt).getTime() : 0;
       const isMissed = !isCompleted && !isCancelled && !isStarted && schedTime > 0 && schedTime < Date.now();
 
+      const createdEv = b.tripEvents?.find((e: any) => e.type === 'BOOKING_CREATED');
+      const createdPayload =
+        createdEv?.payloadJson && typeof createdEv.payloadJson === 'string'
+          ? (() => { try { return JSON.parse(createdEv.payloadJson); } catch { return {}; } })()
+          : (createdEv?.payloadJson as any) || {};
+      const effectivePassengerPhone =
+        (createdPayload.passengerPhone ? String(createdPayload.passengerPhone).trim() : '') ||
+        b.customer?.user?.phone ||
+        null;
+      const effectivePassengerName =
+        (createdPayload.passengerName ? String(createdPayload.passengerName).trim() : '') ||
+        b.customer?.user?.fullName ||
+        'Customer';
+
       const displayStatus = isMissed ? 'MISSED' : b.status;
       // For missed trips, never reveal customer phone number (customer name only)
-      const finalCustomerPhone = isMissed ? null : (isCustomerPhoneReleased ? b.customer?.user?.phone : null);
+      const finalCustomerPhone = isMissed ? null : (isCustomerPhoneReleased ? effectivePassengerPhone : null);
 
       return {
         id: b.id,
         humanReadableRef: b.humanReadableRef,
-        customerName: b.customer?.user?.fullName || 'Customer',
+        customerName: effectivePassengerName,
         customerPhone: finalCustomerPhone,
         tripType: b.tripType,
         pickupAddress: b.pickupAddress,

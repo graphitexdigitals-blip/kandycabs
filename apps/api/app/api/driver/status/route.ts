@@ -282,27 +282,33 @@ export async function GET(req: NextRequest) {
         Boolean(b.customerPaysLater) ||
         false;
 
-      if (isPhoneReleased) {
-        return {
-          ...b,
-          isPayLater,
-          customerPaysLater: isPayLater,
-          customerPhoneReleased: true,
-        };
-      }
+      const createdEv = b.tripEvents?.find((e: any) => e.type === 'BOOKING_CREATED');
+      const createdPayload =
+        createdEv?.payloadJson && typeof createdEv.payloadJson === 'string'
+          ? (() => { try { return JSON.parse(createdEv.payloadJson); } catch { return {}; } })()
+          : (createdEv?.payloadJson as any) || {};
+      const effectivePassengerPhone =
+        (createdPayload.passengerPhone ? String(createdPayload.passengerPhone).trim() : '') ||
+        b.customer?.user?.phone ||
+        null;
+      const effectivePassengerName =
+        (createdPayload.passengerName ? String(createdPayload.passengerName).trim() : '') ||
+        b.customer?.user?.fullName ||
+        null;
 
       return {
         ...b,
         isPayLater,
         customerPaysLater: isPayLater,
-        customerPhoneReleased: false,
+        customerPhoneReleased: isPhoneReleased,
         customer: b.customer
           ? {
               ...b.customer,
               user: b.customer.user
                 ? {
                     ...b.customer.user,
-                    phone: null,
+                    fullName: effectivePassengerName || b.customer.user.fullName,
+                    phone: isPhoneReleased ? effectivePassengerPhone : null,
                   }
                 : null,
             }

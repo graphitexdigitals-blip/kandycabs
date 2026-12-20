@@ -1661,10 +1661,20 @@ export function BookingDetailDrawer({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-4">
               <div className="p-3 sm:p-4 rounded-xl border border-slate-200 bg-white">
                 <h4 className="text-xs font-bold uppercase text-slate-500 mb-2">Customer Info</h4>
-                <p className="text-sm font-bold text-slate-900">{booking.customer?.user?.fullName}</p>
-                <p className="text-xs text-slate-600 font-mono mt-0.5">
-                  {booking.customer?.user?.phone || bookingMeta.passengerPhone || 'No Phone'}
+                <p className="text-sm font-bold text-slate-900">
+                  {bookingMeta.passengerName || booking.customer?.user?.fullName}
                 </p>
+                <p className="text-xs text-slate-600 font-mono mt-0.5">
+                  {bookingMeta.passengerPhone || booking.customer?.user?.phone || 'No Phone'}
+                </p>
+                {bookingMeta.passengerPhone &&
+                  booking.customer?.user?.phone &&
+                  String(bookingMeta.passengerPhone).replace(/\D/g, '').slice(-10) !==
+                    String(booking.customer.user.phone).replace(/\D/g, '').slice(-10) && (
+                    <p className="text-[11px] text-slate-400 font-mono mt-0.5">
+                      Booked by Acct: {booking.customer.user.phone}
+                    </p>
+                  )}
                 {(booking.customer?.email || bookingMeta.customerEmail) && (
                   <p className="text-xs text-slate-500 mt-0.5">{bookingMeta.customerEmail || booking.customer?.email}</p>
                 )}

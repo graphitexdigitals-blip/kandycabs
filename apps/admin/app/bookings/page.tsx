@@ -1377,11 +1377,17 @@ export default function AdminBookingsPage() {
 
                   {/* Column 2: Customer */}
                   <div className="w-full xl:w-36 shrink-0 flex flex-col justify-center">
-                    <span className="font-bold text-slate-900 text-sm block truncate" title={b.customer?.user?.fullName || meta.passengerName || 'Customer'}>
-                      {b.customer?.user?.fullName || meta.passengerName || 'Customer'}
+                    <span className="font-bold text-slate-900 text-sm block truncate" title={meta.passengerName || b.customer?.user?.fullName || 'Customer'}>
+                      {meta.passengerName || b.customer?.user?.fullName || 'Customer'}
                     </span>
                     {(() => {
-                      const custPhone = b.customer?.user?.phone || meta.passengerPhone;
+                      const passengerPhone = meta.passengerPhone ? String(meta.passengerPhone).trim() : '';
+                      const accountPhone = b.customer?.user?.phone ? String(b.customer.user.phone).trim() : '';
+                      const custPhone = passengerPhone || accountPhone;
+                      const phonesDiffer =
+                        passengerPhone &&
+                        accountPhone &&
+                        passengerPhone.replace(/\D/g, '').slice(-10) !== accountPhone.replace(/\D/g, '').slice(-10);
                       return (
                         <div className="mt-0.5">
                           {custPhone ? (
@@ -1389,13 +1395,18 @@ export default function AdminBookingsPage() {
                               href={`tel:${custPhone}`}
                               onClick={(e) => e.stopPropagation()}
                               className="text-xs text-slate-700 hover:text-slate-950 font-mono font-semibold inline-flex items-center gap-1 group"
-                              title={`Call Customer: ${custPhone}`}
+                              title={`Call Passenger: ${custPhone}`}
                             >
                               <IconPhone className="w-3 h-3 text-emerald-600 shrink-0 group-hover:text-emerald-700" />
                               <span className="group-hover:underline">{custPhone}</span>
                             </a>
                           ) : (
                             <span className="text-xs text-slate-400 font-mono block">No Phone</span>
+                          )}
+                          {phonesDiffer && (
+                            <span className="text-[10px] text-slate-400 font-mono block truncate" title={`Account Phone: ${accountPhone}`}>
+                              Acct: {accountPhone}
+                            </span>
                           )}
                           <div className="mt-0.5">
                             {b.customerPhoneReleased ? (
