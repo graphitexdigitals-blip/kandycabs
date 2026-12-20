@@ -1458,20 +1458,41 @@ export default function AdminBookingsPage() {
                       </div>
                     )}
 
-                    {/* Dropoff */}
-                    <div className="flex items-center gap-2 text-xs text-slate-700">
-                      <IconMapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                      <span className="truncate font-medium text-slate-800 flex-1 min-w-0" title={b.actualDropAddress || b.dropAddress}>
-                        {b.actualDropAddress || b.dropAddress}
-                      </span>
-                    </div>
+                    {/* Dropoff (hidden for LOCAL_RENTAL packages) */}
+                    {b.tripType !== 'LOCAL_RENTAL' && (
+                      <div className="flex items-center gap-2 text-xs text-slate-700">
+                        <IconMapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                        <span className="truncate font-medium text-slate-800 flex-1 min-w-0" title={b.actualDropAddress || b.dropAddress}>
+                          {b.actualDropAddress || b.dropAddress}
+                        </span>
+                      </div>
+                    )}
 
                     {/* Route Pills */}
                     <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                      <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
-                        <IconCar className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-                        <span>{b.distanceKm ? `${b.distanceKm} km` : b.tripType}</span>
-                      </span>
+                      {b.tripType === 'LOCAL_RENTAL' ? (() => {
+                        const pkgHrsMatch = String(b.dropAddress || '').match(/(\d+)\s*(?:hr|hrs|hour|hours)/i);
+                        const pkgHours = meta.packageHours || (pkgHrsMatch ? pkgHrsMatch[1] : null);
+                        const pkgLabel = pkgHours ? `Local Rental • ${pkgHours} Hours Package` : 'Local Rental';
+                        return (
+                          <>
+                            <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              <IconCar className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                              <span>{pkgLabel}</span>
+                            </span>
+                            {b.distanceKm ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
+                                <span>{b.distanceKm} km</span>
+                              </span>
+                            ) : null}
+                          </>
+                        );
+                      })() : (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
+                          <IconCar className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                          <span>{b.distanceKm ? `${b.distanceKm} km` : b.tripType}</span>
+                        </span>
+                      )}
 
                       {meta.hasPet && (
                         <span className="inline-flex items-center gap-1 px-3 py-0.5 rounded-full text-xs font-medium bg-[#fff3e8] text-[#c25e00] border border-[#fde2cb]">

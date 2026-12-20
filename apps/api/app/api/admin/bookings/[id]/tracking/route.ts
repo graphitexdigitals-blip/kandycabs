@@ -37,6 +37,7 @@ export async function GET(
           id: true,
           humanReadableRef: true,
           status: true,
+          tripType: true,
           pickupAddress: true,
           pickupLat: true,
           pickupLng: true,
@@ -75,6 +76,7 @@ export async function GET(
           bookingId: booking.id,
           humanReadableRef: booking.humanReadableRef,
           status: booking.status,
+          tripType: booking.tripType,
           customerName:
             (createdMeta.passengerName ? String(createdMeta.passengerName).trim() : '') ||
             booking.customer?.user?.fullName ||

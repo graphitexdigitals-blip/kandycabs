@@ -1293,7 +1293,14 @@ export function BookingDetailDrawer({
                     </div>
                     <div className="flex items-center space-x-1.5 flex-wrap gap-1">
                       <span className="text-[10px] bg-indigo-50 text-indigo-700 font-bold px-2 py-0.5 rounded-md border border-indigo-200">
-                        {booking.tripType} • {booking.distanceKm} KM
+                        {(() => {
+                          if (booking.tripType === 'LOCAL_RENTAL') {
+                            const pkgMatch = String(booking.dropAddress || '').match(/(\d+)\s*(?:hr|hrs|hour|hours)/i);
+                            const hrs = meta.packageHours || (pkgMatch ? pkgMatch[1] : null);
+                            return `LOCAL RENTAL${hrs ? ` • ${hrs} Hours Package` : ''}${booking.distanceKm ? ` • ${booking.distanceKm} KM` : ''}`;
+                          }
+                          return `${booking.tripType} • ${booking.distanceKm} KM`;
+                        })()}
                       </span>
                       {stops.length > 0 && (
                         <span className="text-[10px] bg-amber-100 text-amber-900 font-extrabold px-2 py-0.5 rounded-md border border-amber-300">
@@ -1460,21 +1467,23 @@ export function BookingDetailDrawer({
                       </div>
                     ))}
 
-                    {/* Final Drop */}
-                    <div className="flex items-start gap-3">
-                      <div className="flex flex-col items-center">
-                        <div className="w-6 h-6 rounded-full bg-rose-100 border-2 border-rose-500 flex items-center justify-center text-xs font-bold text-rose-800 shrink-0">
-                          {stops.length + 2}
+                    {/* Final Drop (hidden for LOCAL_RENTAL packages) */}
+                    {booking.tripType !== 'LOCAL_RENTAL' && (
+                      <div className="flex items-start gap-3">
+                        <div className="flex flex-col items-center">
+                          <div className="w-6 h-6 rounded-full bg-rose-100 border-2 border-rose-500 flex items-center justify-center text-xs font-bold text-rose-800 shrink-0">
+                            {stops.length + 2}
+                          </div>
+                        </div>
+                        <div className="flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[10px] font-bold text-rose-700 uppercase tracking-wide">Final Destination</span>
+                            <span className="text-[9px] px-1.5 py-0.2 rounded bg-rose-50 text-rose-700 border border-rose-200 font-semibold">Dropoff</span>
+                          </div>
+                          <p className="text-xs font-bold text-slate-900 mt-0.5">{booking.dropAddress}</p>
                         </div>
                       </div>
-                      <div className="flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[10px] font-bold text-rose-700 uppercase tracking-wide">Final Destination</span>
-                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-rose-50 text-rose-700 border border-rose-200 font-semibold">Dropoff</span>
-                        </div>
-                        <p className="text-xs font-bold text-slate-900 mt-0.5">{booking.dropAddress}</p>
-                      </div>
-                    </div>
+                    )}
                   </div>
 
                   {/* Customer Additional Notes / Luggage / Passengers / Carrier / Pet / Flight / GST / Alt Email */}

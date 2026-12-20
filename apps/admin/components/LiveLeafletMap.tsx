@@ -31,6 +31,7 @@ export interface TripTrackingMeta {
   bookingId: string;
   humanReadableRef: string;
   status: string;
+  tripType?: string;
   customerName: string;
   pickupAddress: string;
   pickupLat: number | null;
@@ -678,8 +679,8 @@ export default function LiveLeafletMap({
             .addTo(polyLayer);
         }
 
-        // 4. Drop-off Destination Pin
-        if (isValidCoord(tripMeta?.dropLat, tripMeta?.dropLng)) {
+        // 4. Drop-off Destination Pin (hidden for LOCAL_RENTAL packages)
+        if (tripMeta?.tripType !== 'LOCAL_RENTAL' && isValidCoord(tripMeta?.dropLat, tripMeta?.dropLng)) {
           const dropIcon = L.divIcon({
             className: 'custom-drop-pin',
             iconSize: [58, 26],

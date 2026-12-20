@@ -481,6 +481,16 @@ export async function triggerExotelVoiceReminder(params: {
         : `Full payment of ₹${totalFareNum || actualAdvancePaidNum} has been received.`
       : `Advance payment is not received yet. Kindly pay ₹${balanceDueNum || totalFareNum} after the trip ends.`;
 
+    const isLocalRental = String(booking.tripType || '').toUpperCase() === 'LOCAL_RENTAL';
+    const localHrsMatch = String(booking.dropAddress || '').match(/(\d+)\s*(?:hr|hrs|hour|hours)/i);
+    const localPackageHours =
+      createdPayload.packageHours || (localHrsMatch ? localHrsMatch[1] : null);
+    const formattedTripType = isLocalRental
+      ? localPackageHours
+        ? `Local Rental ${localPackageHours} Hours Package`
+        : 'Local Rental'
+      : String(booking.tripType || 'ONEWAY');
+
     const context: VoiceCallContext = {
       contextId,
       bookingId: booking.id,
@@ -491,9 +501,9 @@ export async function triggerExotelVoiceReminder(params: {
       preferred_language: langName,
       preferred_language_code: langCode,
       customer_name: customerName,
-      trip_type: String(booking.tripType || 'ONEWAY'),
+      trip_type: formattedTripType,
       pickup_address: shortLocation(booking.pickupAddress),
-      drop_address: shortLocation(booking.dropAddress),
+      drop_address: isLocalRental ? '' : shortLocation(booking.dropAddress),
       scheduled_time: formatScheduledTimeForVoice(booking.scheduledAt),
       vehicle_category: vehicleCategory,
       driver_assigned: hasAssignedDriver,

@@ -8,6 +8,7 @@ export interface BookingDetailsMetadata {
   specialRequirements?: string;
   notes?: string;
   passengers?: number;
+  packageHours?: number | string;
   luggage?: string;
   luggageDetails?: string;
   selectedVehicleName?: string;
@@ -105,6 +106,7 @@ export function getBookingMetadata(booking: any): BookingDetailsMetadata {
   let specialRequirements = booking?.specialRequirements;
   let notes = booking?.notes;
   let passengers = booking?.passengers;
+  let packageHours = booking?.packageHours;
   let luggage = booking?.luggage;
   let luggageDetails = booking?.luggageDetails;
   let selectedVehicleName = booking?.selectedVehicleName || booking?.fleetName;
@@ -153,6 +155,7 @@ export function getBookingMetadata(booking: any): BookingDetailsMetadata {
         if (!specialRequirements && p.specialRequirements) specialRequirements = p.specialRequirements;
         if (!notes && p.notes) notes = p.notes;
         if (!passengers && p.passengers) passengers = p.passengers;
+        if (!packageHours && p.packageHours) packageHours = p.packageHours;
         if (!luggage && p.luggage) luggage = p.luggage;
         if (!luggageDetails && p.luggageDetails) luggageDetails = String(p.luggageDetails).trim();
         if (!selectedVehicleName && (p.selectedVehicleName || p.fleetName)) {
@@ -259,6 +262,7 @@ export function getBookingMetadata(booking: any): BookingDetailsMetadata {
     specialRequirements,
     notes,
     passengers,
+    packageHours,
     luggage,
     luggageDetails,
     selectedVehicleName,
