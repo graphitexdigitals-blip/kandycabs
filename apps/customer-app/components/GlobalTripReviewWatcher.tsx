@@ -125,10 +125,12 @@ export function GlobalTripReviewWatcher() {
     const unsubStatus = customerRealtimeTracker.on('BOOKING_STATUS', handleStatusUpdate);
     const unsubComplete = customerRealtimeTracker.on('TRIP_COMPLETED', handleStatusUpdate);
 
-    // Watchdog polling: 4 seconds if an active ride is in progress, 12 seconds idle
+    // Low-frequency 60s safety fallback ONLY when WebSocket is disconnected (0 polling when WS is healthy)
     const interval = setInterval(() => {
-      checkBookings();
-    }, activeRideIdRef.current ? 4000 : 10000);
+      if (!customerRealtimeTracker.isConnected()) {
+        checkBookings();
+      }
+    }, 60000);
 
     return () => {
       unsubAuth();

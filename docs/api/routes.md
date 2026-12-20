@@ -18,6 +18,7 @@
 | `web/*` | 25 | as per the route | web, through its proxy |
 
 - The public list is `PUBLIC_PATHS` in `apps/api/middleware.ts`. Everything else under `/api` needs an ADMIN `kandy_session` cookie or Bearer token.
+- **WebSocket Gateway (`/ws`):** Hosted by `apps/api/server.mjs` on port `3001` alongside Next.js (`apps/api/lib/ws-hub-core.mjs`, `apps/api/lib/ws-hub.ts`). Supports `ADMIN` (via short-lived JWT from `GET /api/admin/ws-token`), `DRIVER` (`driver:<id>`, `driver:ALL`, upstream `GPS_PING`, instant `SESSION_TERMINATED`), `CUSTOMER` (`customer:<id>`, `booking:<id>`, `public:fleets`), and unauthenticated `fleets=1` (`public:fleets`). Existing SSE routes (`/api/driver/events`, `/api/customer/events`) remain intact for older APKs.
 - **`web/*` holds the website's own copies of 25 routes that diverged from the admin/mobile copy**:
   - auth: `me`, `send-otp`, `verify-otp`, `update-profile`;
   - customer: `bookings`, `bookings/list`, `bookings/:id/invoice`, `bookings/:id/pay-advance`, `notifications`;

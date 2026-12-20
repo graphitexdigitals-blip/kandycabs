@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
 import { CUSTOMER_FLEET_ORDER, ensureFleetCategoriesSeeded } from '@/lib/fleetDefaults';
+import { RealtimeEvents } from '@/lib/realtime-events';
 
 export const dynamic = 'force-dynamic';
 
@@ -116,6 +117,8 @@ export async function POST(req: NextRequest) {
         reason: `Admin updated fleet specs for ${category}: Seats=${seatCount}, BootLuggage=${luggageCount}, Carrier=${hasCarrier ? 'YES' : 'NO/EXCLUDED'}, ExcludedCars=${carrierExcludedCars || 'None'}, CNG=${cngEnabled}, Petrol=${petrolEnabled}, Diesel=${dieselEnabled}`,
       },
     });
+
+    RealtimeEvents.emitFleetsUpdated({ category, fleetId: fleet.id });
 
     return NextResponse.json({ success: true, fleet });
   } catch (error: any) {

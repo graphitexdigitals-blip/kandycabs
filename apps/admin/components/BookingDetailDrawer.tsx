@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { BookingStatus, PaymentStatus, calculateTripChauffeurAllowance } from '@kandy-cabs/shared';
+import { adminWsClient } from '@/lib/wsClient';
 import { reverseGeocodeLocation } from '@/lib/geocoding';
 import { useResolvedPhotoAddresses, getResolvedPhotoAddress } from '@/lib/useResolvedPhotoLocations';
 import { calculateGeoDistanceKm } from '@/lib/locations';
@@ -357,14 +358,30 @@ export function BookingDetailDrawer({
   useEffect(() => {
     if (isOpen && bookingId) {
       fetchDetail(bookingId);
-      // Auto refresh location every 5s if active (lightweight query only)
-      const interval = setInterval(() => {
-        fetch(`/api/admin/bookings/${bookingId}/tracking?_t=${Date.now()}`, { cache: 'no-store' })
-          .then((r) => r.json())
-          .then((d) => setTrackingPoints(d.points || []))
-          .catch(() => {});
-      }, 5000);
-      return () => clearInterval(interval);
+      const unsubBooking = adminWsClient.subscribeBooking(bookingId);
+      const unsubLoc = adminWsClient.on('DRIVER_LOCATION', (loc: any) => {
+        if (!loc || (loc.bookingId && loc.bookingId !== bookingId)) return;
+        if (typeof loc.lat !== 'number' || typeof loc.lng !== 'number') return;
+        setTrackingPoints((prev) => [
+          {
+            id: `ws-${loc.timestamp || Date.now()}`,
+            lat: loc.lat,
+            lng: loc.lng,
+            recordedAt: new Date(loc.timestamp || Date.now()).toISOString(),
+          },
+          ...prev.slice(0, 29),
+        ]);
+      });
+      const unsubStatus = adminWsClient.on('BOOKING_STATUS', (ev: any) => {
+        if (ev?.bookingId === bookingId) {
+          fetchDetail(bookingId);
+        }
+      });
+      return () => {
+        unsubBooking();
+        unsubLoc();
+        unsubStatus();
+      };
     } else {
       setData(null);
       setTrackingPoints([]);

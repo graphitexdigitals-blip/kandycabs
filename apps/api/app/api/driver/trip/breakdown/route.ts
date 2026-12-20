@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
 import { getDriverSession } from '@/lib/driver-auth';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
+import { RealtimeEvents } from '@/lib/realtime-events';
 
 export const dynamic = 'force-dynamic';
 
@@ -134,6 +135,8 @@ export async function POST(req: NextRequest) {
         },
       });
     });
+
+    RealtimeEvents.emitToAdmin('BREAKDOWN_ALERT', breakdownPayload);
 
     const res = NextResponse.json(
       {

@@ -1,27 +1,36 @@
-import { driverApiClient, driverTokenStorage } from './api';
-import { getSupabaseClient } from '@kandy-cabs/shared';
+import { driverApiClient, driverTokenStorage, getDynamicBaseUrl } from './api';
 
 export type DriverEventType =
   | 'DISPATCH_NEW'
   | 'DISPATCH_REVOKED'
   | 'TRIP_STATUS'
   | 'PROFILE_UPDATED'
+  | 'SESSION_TERMINATED'
+  | 'CONNECTED'
   | 'connected'
   | string;
 
 type EventListener = (data: any) => void;
 
+/**
+ * Low-CPU Native WebSocket Realtime Client for Kandy Cabs Driver App.
+ * Uses 1 persistent WebSocket to wss://<api>/ws for:
+ *  - Downstream push: DISPATCH_NEW, DISPATCH_REVOKED, TRIP_STATUS, PROFILE_UPDATED, SESSION_TERMINATED
+ *  - Upstream push: GPS_PING (eliminating HTTP POST /api/driver/ping overhead while foregrounded)
+ */
 class DriverRealtimeClient {
-  private supabaseChannel: any = null;
-  private xhr: XMLHttpRequest | null = null;
+  private ws: WebSocket | null = null;
   private listeners: Map<string, Set<EventListener>> = new Map();
   private reconnectTimer: any = null;
-  private isSupabaseConnected = false;
-  private isSseConnected = false;
+  private isConnecting = false;
+  private isWsConnected = false;
   private isStopped = true;
-  private processedIndex = 0;
   private reconnectDelay = 2000;
-  private maxReconnectDelay = 15000;
+  private maxReconnectDelay = 30000;
+
+  public isConnected(): boolean {
+    return this.isWsConnected && this.ws?.readyState === WebSocket.OPEN;
+  }
 
   public on(event: DriverEventType, listener: EventListener) {
     if (!this.listeners.has(event)) {
@@ -47,285 +56,139 @@ class DriverRealtimeClient {
     }
   }
 
+  /**
+   * Sends a live GPS ping over the open WebSocket (0ms, zero HTTP overhead).
+   * Returns true if sent via WS; false if caller should fall back to HTTP POST.
+   */
+  public sendGpsPing(lat: number, lng: number, bookingId?: string | null): boolean {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      return false;
+    }
+    try {
+      this.ws.send(
+        JSON.stringify({
+          type: 'GPS_PING',
+          lat,
+          lng,
+          ...(bookingId ? { bookingId } : {}),
+        })
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   public start() {
     this.isStopped = false;
-    if (this.isSupabaseConnected || this.isSseConnected) {
+    if (this.isWsConnected || this.isConnecting) {
       return;
     }
-    this.connectSupabaseRealtime();
+    this.connectWebSocket();
   }
 
   public stop() {
     this.isStopped = true;
+    this.isConnecting = false;
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
-
-    // 1. Clean up Supabase Channel
-    if (this.supabaseChannel) {
+    if (this.ws) {
       try {
-        const supabase = getSupabaseClient();
-        if (supabase) {
-          supabase.removeChannel(this.supabaseChannel);
-        } else {
-          this.supabaseChannel.unsubscribe();
-        }
-      } catch (_) {}
-      this.supabaseChannel = null;
+        this.ws.close(1000, 'CLIENT_STOP');
+      } catch {}
+      this.ws = null;
     }
-    this.isSupabaseConnected = false;
-
-    // 2. Clean up Fallback SSE
-    if (this.xhr) {
-      try {
-        this.xhr.abort();
-      } catch (_) {}
-      this.xhr = null;
-    }
-    this.isSseConnected = false;
-    this.processedIndex = 0;
+    this.isWsConnected = false;
   }
 
-  // --- PRIMARY: Supabase Realtime (PostgreSQL Replication Channel) ---
-  private async connectSupabaseRealtime() {
-    if (this.isStopped) return;
+  private async connectWebSocket() {
+    if (this.isStopped || this.isConnecting) return;
+    this.isConnecting = true;
 
     const token = await driverTokenStorage.getToken();
     if (!token) {
-      this.scheduleReconnect(3000);
-      return;
-    }
-
-    const supabase = getSupabaseClient();
-    if (!supabase) {
-      this.connectFallbackSSE();
+      this.isConnecting = false;
+      this.scheduleReconnect(5000);
       return;
     }
 
     try {
-      // Decode driver token payload for driverId if available
-      let driverId: string | null = null;
-      try {
-        const payloadBase64 = token.split('.')[1];
-        if (payloadBase64) {
-          const payloadJson = JSON.parse(
-            typeof atob === 'function' ? atob(payloadBase64) : Buffer.from(payloadBase64, 'base64').toString('utf8')
-          );
-          driverId = payloadJson.driverId || payloadJson.id || payloadJson.sub || null;
-        }
-      } catch (_) {}
+      const baseHttp = getDynamicBaseUrl().replace(/\/+$/, '');
+      const wsBase = baseHttp
+        .replace(/^https:\/\//i, 'wss://')
+        .replace(/^http:\/\//i, 'ws://');
+      const url = `${wsBase}/ws?token=${encodeURIComponent(token)}&role=DRIVER`;
 
-      const channelName = driverId
-        ? `driver-channel-${driverId}-${Date.now()}`
-        : `driver-channel-global-${Date.now()}`;
+      const socket = new WebSocket(url);
+      this.ws = socket;
 
-      let channelBuilder = supabase.channel(channelName);
-
-      if (driverId) {
-        // Scoped to driver's own dispatches, assigned bookings, and profile
-        channelBuilder = channelBuilder
-          .on(
-            'postgres_changes',
-            {
-              event: '*',
-              schema: 'public',
-              table: 'DriverDispatch',
-              filter: `driverId=eq.${driverId}`,
-            },
-            (payload: any) => {
-              if (payload.eventType === 'INSERT') {
-                this.emitLocal('DISPATCH_NEW', payload.new);
-              } else if (payload.eventType === 'UPDATE' && payload.new.status !== 'PENDING') {
-                this.emitLocal('DISPATCH_REVOKED', {
-                  dispatchId: payload.new.id,
-                  bookingId: payload.new.bookingId,
-                });
-              }
-            }
-          )
-          .on(
-            'postgres_changes',
-            {
-              event: '*',
-              schema: 'public',
-              table: 'Booking',
-              filter: `assignedDriverId=eq.${driverId}`,
-            },
-            (payload: any) => {
-              this.emitLocal('TRIP_STATUS', payload.new);
-            }
-          )
-          .on(
-            'postgres_changes',
-            {
-              event: '*',
-              schema: 'public',
-              table: 'Driver',
-              filter: `id=eq.${driverId}`,
-            },
-            (payload: any) => {
-              this.emitLocal('PROFILE_UPDATED', payload.new);
-            }
-          );
-      } else {
-        // Global driver broadcast listener
-        channelBuilder = channelBuilder.on(
-          'postgres_changes',
-          {
-            event: '*',
-            schema: 'public',
-            table: 'DriverDispatch',
-          },
-          (payload: any) => {
-            if (payload.eventType === 'INSERT') {
-              this.emitLocal('DISPATCH_NEW', payload.new);
-            }
-          }
-        );
-      }
-
-      this.supabaseChannel = channelBuilder.subscribe((status: string) => {
-        if (status === 'SUBSCRIBED') {
-          this.isSupabaseConnected = true;
-          this.emitLocal('connected', { mode: 'SUPABASE_REALTIME' });
-          if (this.xhr) {
-            try {
-              this.xhr.abort();
-            } catch (_) {}
-            this.xhr = null;
-            this.isSseConnected = false;
-          }
-        } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR') {
-          this.isSupabaseConnected = false;
-          if (!this.isStopped && !this.isSseConnected) {
-            this.connectFallbackSSE();
-          }
-        }
-      });
-    } catch (err) {
-      console.warn('[Driver Realtime] Supabase subscription failed, falling back to SSE:', err);
-      this.isSupabaseConnected = false;
-      this.connectFallbackSSE();
-    }
-  }
-
-  // --- FALLBACK: Next.js SSE Stream ---
-  private async connectFallbackSSE() {
-    if (this.isStopped || this.isSupabaseConnected || this.xhr) return;
-
-    const token = await driverTokenStorage.getToken();
-    if (!token) {
-      this.scheduleReconnect(3000);
-      return;
-    }
-
-    const baseUrl = driverApiClient.getBaseUrl();
-    const url = `${baseUrl}/api/driver/events`;
-
-    try {
-      const xhr = new XMLHttpRequest();
-      this.xhr = xhr;
-      this.processedIndex = 0;
-
-      xhr.open('GET', url, true);
-      xhr.setRequestHeader('Accept', 'text/event-stream');
-      xhr.setRequestHeader('Cache-Control', 'no-cache');
-      xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-
-      xhr.onreadystatechange = () => {
-        if (this.isStopped) return;
-
-        try {
-          if (xhr.readyState === 3 || xhr.readyState === 4) {
-            let responseText = '';
-            try {
-              responseText = xhr.responseText || '';
-            } catch (_) {
-              // In React Native on Android, responseText may not be available until readyState is 4
-              return;
-            }
-            if (responseText && responseText.length > this.processedIndex) {
-              const newChunk = responseText.substring(this.processedIndex);
-              this.processedIndex = responseText.length;
-              this.parseSSEChunk(newChunk);
-            }
-          }
-
-          if (xhr.readyState === 4) {
-            this.isSseConnected = false;
-            this.xhr = null;
-            if (!this.isStopped && !this.isSupabaseConnected) {
-              this.scheduleReconnect();
-            }
-          }
-        } catch (stateErr) {
-          console.warn('[Driver Realtime] SSE state error:', stateErr);
-        }
+      socket.onopen = () => {
+        this.isConnecting = false;
+        this.isWsConnected = true;
+        this.reconnectDelay = 2000;
+        this.emitLocal('connected', { transport: 'ws', timestamp: Date.now() });
       };
 
-      xhr.onerror = () => {
-        this.isSseConnected = false;
-        this.xhr = null;
-        if (!this.isStopped && !this.isSupabaseConnected) {
+      socket.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(typeof event.data === 'string' ? event.data : '');
+          if (!msg || typeof msg.type !== 'string') return;
+          if (msg.type === 'PONG') return;
+          if (msg.type === 'CONNECTED') {
+            this.emitLocal('connected', msg.data);
+            return;
+          }
+          this.emitLocal(msg.type, msg.data);
+        } catch {}
+      };
+
+      socket.onclose = (ev) => {
+        this.isConnecting = false;
+        this.isWsConnected = false;
+        this.ws = null;
+
+        // 4001 = SESSION_TERMINATED (new device login) -> do not auto-reconnect
+        if (ev?.code === 4001) {
+          this.isStopped = true;
+          this.emitLocal('SESSION_TERMINATED', {
+            code: 'SESSION_TERMINATED',
+            message:
+              'You have been logged out because this driver account was logged into another device. Please log in again with OTP.',
+          });
+          return;
+        }
+
+        if (!this.isStopped) {
           this.scheduleReconnect();
         }
       };
 
-      xhr.send();
-    } catch (err) {
-      console.warn('Driver fallback SSE error:', err);
+      socket.onerror = () => {
+        try {
+          socket.close();
+        } catch {}
+      };
+    } catch {
+      this.isConnecting = false;
       this.scheduleReconnect();
     }
   }
 
-  private parseSSEChunk(chunk: string) {
-    const blocks = chunk.split('\n\n');
-    for (const block of blocks) {
-      const lines = block.split('\n');
-      let eventType = 'message';
-      let dataStr = '';
-
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed || trimmed.startsWith(':')) {
-          continue;
-        }
-
-        if (trimmed.startsWith('event:')) {
-          eventType = trimmed.substring(6).trim();
-        } else if (trimmed.startsWith('data:')) {
-          dataStr = trimmed.substring(5).trim();
-        }
-      }
-
-      if (eventType && dataStr) {
-        try {
-          const parsed = JSON.parse(dataStr);
-          if (eventType === 'connected') {
-            this.isSseConnected = true;
-            this.reconnectDelay = 2000;
-          }
-          this.emitLocal(eventType, parsed);
-        } catch {
-          this.emitLocal(eventType, dataStr);
-        }
-      }
+  private scheduleReconnect(customDelay?: number) {
+    if (this.isStopped) return;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
     }
-  }
-
-  private scheduleReconnect(explicitDelay?: number) {
-    if (this.isStopped || this.reconnectTimer) return;
-
-    const delay = explicitDelay || this.reconnectDelay;
+    const delay = customDelay ?? this.reconnectDelay;
+    this.reconnectDelay = Math.min(this.reconnectDelay * 2, this.maxReconnectDelay);
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       if (!this.isStopped) {
-        this.connectSupabaseRealtime();
+        this.connectWebSocket();
       }
     }, delay);
-
-    this.reconnectDelay = Math.min(this.reconnectDelay * 1.5, this.maxReconnectDelay);
   }
 }
 

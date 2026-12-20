@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { adminWsClient } from '@/lib/wsClient';
 import { useRouter } from 'next/navigation';
 import { IconAlert, IconCheck, IconX } from '@/components/Icons';
 
@@ -47,11 +48,17 @@ export function CancellationAlertModal() {
     };
 
     checkCancellations();
-    const interval = setInterval(checkCancellations, 20000);
+    const unsubWs = adminWsClient.on('CANCELLATION_ALERT', () => {
+      checkCancellations();
+    });
+    const unsubStatus = adminWsClient.onStatusChange((connected) => {
+      if (connected) checkCancellations();
+    });
 
     return () => {
       isMounted = false;
-      clearInterval(interval);
+      unsubWs();
+      unsubStatus();
     };
   }, []);
 

@@ -10,6 +10,7 @@ import { BookingDetailDrawer } from '@/components/BookingDetailDrawer';
 import { CreateBookingModal } from '@/components/CreateBookingModal';
 import { EditBookingModal } from '@/components/EditBookingModal';
 import { AdminNavbar } from '@/components/AdminNavbar';
+import { adminWsClient } from '@/lib/wsClient';
 import { parseIntermediateStops, getBookingMetadata, getTripVerificationPhotos, getPhotoGpsLocations, getTripTimingMilestones, isBookingMissed, getDriverCompletionSummary } from '@/lib/bookingHelpers';
 import { useResolvedPhotoAddresses, getResolvedPhotoAddress } from '@/lib/useResolvedPhotoLocations';
 import { resolveImageUrl, handleAdminImageError } from '@/lib/resolveImageUrl';
@@ -332,82 +333,61 @@ export default function AdminBookingsPage() {
     fetchBookings();
   }, [fetchBookings]);
 
-  // Primary: Supabase Realtime subscription
-  // Fallback: HTTP polling only when Realtime is disconnected or during low-frequency background sync
+  // Primary: Backend WebSocket (/ws) push on BOOKING_CHANGED / alerts
+  // Fallback: Low-frequency 60s resync only when WS is disconnected
   useEffect(() => {
-    const supabase = getSupabaseClient();
-    let channel: any = null;
     let fallbackPollInterval: NodeJS.Timeout | null = null;
-    let isSubscribed = false;
+    let debounceTimer: NodeJS.Timeout | null = null;
 
-    const startFallbackPolling = (intervalMs = 10000) => {
-      if (fallbackPollInterval) clearInterval(fallbackPollInterval);
-      fallbackPollInterval = setInterval(() => {
-        if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-          fetchBookings(true);
-        }
-      }, intervalMs);
+    const triggerRefresh = () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        debounceTimer = null;
+        fetchBookings(true);
+      }, 300);
     };
 
-    if (supabase) {
-      try {
-        channel = supabase
-          .channel(`admin-bookings-realtime-${Date.now()}`)
-          .on(
-            'postgres_changes',
-            { event: '*', schema: 'public', table: 'Booking' },
-            () => {
-              setRealtimeActive(true);
-              setIsReconnecting(false);
-              fetchBookings(true);
-            }
-          )
-          .on(
-            'postgres_changes',
-            { event: '*', schema: 'public', table: 'TripEvent' },
-            () => {
-              setRealtimeActive(true);
-              setIsReconnecting(false);
-              fetchBookings(true);
-            }
-          )
-          .subscribe((status: string) => {
-            if (status === 'SUBSCRIBED') {
-              isSubscribed = true;
-              setRealtimeActive(true);
-              setIsReconnecting(false);
-              // Relax polling to low-frequency background sync (60s) when Realtime is healthy
-              startFallbackPolling(60000);
-            } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR') {
-              isSubscribed = false;
-              setRealtimeActive(false);
-              // Activate aggressive 10s fallback polling when Realtime is disconnected
-              startFallbackPolling(10000);
-            }
-          });
-      } catch (e) {
-        setRealtimeActive(false);
-        startFallbackPolling(10000);
+    const clearPoll = () => {
+      if (fallbackPollInterval) {
+        clearInterval(fallbackPollInterval);
+        fallbackPollInterval = null;
       }
-    } else {
-      setRealtimeActive(false);
-      startFallbackPolling(10000);
-    }
+    };
 
-    // Default initial fallback until SUBSCRIBED confirmation arrives
-    if (!isSubscribed) {
-      startFallbackPolling(10000);
+    const startDisconnectedFallback = () => {
+      clearPoll();
+      fallbackPollInterval = setInterval(() => {
+        if (!adminWsClient.connected && typeof document !== 'undefined' && document.visibilityState === 'visible') {
+          fetchBookings(true);
+        }
+      }, 30000);
+    };
+
+    const unsubStatus = adminWsClient.onStatusChange((connected) => {
+      setRealtimeActive(connected);
+      setIsReconnecting(!connected);
+      if (connected) {
+        clearPoll();
+      } else {
+        startDisconnectedFallback();
+      }
+    });
+
+    const unsubBooking = adminWsClient.on('BOOKING_CHANGED', triggerRefresh);
+    const unsubCancel = adminWsClient.on('CANCELLATION_ALERT', triggerRefresh);
+    const unsubTripUpd = adminWsClient.on('TRIP_UPDATE_ALERT', triggerRefresh);
+
+    if (!adminWsClient.connected) {
+      startDisconnectedFallback();
     }
 
     return () => {
-      if (channel && supabase) {
-        supabase.removeChannel(channel);
-      } else if (channel) {
-        channel.unsubscribe();
-      }
-      if (fallbackPollInterval) {
-        clearInterval(fallbackPollInterval);
-      }
+      unsubStatus();
+      unsubBooking();
+      unsubCancel();
+      unsubTripUpd();
+      if (debounceTimer) clearTimeout(debounceTimer);
+      clearPoll();
     };
   }, [fetchBookings]);
 

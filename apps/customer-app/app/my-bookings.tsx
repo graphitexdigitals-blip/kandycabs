@@ -522,12 +522,12 @@ export default function MyBookingsScreen() {
       }
     });
 
-    // 6s background sync so driver acceptance & reassignments appear promptly
+    // Low-frequency 60s safety fallback ONLY when WebSocket is disconnected (0 polling when WS is healthy)
     const interval = setInterval(() => {
-      if (customerTokenStorage.getToken()) {
+      if (customerTokenStorage.getToken() && !customerRealtimeTracker.isConnected()) {
         loadData(true);
       }
-    }, 6000);
+    }, 60000);
 
     return () => {
       unsubAuth();

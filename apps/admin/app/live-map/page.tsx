@@ -5,6 +5,7 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { BookingStatus, getSupabaseClient } from '@kandy-cabs/shared';
 import { AdminNavbar } from '@/components/AdminNavbar';
+import { adminWsClient } from '@/lib/wsClient';
 import { reverseGeocodeLocation } from '@/lib/geocoding';
 import { ALL_LOCATIONS, PlaceLocation, calculateGeoDistanceKm } from '@/lib/locations';
 import { searchOlaPlacesAdmin, geocodeOlaAddressAdmin } from '@/lib/olaMaps';
@@ -162,99 +163,84 @@ export default function AdminLiveMapPage() {
     fetchOnlineDrivers();
   }, [fetchOnlineDrivers]);
 
-  // Primary: Supabase Realtime subscription on Driver table
-  // Fallback: Polling only when Realtime is disconnected or during low-frequency background sync
+  // Primary: Backend WebSocket (/ws) for 0ms live driver GPS updates
+  // Fallback: Low-frequency 60s resync only when WS is disconnected
   useEffect(() => {
-    const supabase = getSupabaseClient();
-    let channel: any = null;
     let pollInterval: NodeJS.Timeout | null = null;
 
-    const startFallbackPolling = (intervalMs = 5000) => {
-      if (pollInterval) clearInterval(pollInterval);
-      pollInterval = setInterval(() => {
-        if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-          fetchOnlineDrivers(true);
-        }
-      }, intervalMs);
+    const clearPoll = () => {
+      if (pollInterval) {
+        clearInterval(pollInterval);
+        pollInterval = null;
+      }
     };
 
-    if (supabase) {
-      try {
-        channel = supabase
-          .channel(`admin-live-map-drivers-${Date.now()}`)
-          .on(
-            'postgres_changes',
-            { event: '*', schema: 'public', table: 'Driver' },
-            (payload: any) => {
-              setRealtimeConnected(true);
-              setIsReconnecting(false);
+    const startDisconnectedFallback = () => {
+      clearPoll();
+      pollInterval = setInterval(() => {
+        if (!adminWsClient.connected && typeof document !== 'undefined' && document.visibilityState === 'visible') {
+          fetchOnlineDrivers(true);
+        }
+      }, 30000);
+    };
 
-              if (payload.eventType === 'UPDATE') {
-                // Update driver's position live
-                setDrivers((prev) =>
-                  prev.map((d) =>
-                    d.id === payload.new.id
-                      ? {
-                          ...d,
-                          currentLat: payload.new.currentLat,
-                          currentLng: payload.new.currentLng,
-                          lastPingAt: payload.new.lastPingAt,
-                          onlineStatus: payload.new.onlineStatus !== undefined ? payload.new.onlineStatus : d.onlineStatus,
-                          verificationStatus: payload.new.verificationStatus !== undefined ? payload.new.verificationStatus : d.verificationStatus,
-                        }
-                      : d
-                  )
-                );
-
-                setSelectedDriver((curr) =>
-                  curr && curr.id === payload.new.id
-                    ? {
-                        ...curr,
-                        currentLat: payload.new.currentLat,
-                        currentLng: payload.new.currentLng,
-                        lastPingAt: payload.new.lastPingAt,
-                        onlineStatus: payload.new.onlineStatus !== undefined ? payload.new.onlineStatus : curr.onlineStatus,
-                        verificationStatus: payload.new.verificationStatus !== undefined ? payload.new.verificationStatus : curr.verificationStatus,
-                      }
-                    : curr
-                );
-              } else {
-                fetchOnlineDrivers(true);
-              }
-            }
-          )
-          .subscribe((status: string) => {
-            if (status === 'SUBSCRIBED') {
-              setRealtimeConnected(true);
-              setIsReconnecting(false);
-              // Relax polling to 30s when Realtime is healthy
-              startFallbackPolling(30000);
-            } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR') {
-              setRealtimeConnected(false);
-              setIsReconnecting(true);
-              // Fallback to 5s polling when Realtime is disconnected
-              startFallbackPolling(5000);
-            }
-          });
-      } catch (e) {
-        setRealtimeConnected(false);
-        setIsReconnecting(true);
-        startFallbackPolling(5000);
+    const unsubStatus = adminWsClient.onStatusChange((connected) => {
+      setRealtimeConnected(connected);
+      setIsReconnecting(!connected);
+      if (connected) {
+        clearPoll();
+      } else {
+        startDisconnectedFallback();
       }
-    } else {
-      setRealtimeConnected(false);
-      startFallbackPolling(5000);
+    });
+
+    const unsubLoc = adminWsClient.on('DRIVER_LOCATION', (loc: any) => {
+      if (!loc?.driverId || typeof loc.lat !== 'number' || typeof loc.lng !== 'number') return;
+      setRealtimeConnected(true);
+      setIsReconnecting(false);
+      setDrivers((prev) => {
+        const exists = prev.some((d) => d.id === loc.driverId);
+        if (!exists) {
+          fetchOnlineDrivers(true);
+          return prev;
+        }
+        return prev.map((d) =>
+          d.id === loc.driverId
+            ? {
+                ...d,
+                currentLat: loc.lat,
+                currentLng: loc.lng,
+                lastPingAt: loc.lastPingAt || new Date().toISOString(),
+                onlineStatus: true,
+              }
+            : d
+        );
+      });
+      setSelectedDriver((curr) =>
+        curr && curr.id === loc.driverId
+          ? {
+              ...curr,
+              currentLat: loc.lat,
+              currentLng: loc.lng,
+              lastPingAt: loc.lastPingAt || new Date().toISOString(),
+            }
+          : curr
+      );
+    });
+
+    const unsubBooking = adminWsClient.on('BOOKING_CHANGED', () => {
+      fetchOnlineDrivers(true);
+    });
+
+    if (!adminWsClient.connected) {
+      startDisconnectedFallback();
     }
 
     return () => {
-      if (channel && supabase) {
-        supabase.removeChannel(channel);
-      } else if (channel) {
-        channel.unsubscribe();
-      }
-      if (pollInterval) {
-        clearInterval(pollInterval);
-      }
+      unsubStatus();
+      unsubLoc();
+      unsubBooking();
+      clearPoll();
     };
   }, [fetchOnlineDrivers]);
 

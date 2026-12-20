@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
+import { adminWsClient } from '@/lib/wsClient';
 
 interface BreakdownIncident {
   eventId: string;
@@ -125,11 +126,17 @@ export function BreakdownAlertModal() {
     };
 
     checkActiveBreakdowns();
-    const interval = setInterval(checkActiveBreakdowns, 20000);
+    const unsubWs = adminWsClient.on('BREAKDOWN_ALERT', () => {
+      checkActiveBreakdowns();
+    });
+    const unsubStatus = adminWsClient.onStatusChange((connected) => {
+      if (connected) checkActiveBreakdowns();
+    });
 
     return () => {
       isMounted = false;
-      clearInterval(interval);
+      unsubWs();
+      unsubStatus();
       stopSiren();
     };
   }, [isMuted]);

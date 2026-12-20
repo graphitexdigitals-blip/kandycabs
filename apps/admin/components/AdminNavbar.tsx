@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
+import { adminWsClient } from '@/lib/wsClient';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/AuthContext';
 import {
@@ -64,10 +65,12 @@ export function AdminNavbar() {
       } catch (_) {}
     };
     checkExpiring();
-    const interval = setInterval(checkExpiring, 30000);
+    const unsubWs = adminWsClient.on('DOC_EXPIRY_ALERT', () => {
+      checkExpiring();
+    });
     return () => {
       isMounted = false;
-      clearInterval(interval);
+      unsubWs();
     };
   }, []);
 

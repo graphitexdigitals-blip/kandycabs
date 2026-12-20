@@ -22,6 +22,9 @@ driver-app ─┘
 - [cms/blog-seo.md](cms/blog-seo.md): Admin CMS, blog engine, sitemap & SEO schema
 
 ## Change log
+- **2026-12-20: Low-CPU WebSocket Gateway (`/ws`) & Polling Elimination.**
+  - Added custom Node + `ws` server (`apps/api/server.mjs`), O(1) topic hub (`apps/api/lib/ws-hub-core.mjs`, `apps/api/lib/ws-hub.ts`), and `GET /api/admin/ws-token` (`apps/api/app/api/admin/ws-token/route.ts`) with `perMessageDeflate: false`, single 30s heartbeat sweep, pre-serialized broadcasts, and 15s write-behind GPS batching. See [api/routes.md](api/routes.md).
+  - Replaced high-frequency polling across Admin Panel (`apps/admin/lib/wsClient.ts`), Driver App (`apps/driver-app/lib/realtime-client.ts` + WS GPS pings & instant `SESSION_TERMINATED`), and Customer App (`apps/customer-app/lib/realtime-client.ts`, eliminating 4s fleet polling & 6s/10s booking polling).
 - **2026-12-19: Driver Payout Auto-Fetch, Wallet Sync & Post-Withdrawal Guard.**
   - Added `resolveBookingDriverTariff` (`apps/api/lib/driver-pricing.ts`) and `computeDriverWalletState` (`apps/api/lib/driver-wallet.ts`) so `GET/PATCH /api/admin/bookings/[id]` auto-fetches live Pricing & Tariffs (`LOCAL` packages/overages, outstation km/extra/night/bata) and enforces full-withdrawal locks (`FULL_AMOUNT_WITHDRAWN`) unless confirmed with `allowPostWithdrawalAdjustment`.
   - Preserved signed negative wallet balances (`-₹...`) across `/api/admin/driver-payouts`, `/api/admin/deposits-fines/driver-statement`, `/api/driver/wallet/withdraw`, Admin payouts UI, and Driver Wallet / My Trips (`apps/driver-app`).

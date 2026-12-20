@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { getDistanceInMeters } from '@kandy-cabs/shared';
 import { driverApiClient } from '../../lib/api';
+import { driverRealtimeClient } from '../../lib/realtime-client';
 import { locationTracker } from '../../lib/location-tracker';
 import { SlideToAccept } from '../../components/SlideToAccept';
 import {
@@ -167,10 +168,19 @@ export default function DriverEnRouteScreen() {
         }
       });
 
-      // 10-second polling sync ONLY while en-route screen is focused
-      const interval = setInterval(fetchBooking, 10000);
+      const unsubTripWs = driverRealtimeClient.on('TRIP_STATUS', () => {
+        fetchBooking();
+      });
+
+      // Fallback safety sync ONLY if WebSocket is disconnected (0 polling when WS is open)
+      const interval = setInterval(() => {
+        if (!driverRealtimeClient.isConnected()) {
+          fetchBooking();
+        }
+      }, 45000);
       return () => {
         unsubLoc();
+        unsubTripWs();
         clearInterval(interval);
       };
     }, [fetchBooking])

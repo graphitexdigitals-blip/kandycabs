@@ -1262,11 +1262,12 @@ export default function DriverDashboardScreen() {
       }
     });
 
-    // 15-second active trip & phone release sync interval (only when dashboard is focused)
+    // Low-frequency 60s safety resync ONLY when WebSocket is disconnected (0 polling when WS is healthy)
     const interval = setInterval(() => {
       if (!isDashboardFocusedRef.current) return;
+      if (driverRealtimeClient.isConnected()) return;
       triggerDebouncedFetch(0);
-    }, 15000);
+    }, 60000);
 
     // AppState listener for background / foreground transitions
     const appStateSubscription = AppState.addEventListener('change', (nextAppState: AppStateStatus) => {

@@ -2,6 +2,7 @@ import '../polyfills';
 import * as Location from 'expo-location';
 import { Linking, Platform, PermissionsAndroid } from 'react-native';
 import { driverApiClient } from './api';
+import { driverRealtimeClient } from './realtime-client';
 
 // Safe dynamic resolution: guard against missing native module ExpoTaskManager in pre-built APKs
 let TaskManager: any = null;
@@ -628,6 +629,18 @@ class LocationTrackerService {
     const pointsToSend = [...this.batchedPoints];
 
     try {
+      // Fast path: send GPS over open WebSocket (0ms broadcast, batched write-behind DB flush)
+      const sentViaWs = driverRealtimeClient.sendGpsPing(
+        this.currentLat,
+        this.currentLng,
+        this.activeBookingId
+      );
+      if (sentViaWs) {
+        this.batchedPoints = this.batchedPoints.filter((p) => !pointsToSend.includes(p));
+        return;
+      }
+
+      // Fallback path (offline/background headless task): HTTP POST /api/driver/ping
       await driverApiClient.fetch('/api/driver/ping', {
         method: 'POST',
         body: JSON.stringify({
@@ -637,8 +650,6 @@ class LocationTrackerService {
           batchedPoints: pointsToSend,
         }),
       });
-
-      console.log(`[BackgroundGPS] Location sent: lat=${this.currentLat}, lng=${this.currentLng}, bookingId=${this.activeBookingId || 'IDLE'}`);
 
       // Successfully synced: clear points that were successfully delivered
       this.batchedPoints = this.batchedPoints.filter((p) => !pointsToSend.includes(p));

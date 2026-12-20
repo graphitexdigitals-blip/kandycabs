@@ -340,10 +340,12 @@ export default function CustomerDashboardScreen() {
       }
     }
     loadFleets();
-    const iv = setInterval(loadFleets, 4000);
+    const unsubFleets = customerRealtimeTracker.on('FLEETS_UPDATED', () => {
+      loadFleets();
+    });
     return () => {
       isMounted = false;
-      clearInterval(iv);
+      unsubFleets();
     };
   }, []);
 
@@ -699,10 +701,12 @@ export default function CustomerDashboardScreen() {
       }
     });
 
-    // 20-second background polling fallback
+    // Low-frequency 60s safety fallback ONLY when WebSocket is disconnected (0 polling when WS is healthy)
     const interval = setInterval(() => {
-      fetchBookings(true);
-    }, 20000);
+      if (!customerRealtimeTracker.isConnected()) {
+        fetchBookings(true);
+      }
+    }, 60000);
 
     const unsubSub = reviewManager.onSubmission((ratingData) => {
       setBookings((prev) =>

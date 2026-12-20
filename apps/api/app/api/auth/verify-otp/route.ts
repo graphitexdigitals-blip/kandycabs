@@ -11,6 +11,7 @@ import {
 } from '@kandy-cabs/shared';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 import { invalidateDriverSessionCacheForUser } from '@/lib/driver-auth';
+import { RealtimeEvents } from '@/lib/realtime-events';
 
 export const dynamic = 'force-dynamic';
 
@@ -216,6 +217,9 @@ export async function POST(req: NextRequest) {
           },
         });
         invalidateDriverSessionCacheForUser(user.id);
+        if (user.driver?.id) {
+          RealtimeEvents.kickDriverSession(user.driver.id, nextSessionVersion);
+        }
       } else if (deviceId) {
         if (user.customer) {
           const existingSaved = (user.customer.savedAddresses as any) || {};

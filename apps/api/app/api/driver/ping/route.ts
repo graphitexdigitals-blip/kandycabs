@@ -89,6 +89,14 @@ export async function POST(req: NextRequest) {
           lastPingAt: now,
         },
       });
+      RealtimeEvents.emitToAdmin('DRIVER_LOCATION', {
+        driverId: session.driverId,
+        bookingId: bookingId || null,
+        lat,
+        lng,
+        lastPingAt: now.toISOString(),
+        timestamp: now.getTime(),
+      });
     } else {
       // Just refresh heartbeat timestamp without overwriting newer coordinates
       await prisma.driver.update({

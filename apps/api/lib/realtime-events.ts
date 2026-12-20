@@ -1,4 +1,5 @@
 import { EventEmitter } from 'events';
+import { getWsHub } from '@/lib/ws-hub';
 
 // Global singleton across the Node.js process
 declare global {
@@ -31,6 +32,15 @@ export type BookingRealtimeEventType =
   | 'DRIVER_NEAR_PICKUP'
   | 'DRIVER_ARRIVED';
 
+export type AdminRealtimeEventType =
+  | 'DRIVER_LOCATION'
+  | 'BOOKING_CHANGED'
+  | 'BREAKDOWN_ALERT'
+  | 'CANCELLATION_ALERT'
+  | 'TRIP_UPDATE_ALERT'
+  | 'FLEETS_UPDATED'
+  | 'DOC_EXPIRY_ALERT';
+
 export interface DriverEventPayload {
   type: DriverRealtimeEventType;
   driverId: string;
@@ -55,6 +65,10 @@ export const RealtimeEvents = {
       timestamp: Date.now(),
     };
     realtimeEmitter.emit(`driver:${driverId}`, payload);
+    getWsHub().publishTopic(`driver:${driverId}`, type, data);
+    if (type === 'TRIP_STATUS') {
+      getWsHub().publishTopic('admin:all', 'BOOKING_CHANGED', data);
+    }
   },
 
   emitToAllDrivers(type: DriverRealtimeEventType, data: any) {
@@ -65,6 +79,7 @@ export const RealtimeEvents = {
       timestamp: Date.now(),
     };
     realtimeEmitter.emit('driver:ALL', payload);
+    getWsHub().publishTopic('driver:ALL', type, data);
   },
 
   subscribeDriver(driverId: string, listener: (payload: DriverEventPayload) => void) {
@@ -89,6 +104,10 @@ export const RealtimeEvents = {
       timestamp: Date.now(),
     };
     realtimeEmitter.emit(`booking:${bookingId}`, payload);
+    getWsHub().publishTopic(`booking:${bookingId}`, type, data);
+    if (type === 'BOOKING_STATUS' || type === 'TRIP_COMPLETED' || type === 'PAYMENT_RECEIVED') {
+      getWsHub().publishTopic('admin:all', 'BOOKING_CHANGED', { bookingId, ...data });
+    }
   },
 
   subscribeBooking(bookingId: string, listener: (payload: BookingEventPayload) => void) {
@@ -98,5 +117,23 @@ export const RealtimeEvents = {
     return () => {
       realtimeEmitter.off(channel, listener);
     };
+  },
+
+  // --- ADMIN & GLOBAL SCOPED EVENTS ---
+  emitToAdmin(type: AdminRealtimeEventType, data: any) {
+    getWsHub().publishTopic('admin:all', type, data);
+  },
+
+  emitToCustomer(userId: string, type: BookingRealtimeEventType | 'BOOKING_UPDATED', data: any) {
+    getWsHub().publishTopic(`customer:${userId}`, type, data);
+  },
+
+  emitFleetsUpdated(data: any = {}) {
+    getWsHub().publishTopic('public:fleets', 'FLEETS_UPDATED', data);
+    getWsHub().publishTopic('admin:all', 'FLEETS_UPDATED', data);
+  },
+
+  kickDriverSession(driverId: string, activeSessionVersion?: number) {
+    getWsHub().kickDriverSockets(driverId, activeSessionVersion);
   },
 };

@@ -1,5 +1,4 @@
-import { customerApiClient, customerTokenStorage } from './api';
-import { getSupabaseClient } from '@kandy-cabs/shared';
+import { customerTokenStorage, getDynamicBaseUrl } from './api';
 
 export type CustomerEventType =
   | 'DRIVER_LOCATION'
@@ -8,29 +7,42 @@ export type CustomerEventType =
   | 'PAYMENT_RECEIVED'
   | 'DRIVER_NEAR_PICKUP'
   | 'DRIVER_ARRIVED'
+  | 'FLEETS_UPDATED'
+  | 'CONNECTED'
   | 'connected'
   | string;
 
 type EventListener = (data: any) => void;
 
+/**
+ * Low-CPU Native WebSocket Realtime Client for Kandy Cabs Customer App.
+ * Maintains 1 shared persistent WebSocket to wss://<api>/ws for:
+ *  - Live driver GPS tracking (booking:<id>)
+ *  - Booking status / trip completion / payment notifications
+ *  - Fleet updates (replaces 4-second /api/fleets polling)
+ */
 class CustomerRealtimeTracker {
-  private supabaseChannel: any = null;
-  private xhr: XMLHttpRequest | null = null;
+  private ws: WebSocket | null = null;
   private listeners: Map<string, Set<EventListener>> = new Map();
   private reconnectTimer: any = null;
-  private isSupabaseConnected = false;
-  private isSseConnected = false;
+  private isConnecting = false;
+  private isWsConnected = false;
+  private isStopped = false;
   private currentBookingId: string | null = null;
-  private processedIndex = 0;
   private reconnectDelay = 2000;
-  private maxReconnectDelay = 15000;
+  private maxReconnectDelay = 30000;
   private lastProcessedTimestamp: Map<string, number> = new Map();
+
+  public isConnected(): boolean {
+    return this.isWsConnected && this.ws?.readyState === WebSocket.OPEN;
+  }
 
   public on(event: CustomerEventType, listener: EventListener) {
     if (!this.listeners.has(event)) {
       this.listeners.set(event, new Set());
     }
     this.listeners.get(event)!.add(listener);
+    this.ensureConnected();
 
     return () => {
       this.listeners.get(event)?.delete(listener);
@@ -42,8 +54,8 @@ class CustomerRealtimeTracker {
       const locKey = `${data.lat.toFixed(5)},${data.lng.toFixed(5)}`;
       const lastTime = this.lastProcessedTimestamp.get(locKey) || 0;
       const now = Date.now();
-      if (now - lastTime < 3000) {
-        return; // Skip duplicate identical coordinate burst within 3 seconds
+      if (now - lastTime < 2000) {
+        return;
       }
       this.lastProcessedTimestamp.set(locKey, now);
     }
@@ -61,259 +73,142 @@ class CustomerRealtimeTracker {
   }
 
   public trackBooking(bookingId: string) {
-    if (this.currentBookingId === bookingId && (this.isSupabaseConnected || this.isSseConnected)) {
-      return;
+    if (!bookingId) return;
+    if (this.currentBookingId && this.currentBookingId !== bookingId) {
+      this.sendRaw({ type: 'UNSUBSCRIBE_BOOKING', bookingId: this.currentBookingId });
     }
-    this.stop();
     this.currentBookingId = bookingId;
-    this.connectSupabaseRealtime(bookingId);
+    this.isStopped = false;
+    if (this.isConnected()) {
+      this.sendRaw({ type: 'SUBSCRIBE_BOOKING', bookingId });
+    } else {
+      this.ensureConnected();
+    }
   }
 
   public stop() {
+    if (this.currentBookingId && this.isConnected()) {
+      this.sendRaw({ type: 'UNSUBSCRIBE_BOOKING', bookingId: this.currentBookingId });
+    }
+    this.currentBookingId = null;
+    this.lastProcessedTimestamp.clear();
+  }
+
+  public disconnect() {
+    this.isStopped = true;
+    this.isConnecting = false;
     this.currentBookingId = null;
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
-
-    // 1. Clean up Supabase Channel
-    if (this.supabaseChannel) {
+    if (this.ws) {
       try {
-        const supabase = getSupabaseClient();
-        if (supabase) {
-          supabase.removeChannel(this.supabaseChannel);
-        } else {
-          this.supabaseChannel.unsubscribe();
-        }
-      } catch (_) {}
-      this.supabaseChannel = null;
+        this.ws.close(1000, 'CLIENT_DISCONNECT');
+      } catch {}
+      this.ws = null;
     }
-    this.isSupabaseConnected = false;
-
-    // 2. Clean up Fallback SSE
-    if (this.xhr) {
-      try {
-        this.xhr.abort();
-      } catch (_) {}
-      this.xhr = null;
-    }
-    this.isSseConnected = false;
-    this.processedIndex = 0;
+    this.isWsConnected = false;
     this.lastProcessedTimestamp.clear();
   }
 
-  // --- PRIMARY: Supabase Realtime (PostgreSQL Replication Channel) ---
-  private connectSupabaseRealtime(bookingId: string) {
-    const supabase = getSupabaseClient();
-    if (!supabase) {
-      // Fall back directly to SSE if Supabase Client is unavailable
-      this.connectFallbackSSE(bookingId);
-      return;
-    }
-
-    try {
-      const channelName = `customer-booking-${bookingId}-${Date.now()}`;
-      this.supabaseChannel = supabase
-        .channel(channelName)
-        // 1. Listen for Booking row changes (Status, Driver Assignment, Odometer, etc.)
-        .on(
-          'postgres_changes',
-          {
-            event: '*',
-            schema: 'public',
-            table: 'Booking',
-            filter: `id=eq.${bookingId}`,
-          },
-          (payload: any) => {
-            const newBooking = payload.new;
-            if (!newBooking) return;
-
-            this.emitLocal('BOOKING_STATUS', newBooking);
-
-            // Emit location if driver location fields are attached
-            if (newBooking.driverCurrentLat != null && newBooking.driverCurrentLng != null) {
-              this.emitLocal('DRIVER_LOCATION', {
-                bookingId,
-                lat: newBooking.driverCurrentLat,
-                lng: newBooking.driverCurrentLng,
-                driverId: newBooking.assignedDriverId,
-              });
-            }
-          }
-        )
-        // 2. Listen for Trip Events (Proximity: Near Pickup, Arrived, etc.)
-        .on(
-          'postgres_changes',
-          {
-            event: 'INSERT',
-            schema: 'public',
-            table: 'TripEvent',
-            filter: `bookingId=eq.${bookingId}`,
-          },
-          (payload: any) => {
-            const newEvent = payload.new;
-            if (!newEvent) return;
-
-            if (newEvent.type === 'DRIVER_NEAR_PICKUP') {
-              this.emitLocal('DRIVER_NEAR_PICKUP', newEvent);
-            } else if (newEvent.type === 'DRIVER_ARRIVED') {
-              this.emitLocal('DRIVER_ARRIVED', newEvent);
-            }
-          }
-        )
-        // 3. Listen for High-Precision GPS Breadcrumbs (TripTracking)
-        .on(
-          'postgres_changes',
-          {
-            event: 'INSERT',
-            schema: 'public',
-            table: 'TripTracking',
-            filter: `bookingId=eq.${bookingId}`,
-          },
-          (payload: any) => {
-            const newPoint = payload.new;
-            if (!newPoint) return;
-
-            this.emitLocal('DRIVER_LOCATION', {
-              bookingId,
-              lat: newPoint.lat,
-              lng: newPoint.lng,
-              heading: newPoint.heading,
-              speed: newPoint.speed,
-              timestamp: newPoint.createdAt,
-            });
-          }
-        )
-        .subscribe((status: string) => {
-          if (status === 'SUBSCRIBED') {
-            this.isSupabaseConnected = true;
-            this.emitLocal('connected', { mode: 'SUPABASE_REALTIME', bookingId });
-            // If fallback SSE was active, tear it down cleanly
-            if (this.xhr) {
-              try {
-                this.xhr.abort();
-              } catch (_) {}
-              this.xhr = null;
-              this.isSseConnected = false;
-            }
-          } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR') {
-            this.isSupabaseConnected = false;
-            // Fall back to SSE connection
-            if (this.currentBookingId === bookingId && !this.isSseConnected) {
-              this.connectFallbackSSE(bookingId);
-            }
-          }
-        });
-    } catch (err) {
-      console.warn('[Customer Realtime] Supabase subscription failed, falling back to SSE:', err);
-      this.isSupabaseConnected = false;
-      this.connectFallbackSSE(bookingId);
+  private sendRaw(payload: Record<string, any>) {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      try {
+        this.ws.send(JSON.stringify(payload));
+      } catch {}
     }
   }
 
-  // --- FALLBACK: Next.js SSE Stream ---
-  private connectFallbackSSE(bookingId: string) {
-    if (!this.currentBookingId || this.isSupabaseConnected || this.xhr) return;
+  private ensureConnected() {
+    this.isStopped = false;
+    if (this.isWsConnected || this.isConnecting) return;
+    this.connectWebSocket();
+  }
 
-    const baseUrl = customerApiClient.getBaseUrl();
-    const url = `${baseUrl}/api/customer/events?bookingId=${bookingId}`;
+  private async connectWebSocket() {
+    if (this.isStopped || this.isConnecting) return;
+    this.isConnecting = true;
 
     try {
-      const xhr = new XMLHttpRequest();
-      this.xhr = xhr;
-      this.processedIndex = 0;
+      const token = (await customerTokenStorage.getTokenAsync()) || customerTokenStorage.getToken();
+      const baseHttp = getDynamicBaseUrl().replace(/\/+$/, '');
+      const wsBase = baseHttp
+        .replace(/^https:\/\//i, 'wss://')
+        .replace(/^http:\/\//i, 'ws://');
 
-      xhr.open('GET', url, true);
-      xhr.setRequestHeader('Accept', 'text/event-stream');
-      xhr.setRequestHeader('Cache-Control', 'no-cache');
-      const token = customerTokenStorage.getToken();
+      const params: string[] = [];
       if (token) {
-        xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+        params.push(`token=${encodeURIComponent(token)}`);
+        params.push('role=CUSTOMER');
+      } else {
+        params.push('fleets=1');
+      }
+      if (this.currentBookingId) {
+        params.push(`bookingId=${encodeURIComponent(this.currentBookingId)}`);
       }
 
-      xhr.onreadystatechange = () => {
-        if (!this.currentBookingId) return;
+      const url = `${wsBase}/ws?${params.join('&')}`;
+      const socket = new WebSocket(url);
+      this.ws = socket;
 
-        if (xhr.readyState === 3 || xhr.readyState === 4) {
-          const responseText = xhr.responseText || '';
-          if (responseText.length > this.processedIndex) {
-            const newChunk = responseText.substring(this.processedIndex);
-            this.processedIndex = responseText.length;
-            this.parseSSEChunk(newChunk);
-          }
+      socket.onopen = () => {
+        this.isConnecting = false;
+        this.isWsConnected = true;
+        this.reconnectDelay = 2000;
+        this.sendRaw({ type: 'SUBSCRIBE_FLEETS' });
+        if (this.currentBookingId) {
+          this.sendRaw({ type: 'SUBSCRIBE_BOOKING', bookingId: this.currentBookingId });
         }
-
-        if (xhr.readyState === 4) {
-          this.isSseConnected = false;
-          this.xhr = null;
-          if (this.currentBookingId && !this.isSupabaseConnected) {
-            this.scheduleReconnect();
-          }
-        }
+        this.emitLocal('connected', { transport: 'ws', timestamp: Date.now() });
       };
 
-      xhr.onerror = () => {
-        this.isSseConnected = false;
-        this.xhr = null;
-        if (this.currentBookingId && !this.isSupabaseConnected) {
+      socket.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(typeof event.data === 'string' ? event.data : '');
+          if (!msg || typeof msg.type !== 'string') return;
+          if (msg.type === 'PONG') return;
+          if (msg.type === 'CONNECTED') {
+            this.emitLocal('connected', msg.data);
+            return;
+          }
+          this.emitLocal(msg.type, msg.data);
+        } catch {}
+      };
+
+      socket.onclose = () => {
+        this.isConnecting = false;
+        this.isWsConnected = false;
+        this.ws = null;
+        if (!this.isStopped) {
           this.scheduleReconnect();
         }
       };
 
-      xhr.send();
-    } catch (err) {
-      console.warn('Customer fallback SSE error:', err);
+      socket.onerror = () => {
+        try {
+          socket.close();
+        } catch {}
+      };
+    } catch {
+      this.isConnecting = false;
       this.scheduleReconnect();
     }
   }
 
-  private parseSSEChunk(chunk: string) {
-    const blocks = chunk.split('\n\n');
-    for (const block of blocks) {
-      const lines = block.split('\n');
-      let eventType = 'message';
-      let dataStr = '';
-
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed || trimmed.startsWith(':')) {
-          continue;
-        }
-
-        if (trimmed.startsWith('event:')) {
-          eventType = trimmed.substring(6).trim();
-        } else if (trimmed.startsWith('data:')) {
-          dataStr = trimmed.substring(5).trim();
-        }
-      }
-
-      if (eventType && dataStr) {
-        try {
-          const parsed = JSON.parse(dataStr);
-          if (eventType === 'connected') {
-            this.isSseConnected = true;
-            this.reconnectDelay = 2000;
-          }
-          this.emitLocal(eventType, parsed);
-        } catch {
-          this.emitLocal(eventType, dataStr);
-        }
-      }
+  private scheduleReconnect(customDelay?: number) {
+    if (this.isStopped) return;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
     }
-  }
-
-  private scheduleReconnect() {
-    if (!this.currentBookingId || this.reconnectTimer) return;
-
+    const delay = customDelay ?? this.reconnectDelay;
+    this.reconnectDelay = Math.min(this.reconnectDelay * 2, this.maxReconnectDelay);
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
-      if (this.currentBookingId) {
-        // Attempt primary Supabase Realtime first on reconnect
-        this.connectSupabaseRealtime(this.currentBookingId);
+      if (!this.isStopped) {
+        this.connectWebSocket();
       }
-    }, this.reconnectDelay);
-
-    this.reconnectDelay = Math.min(this.reconnectDelay * 1.5, this.maxReconnectDelay);
+    }, delay);
   }
 }
 

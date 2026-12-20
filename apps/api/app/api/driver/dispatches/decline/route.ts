@@ -203,7 +203,7 @@ export async function POST(req: NextRequest) {
     });
 
     // 3. Broadcast to Admin and booking channel
-    RealtimeEvents.emitToBooking(targetBookingId, 'BOOKING_STATUS', {
+    const cancelPayload = {
       bookingId: targetBookingId,
       bookingRef,
       driverCancelRequested: true,
@@ -211,7 +211,9 @@ export async function POST(req: NextRequest) {
       driverName: session.user.fullName,
       driverPhone: session.user.phone,
       reason: reason || 'Driver requested ride cancellation',
-    });
+    };
+    RealtimeEvents.emitToBooking(targetBookingId, 'BOOKING_STATUS', cancelPayload);
+    RealtimeEvents.emitToAdmin('CANCELLATION_ALERT', cancelPayload);
 
     RealtimeEvents.emitToAllDrivers('TRIP_STATUS', {
       bookingId: targetBookingId,

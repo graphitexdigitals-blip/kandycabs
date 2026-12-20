@@ -36,6 +36,7 @@ import '../lib/i18n';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { APP_FONT, resolveRobotoStyle } from '../constants/typography';
 import { driverApiClient, driverTokenStorage } from '../lib/api';
+import { driverRealtimeClient } from '../lib/realtime-client';
 
 // Enforce global Roboto font family so custom phone themes/fonts do not override app typography
 function patchRobotoRender(Component: any) {
@@ -131,9 +132,8 @@ export default function RootLayout() {
     return () => sub.remove();
   }, [router]);
 
-  // Global Driver App single-device session guard:
-  // Checks /api/auth/me?app=driver on app resume and every 8s while active so an older phone
-  // auto-logouts immediately when the driver logs into a newer phone.
+  // Global Driver App single-device session guard (Event-Driven via WebSocket):
+  // Receives instant SESSION_TERMINATED push over WS (0 polling!), plus 1 check on app foreground resume.
   useEffect(() => {
     let inFlight = false;
     const verifyDriverSession = async () => {
@@ -150,23 +150,23 @@ export default function RootLayout() {
       }
     };
 
+    const unsubTerminated = driverRealtimeClient.on('SESSION_TERMINATED', async () => {
+      await driverApiClient.removeToken();
+      router.replace('/login');
+    });
+
     const appStateSub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
+        driverRealtimeClient.start();
         verifyDriverSession();
       }
     });
 
-    const interval = setInterval(() => {
-      if (AppState.currentState === 'active') {
-        verifyDriverSession();
-      }
-    }, 8000);
-
     return () => {
+      unsubTerminated();
       appStateSub.remove();
-      clearInterval(interval);
     };
-  }, []);
+  }, [router]);
 
   const isLoaded = fontsLoaded || !!fontError;
 

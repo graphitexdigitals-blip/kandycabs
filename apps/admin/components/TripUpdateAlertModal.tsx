@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { adminWsClient } from '@/lib/wsClient';
 import { IconAlert, IconCheck, IconX } from '@/components/Icons';
 
 export interface CustomerTripUpdateAlert {
@@ -44,10 +45,16 @@ export function TripUpdateAlertModal() {
     };
 
     checkUpdates();
-    const interval = setInterval(checkUpdates, 15000);
+    const unsubWs = adminWsClient.on('TRIP_UPDATE_ALERT', () => {
+      checkUpdates();
+    });
+    const unsubStatus = adminWsClient.onStatusChange((connected) => {
+      if (connected) checkUpdates();
+    });
     return () => {
       isMounted = false;
-      clearInterval(interval);
+      unsubWs();
+      unsubStatus();
     };
   }, []);
 

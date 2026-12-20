@@ -406,6 +406,19 @@ export async function PATCH(
           changes,
         });
       });
+      RealtimeEvents.emitToAdmin('TRIP_UPDATE_ALERT', {
+        bookingId: booking.id,
+        humanReadableRef: booking.humanReadableRef,
+        actorName,
+        summary: changeSummary,
+        changes,
+      });
+      RealtimeEvents.emitToBooking(booking.id, 'BOOKING_STATUS', {
+        bookingId: booking.id,
+        humanReadableRef: booking.humanReadableRef,
+        customerTripUpdated: true,
+        summary: changeSummary,
+      });
     } catch (rtErr) {
       console.warn('Driver realtime update notify error:', rtErr);
     }
