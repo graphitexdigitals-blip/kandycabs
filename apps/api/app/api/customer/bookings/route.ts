@@ -113,15 +113,33 @@ export async function POST(req: NextRequest) {
       await syncCustomerPreferredLanguage(customer.id, preferredLanguage);
     }
 
-    // Update user profile full name and customer email if provided
+    // Only backfill user.fullName if the account has no real name yet AND is not a driver
+    // AND the booking isn't for a different passenger phone. Never overwrite an existing driver/user name.
     if (passengerName) {
       try {
-        await prisma.user.update({
+        const currentUser = await prisma.user.findUnique({
           where: { id: payload.userId },
-          data: {
-            fullName: String(passengerName).trim(),
-          },
+          select: { fullName: true, phone: true, roles: true },
         });
+        const existingName = (currentUser?.fullName || '').trim();
+        const isPlaceholderName =
+          !existingName ||
+          ['kandy customer', 'valued customer', 'customer', 'guest', 'driver partner'].includes(
+            existingName.toLowerCase()
+          );
+        const isDriverAccount = Array.isArray(currentUser?.roles) && currentUser.roles.includes('DRIVER' as any);
+        const passengerDigits = passengerPhone ? String(passengerPhone).replace(/\D/g, '').slice(-10) : '';
+        const userDigits = currentUser?.phone ? String(currentUser.phone).replace(/\D/g, '').slice(-10) : '';
+        const isBookingForAnotherPerson = Boolean(passengerDigits && userDigits && passengerDigits !== userDigits);
+
+        if (isPlaceholderName && !isDriverAccount && !isBookingForAnotherPerson) {
+          await prisma.user.update({
+            where: { id: payload.userId },
+            data: {
+              fullName: String(passengerName).trim(),
+            },
+          });
+        }
       } catch (e) {}
     }
     if (passengerEmail) {
