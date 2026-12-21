@@ -50,6 +50,9 @@ export function InAppCameraModal({
   const [showSlowFallback, setShowSlowFallback] = useState(false);
   const [cameraMountError, setCameraMountError] = useState<string | null>(null);
   const [cameraMountNonce, setCameraMountNonce] = useState(0);
+  const [launchingSystemCamera, setLaunchingSystemCamera] = useState(false);
+  const autoRetriedRef = useRef(false);
+  const autoFallbackRef = useRef(false);
   const cameraRef = useRef<CameraView | null>(null);
   const takingRef = useRef(false);
   const appStateRef = useRef(AppState.currentState);
@@ -67,12 +70,15 @@ export function InAppCameraModal({
       setShowSlowFallback(false);
       setCameraMountError(null);
       setModalSettled(false);
+      setLaunchingSystemCamera(false);
+      autoRetriedRef.current = false;
+      autoFallbackRef.current = false;
       if (!permission?.granted) {
         requestPermission().catch(() => {});
       }
       const settleTimer = setTimeout(() => {
         setModalSettled(true);
-      }, 220);
+      }, 260);
       return () => clearTimeout(settleTimer);
     } else {
       takingRef.current = false;
@@ -80,6 +86,9 @@ export function InAppCameraModal({
       setModalSettled(false);
       setCameraReady(false);
       setShowSlowFallback(false);
+      setLaunchingSystemCamera(false);
+      autoRetriedRef.current = false;
+      autoFallbackRef.current = false;
       StatusBar.setBarStyle('dark-content', false);
       if (Platform.OS === 'android') {
         StatusBar.setBackgroundColor('#ffffff', false);
@@ -94,16 +103,51 @@ export function InAppCameraModal({
     }
   }, [visible, facingSynced, facing, initialFacing]);
 
-  // If CameraX takes unusually long (>2.2s) or stays black on an OEM device, offer native phone camera fallback
+  // If CameraX fails to fire onCameraReady on an OEM device (e.g. Vivo/Oppo/Realme):
+  // 1) At 1.8s: show the manual fallback button and auto-retry CameraX binding once.
+  // 2) At 3.8s: if still stuck black, unmount CameraView and auto-open the native phone camera so the driver is never blocked.
   useEffect(() => {
-    if (!visible || !modalSettled || previewUri || !permission?.granted || cameraReady || cameraMountError) {
+    if (
+      !visible ||
+      !modalSettled ||
+      previewUri ||
+      !permission?.granted ||
+      cameraReady ||
+      cameraMountError ||
+      launchingSystemCamera
+    ) {
       return;
     }
+
     const slowTimer = setTimeout(() => {
       setShowSlowFallback(true);
-    }, 2200);
-    return () => clearTimeout(slowTimer);
-  }, [visible, modalSettled, previewUri, permission?.granted, cameraReady, cameraMountError, cameraMountNonce]);
+      if (!autoRetriedRef.current) {
+        autoRetriedRef.current = true;
+        setCameraMountNonce((n) => n + 1);
+      }
+    }, 1800);
+
+    const autoFallbackTimer = setTimeout(() => {
+      if (autoRetriedRef.current && !autoFallbackRef.current && !launchingSystemCameraRef.current) {
+        autoFallbackRef.current = true;
+        handleSystemCameraFallback();
+      }
+    }, 3800);
+
+    return () => {
+      clearTimeout(slowTimer);
+      clearTimeout(autoFallbackTimer);
+    };
+  }, [
+    visible,
+    modalSettled,
+    previewUri,
+    permission?.granted,
+    cameraReady,
+    cameraMountError,
+    cameraMountNonce,
+    launchingSystemCamera,
+  ]);
 
   // Re-bind camera cleanly only when returning from genuine background (not permission popups or system camera launch)
   useEffect(() => {
@@ -127,9 +171,13 @@ export function InAppCameraModal({
   }, [visible, previewUri]);
 
   const handleSystemCameraFallback = async () => {
-    if (capturing || takingRef.current) return;
+    if (capturing || takingRef.current || launchingSystemCameraRef.current) return;
     launchingSystemCameraRef.current = true;
+    // Unmount in-app CameraView first so Android CameraX releases the camera hardware lock
+    setLaunchingSystemCamera(true);
+    setCameraReady(false);
     try {
+      await new Promise((resolve) => setTimeout(resolve, 180));
       const perm = await ImagePicker.requestCameraPermissionsAsync();
       if (perm.status !== 'granted') {
         Alert.alert('Permission Needed', 'Please allow camera permission in settings.');
@@ -151,6 +199,7 @@ export function InAppCameraModal({
       Alert.alert('Camera Error', err?.message || 'Unable to open phone camera.');
     } finally {
       launchingSystemCameraRef.current = false;
+      setLaunchingSystemCamera(false);
     }
   };
 
@@ -375,11 +424,12 @@ export function InAppCameraModal({
           </View>
         ) : (
           <View style={styles.cameraStage}>
-            {modalSettled && facingSynced ? (
+            {modalSettled && facingSynced && !launchingSystemCamera ? (
               <CameraView
                 key={`${facing}-${cameraMountNonce}`}
                 ref={cameraRef}
                 style={StyleSheet.absoluteFill}
+                active={visible && !previewUri && !launchingSystemCamera}
                 mode="picture"
                 facing={facing}
                 flash={flash}
