@@ -2,7 +2,7 @@
   "expo": {
     "name": "Kandy Cabs Driver",
     "slug": "kandy-cabs-driver",
-    "version": "1.0.25",
+    "version": "1.0.26",
     "jsEngine": "hermes",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -19,6 +19,7 @@
       "googleServicesFile": "./GoogleService-Info.plist"
     },
     "android": {
+      "versionCode": 2,
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
