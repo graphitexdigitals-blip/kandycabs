@@ -29,7 +29,7 @@ export const VEHICLE_RATES: Record<VehicleCategory, VehicleRateConfig> = {
     extraKmRate: 13.0,
     driverAllowancePerDay: 300.0,
     nightCharge: 250.0,
-    minRoundTripKmPerDay: 250,
+    minRoundTripKmPerDay: 300,
     localPackages: [
       { hours: 4, km: 40, basePrice: 1000 },
       { hours: 8, km: 80, basePrice: 1800 },
@@ -49,7 +49,7 @@ export const VEHICLE_RATES: Record<VehicleCategory, VehicleRateConfig> = {
     extraKmRate: 15.0,
     driverAllowancePerDay: 350.0,
     nightCharge: 250.0,
-    minRoundTripKmPerDay: 250,
+    minRoundTripKmPerDay: 300,
     localPackages: [
       { hours: 4, km: 40, basePrice: 1200 },
       { hours: 8, km: 80, basePrice: 2200 },
@@ -69,7 +69,7 @@ export const VEHICLE_RATES: Record<VehicleCategory, VehicleRateConfig> = {
     extraKmRate: 19.0,
     driverAllowancePerDay: 400.0,
     nightCharge: 300.0,
-    minRoundTripKmPerDay: 250,
+    minRoundTripKmPerDay: 300,
     localPackages: [
       { hours: 4, km: 40, basePrice: 1600 },
       { hours: 8, km: 80, basePrice: 2800 },
@@ -89,7 +89,7 @@ export const VEHICLE_RATES: Record<VehicleCategory, VehicleRateConfig> = {
     extraKmRate: 25.0,
     driverAllowancePerDay: 500.0,
     nightCharge: 350.0,
-    minRoundTripKmPerDay: 250,
+    minRoundTripKmPerDay: 300,
     localPackages: [
       { hours: 4, km: 40, basePrice: 2200 },
       { hours: 8, km: 80, basePrice: 3800 },
@@ -129,7 +129,7 @@ export const VEHICLE_RATES: Record<VehicleCategory, VehicleRateConfig> = {
     extraKmRate: 15.0,
     driverAllowancePerDay: 300.0,
     nightCharge: 250.0,
-    minRoundTripKmPerDay: 250,
+    minRoundTripKmPerDay: 300,
     localPackages: [
       { hours: 4, km: 40, basePrice: 1200 },
       { hours: 8, km: 80, basePrice: 2200 },
@@ -149,7 +149,7 @@ export const VEHICLE_RATES: Record<VehicleCategory, VehicleRateConfig> = {
     extraKmRate: 15.0,
     driverAllowancePerDay: 350.0,
     nightCharge: 250.0,
-    minRoundTripKmPerDay: 250,
+    minRoundTripKmPerDay: 300,
     localPackages: [
       { hours: 4, km: 40, basePrice: 1200 },
       { hours: 8, km: 80, basePrice: 2200 },
@@ -169,7 +169,7 @@ export const VEHICLE_RATES: Record<VehicleCategory, VehicleRateConfig> = {
     extraKmRate: 19.0,
     driverAllowancePerDay: 400.0,
     nightCharge: 300.0,
-    minRoundTripKmPerDay: 250,
+    minRoundTripKmPerDay: 300,
     localPackages: [
       { hours: 4, km: 40, basePrice: 1600 },
       { hours: 8, km: 80, basePrice: 2800 },
@@ -189,7 +189,7 @@ export const VEHICLE_RATES: Record<VehicleCategory, VehicleRateConfig> = {
     extraKmRate: 20.0,
     driverAllowancePerDay: 450.0,
     nightCharge: 300.0,
-    minRoundTripKmPerDay: 250,
+    minRoundTripKmPerDay: 300,
     localPackages: [
       { hours: 4, km: 40, basePrice: 1800 },
       { hours: 8, km: 80, basePrice: 3200 },
@@ -209,7 +209,7 @@ export const VEHICLE_RATES: Record<VehicleCategory, VehicleRateConfig> = {
     extraKmRate: 22.0,
     driverAllowancePerDay: 500.0,
     nightCharge: 350.0,
-    minRoundTripKmPerDay: 250,
+    minRoundTripKmPerDay: 300,
     localPackages: [
       { hours: 4, km: 40, basePrice: 2000 },
       { hours: 8, km: 80, basePrice: 3500 },
@@ -229,7 +229,7 @@ export const VEHICLE_RATES: Record<VehicleCategory, VehicleRateConfig> = {
     extraKmRate: 25.0,
     driverAllowancePerDay: 500.0,
     nightCharge: 350.0,
-    minRoundTripKmPerDay: 250,
+    minRoundTripKmPerDay: 300,
     localPackages: [
       { hours: 4, km: 40, basePrice: 2200 },
       { hours: 8, km: 80, basePrice: 3800 },
@@ -330,20 +330,28 @@ export function calculateFare(input: PricingCalculationInput): PricingBreakdown 
 
   switch (tripType) {
     case TripType.ROUND: {
-      // Round trip: min km/day rule or custom admin extraKmThreshold
-      const dailyMin = extraKmThreshold || minRoundTripKmPerDay;
-      const minRequiredKm = days * dailyMin;
-      const totalEstimatedKm = distanceKm * 2;
-      
-      if (totalEstimatedKm > minRequiredKm) {
-        billableDistanceKm = totalEstimatedKm;
-        baseFare = minRequiredKm * ratePerKm;
-        extraKmCharge = (totalEstimatedKm - minRequiredKm) * extraKmRate;
+      // Round trip: editable per-day KM limit (default 300 km/day)
+      // Day 1 (pickup -> drop) & Last Day (drop -> pickup) compare one-way distance D against dailyLimit;
+      // In-between days (days - 2) are billed at dailyLimit * ratePerKm (excess beyond total billed at extraKmRate on odometer close).
+      const dailyLimit = extraKmThreshold || minRoundTripKmPerDay || 300;
+      if (days <= 1) {
+        const totalRouteKm = distanceKm * 2;
+        const baseKm = dailyLimit;
+        const extraKm = Math.max(0, totalRouteKm - dailyLimit);
+        billableDistanceKm = baseKm + extraKm;
+        baseFare = baseKm * ratePerKm;
+        extraKmCharge = extraKm * extraKmRate;
       } else {
-        billableDistanceKm = minRequiredKm;
-        baseFare = billableDistanceKm * ratePerKm;
+        const baseKm = days * dailyLimit;
+        const extraKm = Math.max(0, distanceKm - dailyLimit) * 2;
+        billableDistanceKm = baseKm + extraKm;
+        baseFare = baseKm * ratePerKm;
+        extraKmCharge = extraKm * extraKmRate;
       }
-      driverAllowance = overrides?.driverAllowance !== undefined ? overrides.driverAllowance : chauffeurCalc.dayAllowance;
+      driverAllowance =
+        overrides?.driverAllowance !== undefined
+          ? overrides.driverAllowance * days
+          : chauffeurCalc.dayAllowance;
       break;
     }
     case TripType.ONEWAY: {
@@ -513,14 +521,18 @@ export function calculateFare(input: PricingCalculationInput): PricingBreakdown 
 
   switch (tripType) {
     case TripType.ROUND: {
-      const dailyMin = extraKmThreshold || minRoundTripKmPerDay;
-      const minRequiredKm = days * dailyMin;
-      const totalEstimatedKm = distanceKm * 2;
-      if (totalEstimatedKm > minRequiredKm) {
-        driverBaseFare = minRequiredKm * driverBaseKmRate;
-        driverExtraKmCharge = (totalEstimatedKm - minRequiredKm) * driverExtraKmRateVal;
+      const dailyLimit = extraKmThreshold || minRoundTripKmPerDay || 300;
+      if (days <= 1) {
+        const totalRouteKm = distanceKm * 2;
+        const baseKm = dailyLimit;
+        const extraKm = Math.max(0, totalRouteKm - dailyLimit);
+        driverBaseFare = baseKm * driverBaseKmRate;
+        driverExtraKmCharge = extraKm * driverExtraKmRateVal;
       } else {
-        driverBaseFare = minRequiredKm * driverBaseKmRate;
+        const baseKm = days * dailyLimit;
+        const extraKm = Math.max(0, distanceKm - dailyLimit) * 2;
+        driverBaseFare = baseKm * driverBaseKmRate;
+        driverExtraKmCharge = extraKm * driverExtraKmRateVal;
       }
       break;
     }
@@ -593,7 +605,10 @@ export function calculateFare(input: PricingCalculationInput): PricingBreakdown 
     }
   }
 
-  const driverAllowancePayout = driverAllowanceDailyVal;
+  const driverAllowancePayout =
+    tripType === TripType.ROUND && overrides?.driverAllowanceDaily !== undefined && overrides.driverAllowanceDaily !== null
+      ? driverAllowanceDailyVal * days
+      : driverAllowanceDailyVal;
   const driverNightChargePayout = nightCharge > 0 ? driverNightChargeVal : 0;
   const driverPayeeAmount = Math.round((driverBaseFare + driverExtraKmCharge + driverAllowancePayout + driverNightChargePayout) * 100) / 100;
   const companyProfit = Math.round((subtotal - driverPayeeAmount) * 100) / 100;

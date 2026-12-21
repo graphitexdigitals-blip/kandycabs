@@ -375,7 +375,9 @@ export async function POST(req: NextRequest) {
           dropLat: resolvedDropLat,
           dropLng: resolvedDropLng,
           scheduledAt: parseSafeIsoDate(scheduledAt),
-          distanceKm: (typeof body.exactDistanceKm === 'number' && body.exactDistanceKm > 0) ? body.exactDistanceKm : pricing.billableDistanceKm,
+          distanceKm: tripType === TripType.ROUND
+            ? pricing.billableDistanceKm
+            : (typeof body.exactDistanceKm === 'number' && body.exactDistanceKm > 0) ? body.exactDistanceKm : pricing.billableDistanceKm,
           estimatedFare: effectiveTotalFare,
           advanceAmount: advanceAmount,
           advancePaymentStatus,

@@ -1985,21 +1985,27 @@ export default function AdminPricingPage() {
 
                   <div>
                     <label className="block text-slate-700 font-bold mb-1">
-                      Extra KM After (KM) <span className="text-[10px] font-normal text-amber-600">(Optional)</span>
+                      {editingRule.tripType === 'ROUND' ? (
+                        <>Per Day KM (KM)</>
+                      ) : (
+                        <>Extra KM After (KM) <span className="text-[10px] font-normal text-amber-600">(Optional)</span></>
+                      )}
                     </label>
                     <input
                       type="number"
                       step="1"
                       min="0"
-                      placeholder="e.g. 50, 250, 80"
-                      value={editingRule.extraKmThreshold ?? ''}
+                      placeholder={editingRule.tripType === 'ROUND' ? '300' : 'e.g. 50, 250, 80'}
+                      value={editingRule.extraKmThreshold ?? (editingRule.tripType === 'ROUND' ? 300 : '')}
                       onChange={(e) => {
                         const val = e.target.value;
                         setEditingRule({ ...editingRule, extraKmThreshold: val === '' ? null : parseFloat(val) || 0 });
                       }}
                       className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-900 font-bold focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
                     />
-                    <span className="text-[10px] text-slate-400 mt-0.5 block">Distance threshold</span>
+                    <span className="text-[10px] text-slate-400 mt-0.5 block">
+                      {editingRule.tripType === 'ROUND' ? 'Per day KM limit (default 300 km)' : 'Distance threshold'}
+                    </span>
                   </div>
                 </div>
               )}

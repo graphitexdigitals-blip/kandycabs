@@ -125,7 +125,7 @@ export async function POST(req: NextRequest) {
       tripType !== TripType.LOCAL
     ) {
       if (tripType === TripType.ROUND) {
-        // Construct waypoint path: Pickup -> Stop 1 -> Stop 2 -> Drop -> Pickup (return)
+        // Compute one-way leg distance (Pickup -> Via stops -> Drop); pricingEngine applies day-1 + return + in-between day rules
         const waypoints: { lat: number; lng: number }[] = [{ lat: pickupLat, lng: pickupLng }];
         for (const s of allStops) {
           if (s && typeof s.lat === 'number' && typeof s.lng === 'number') {
@@ -133,10 +133,11 @@ export async function POST(req: NextRequest) {
           }
         }
         waypoints.push({ lat: dropLat, lng: dropLng });
-        // Return leg to pickup
-        waypoints.push({ lat: pickupLat, lng: pickupLng });
 
-        const route = await calculateMultiPointRouteDistance(waypoints);
+        const route =
+          waypoints.length > 2
+            ? await calculateMultiPointRouteDistance(waypoints)
+            : await calculateRouteDistance(pickupLat, pickupLng, dropLat, dropLng);
         distanceKm = route.distanceKm;
         durationMins = route.durationMins;
       } else if (allStops.length > 0) {
