@@ -22,6 +22,10 @@ driver-app ─┘
 - [cms/blog-seo.md](cms/blog-seo.md): Admin CMS, blog engine, sitemap & SEO schema
 
 ## Change log
+- **2026-12-21: Real-Time In-App Pop-Up Banners & FCM HTTP v1 Push Notifications.**
+  - Upgraded `apps/api/lib/push-notifications.ts` to FCM HTTP v1 (`firebase-admin`, configured via `FIREBASE_SERVICE_ACCOUNT_JSON` or `FIREBASE_SERVICE_ACCOUNT_PATH`) + `/ws` `PUSH_NOTIFICATION` emit (`notifyDriver`, `notifyCustomer`).
+  - Added `Customer.pushToken` (`packages/db/prisma/schema.prisma`), `POST /api/customer/push-token`, and `GET /api/cron/trip-reminders` (30-min driver start-trip reminder), wired into dispatch, accept, start, complete, phone-release, admin edit, cancel, KYC review, and expiring-documents cron. See [api/routes.md](api/routes.md).
+  - Mounted global `InAppNotificationBanner` + `expo-notifications` device token registration in `apps/driver-app` and `apps/customer-app`.
 - **2026-12-20: Single-Instance All-in-One Dev & Prod EC2 Deployment (`kandy-dev` & `kandy-prod`).**
   - Added `nginx/all-in-one-dev.conf` (`dev.kandycabs.com`, `admin-dev.kandycabs.com`, `api-dev.kandycabs.com`), `nginx/all-in-one-prod.conf` (`kandycabs.com`, `admin.kandycabs.com`, `api.kandycabs.com`), and `deploy/deploy-all.sh` (sequential swap-safe builds + PM2 reload for `kandy-api`, `kandy-web`, `kandy-admin`).
   - Added `dev.kandycabs.com` & `admin-dev.kandycabs.com` to `apps/api/lib/cors.ts`, tuned `ecosystem.config.js` heap limits for `t3.micro`/`t3.small`, and bumped default swap in `deploy/setup-ec2.sh` to 3 GB.

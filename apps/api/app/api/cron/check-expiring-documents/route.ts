@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
 import { getExpiringDocuments } from '@/lib/documentExpiry';
+import { notifyDriver } from '@/lib/push-notifications';
 
 export const dynamic = 'force-dynamic';
 
@@ -78,6 +79,19 @@ export async function GET(req: NextRequest) {
 
       const expiring = getExpiringDocuments(docDates, 5);
       if (expiring.length > 0) {
+        const hasExpired = expiring.some((doc: any) => doc.status === 'EXPIRED' || doc.daysRemaining <= 0);
+        const docNames = expiring.map((doc: any) => doc.label || doc.key).join(', ');
+        notifyDriver({
+          driverId: d.id,
+          title: hasExpired ? 'Document Expired — Action Needed' : 'Documents Expiring Soon',
+          body: hasExpired
+            ? `Your ${docNames} has expired. Please upload renewed documents to continue driving.`
+            : `Your ${docNames} will expire within 5 days. Please renew and upload in the app.`,
+          category: 'DOC_EXPIRY',
+          channelId: 'kyc-alerts',
+          data: { expiringCount: expiring.length, hasExpired },
+        }).catch(() => {});
+
         expiringReport.push({
           driverId: d.id,
           fullName: d.user?.fullName || 'Driver',

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
 import { getAdminSession } from '@/lib/auth';
 import { RealtimeEvents } from '@/lib/realtime-events';
+import { notifyDriver } from '@/lib/push-notifications';
 
 export const dynamic = 'force-dynamic';
 
@@ -67,6 +68,15 @@ export async function PATCH(
         bookingId: id,
         customerPhoneReleased: newReleasedState,
       });
+      if (newReleasedState) {
+        notifyDriver({
+          driverId: booking.assignedDriverId,
+          title: 'Customer Contact Released',
+          body: `Customer phone number is now visible for trip ${booking.humanReadableRef || ''}. You can call the customer now.`,
+          category: 'PHONE_RELEASED',
+          data: { bookingId: id, bookingRef: booking.humanReadableRef || '' },
+        }).catch(() => {});
+      }
     }
     RealtimeEvents.emitToBooking(id, 'BOOKING_STATUS', {
       bookingId: id,

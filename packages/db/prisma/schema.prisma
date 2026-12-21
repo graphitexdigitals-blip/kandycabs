@@ -97,6 +97,7 @@ model Customer {
   userId         String    @unique
   user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   email          String?
+  pushToken      String?
   savedAddresses Json?
   deletedAt      DateTime?
 

@@ -4,6 +4,7 @@ import { getDriverSession } from '@/lib/driver-auth';
 import { BookingStatus, PaymentStatus, PaymentType } from '@kandy-cabs/shared';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 import { RealtimeEvents } from '@/lib/realtime-events';
+import { notifyCustomer } from '@/lib/push-notifications';
 import { uploadTripPhoto } from '@/lib/supabase-storage';
 import { calculateLocalOverage } from '@/lib/local-rental';
 
@@ -384,6 +385,14 @@ export async function POST(req: NextRequest) {
       bookingId,
       status: BookingStatus.TRIP_COMPLETED,
     });
+
+    notifyCustomer({
+      customerId: updated.customerId,
+      title: 'Trip Completed',
+      body: `Your Kandy Cabs trip ${updated.humanReadableRef || ''} has ended. Thank you for riding with us!`,
+      category: 'TRIP_ENDED',
+      data: { bookingId, bookingRef: updated.humanReadableRef || '' },
+    }).catch(() => {});
 
     const res = NextResponse.json(
       {

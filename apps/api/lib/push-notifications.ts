@@ -1,3 +1,7 @@
+import fs from 'fs';
+import { prisma } from '@kandy-cabs/db';
+import { RealtimeEvents } from '@/lib/realtime-events';
+
 interface PushNotificationPayload {
   to: string | string[];
   title: string;
@@ -8,11 +12,77 @@ interface PushNotificationPayload {
   channelId?: string;
 }
 
+export type NotificationCategory =
+  | 'DISPATCH'
+  | 'PHONE_RELEASED'
+  | 'TRIP_REMINDER'
+  | 'ADMIN_UPDATE'
+  | 'TRIP_CANCELLED'
+  | 'KYC_UPDATE'
+  | 'DOC_EXPIRY'
+  | 'TRIP_ASSIGNED'
+  | 'TRIP_STARTED'
+  | 'TRIP_ENDED';
+
+let firebaseAdminApp: any = null;
+let firebaseInitAttempted = false;
+
+function getFirebaseMessaging(): any | null {
+  if (firebaseInitAttempted) {
+    return firebaseAdminApp ? firebaseAdminApp.messaging() : null;
+  }
+  firebaseInitAttempted = true;
+
+  try {
+    let serviceAccount: any = null;
+    const rawJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
+    const jsonPath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH?.trim();
+
+    if (rawJson && rawJson.startsWith('{')) {
+      serviceAccount = JSON.parse(rawJson);
+    } else if (jsonPath && fs.existsSync(jsonPath)) {
+      serviceAccount = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+    }
+
+    if (!serviceAccount) {
+      return null;
+    }
+
+    // Dynamic require keeps cold starts fast and avoids bundling issues if not configured
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const admin = require('firebase-admin');
+    if (admin.apps && admin.apps.length > 0) {
+      firebaseAdminApp = admin.apps[0];
+    } else {
+      firebaseAdminApp = admin.initializeApp({
+        credential: admin.credential.cert(serviceAccount),
+      });
+    }
+    return firebaseAdminApp.messaging();
+  } catch (err: any) {
+    console.warn('[FCM] Initialization skipped:', err?.message || err);
+    return null;
+  }
+}
+
+function stringifyDataValues(data?: Record<string, any>): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!data) return out;
+  for (const [k, v] of Object.entries(data)) {
+    if (v === undefined || v === null) continue;
+    out[k] = typeof v === 'string' ? v : JSON.stringify(v);
+  }
+  return out;
+}
+
 /**
- * Universal Cloud Push Notification dispatcher for Vercel
- * Supports both Expo Push API and Firebase Cloud Messaging (FCM).
+ * Universal Cloud Push Notification dispatcher
+ * - Native FCM HTTP v1 via firebase-admin (preferred for Android APKs)
+ * - Expo Push API (for ExponentPushToken[...] tokens)
  */
-export async function sendCloudPushNotification(payload: PushNotificationPayload): Promise<{ success: boolean; result?: any; error?: string }> {
+export async function sendCloudPushNotification(
+  payload: PushNotificationPayload
+): Promise<{ success: boolean; result?: any; error?: string }> {
   const recipients = Array.isArray(payload.to) ? payload.to : [payload.to];
   const validTokens = recipients.filter((t) => typeof t === 'string' && t.trim().length > 0);
 
@@ -20,23 +90,26 @@ export async function sendCloudPushNotification(payload: PushNotificationPayload
     return { success: false, error: 'No valid push tokens provided' };
   }
 
-  // 1. Separate tokens into Expo Push tokens and native FCM tokens
-  const expoTokens = validTokens.filter((t) => t.startsWith('ExponentPushToken[') || t.startsWith('ExpoPushToken['));
-  const fcmTokens = validTokens.filter((t) => !t.startsWith('ExponentPushToken[') && !t.startsWith('ExpoPushToken['));
+  const expoTokens = validTokens.filter(
+    (t) => t.startsWith('ExponentPushToken[') || t.startsWith('ExpoPushToken[')
+  );
+  const fcmTokens = validTokens.filter(
+    (t) => !t.startsWith('ExponentPushToken[') && !t.startsWith('ExpoPushToken[')
+  );
 
   const results: any[] = [];
 
-  // 2. Dispatch via Expo Push Service (Free, zero-config on Vercel)
+  // 1. Dispatch via Expo Push Service
   if (expoTokens.length > 0) {
     try {
       const messages = expoTokens.map((token) => ({
         to: token,
-        sound: payload.sound || 'default',
+        sound: payload.sound === null ? undefined : payload.sound || 'default',
         title: payload.title,
         body: payload.body,
         data: payload.data || {},
         priority: payload.priority || 'high',
-        channelId: payload.channelId || 'driver-trips',
+        channelId: payload.channelId || 'kandy-alerts',
       }));
 
       const res = await fetch('https://exp.host/--/api/v2/push/send', {
@@ -56,36 +129,161 @@ export async function sendCloudPushNotification(payload: PushNotificationPayload
     }
   }
 
-  // 3. Dispatch via Firebase Cloud Messaging (FCM) Legacy/HTTP API if FIREBASE_SERVER_KEY is configured
-  const fcmServerKey = process.env.FIREBASE_SERVER_KEY || process.env.FCM_SERVER_KEY;
-  if (fcmTokens.length > 0 && fcmServerKey) {
-    for (const token of fcmTokens) {
-      try {
-        const res = await fetch('https://fcm.googleapis.com/fcm/send', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `key=${fcmServerKey}`,
-          },
-          body: JSON.stringify({
-            to: token,
-            notification: {
-              title: payload.title,
-              body: payload.body,
-              sound: 'default',
-            },
-            data: payload.data || {},
-            priority: 'high',
-          }),
-        });
-        const resData = await res.json().catch(() => ({}));
-        results.push({ service: 'fcm', data: resData });
-      } catch (err: any) {
-        console.error('[CloudPush] FCM push failed:', err?.message || err);
-      }
+  // 2. Dispatch via Native FCM HTTP v1 (firebase-admin)
+  if (fcmTokens.length > 0) {
+    const messaging = getFirebaseMessaging();
+    if (messaging) {
+      const dataStrings = stringifyDataValues(payload.data);
+      const channelId = payload.channelId || 'kandy-alerts';
+
+      await Promise.all(
+        fcmTokens.map(async (token) => {
+          try {
+            const messageId = await messaging.send({
+              token,
+              notification: {
+                title: payload.title,
+                body: payload.body,
+              },
+              data: dataStrings,
+              android: {
+                priority: 'high',
+                notification: {
+                  channelId,
+                  sound: payload.sound === null ? undefined : 'default',
+                  defaultVibrateTimings: true,
+                },
+              },
+              apns: {
+                payload: {
+                  aps: {
+                    sound: payload.sound === null ? undefined : 'default',
+                    'content-available': 1,
+                  },
+                },
+              },
+            });
+            results.push({ service: 'fcm-v1', messageId });
+          } catch (err: any) {
+            console.error('[CloudPush] FCM v1 send failed:', err?.message || err);
+          }
+        })
+      );
     }
   }
 
   return { success: results.length > 0, result: results };
 }
 
+/**
+ * Send BOTH an instant WebSocket in-app pop-up banner AND a background FCM/Expo push to a driver.
+ * Never throws so callers can fire-and-forget safely.
+ */
+export async function notifyDriver(params: {
+  driverId: string;
+  title: string;
+  body: string;
+  category: NotificationCategory;
+  data?: Record<string, any>;
+  channelId?: string;
+}): Promise<void> {
+  try {
+    const eventPayload = {
+      id: `drv_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      title: params.title,
+      body: params.body,
+      category: params.category,
+      data: params.data || {},
+      createdAt: new Date().toISOString(),
+    };
+
+    // 1. Instant in-app pop-up over WebSocket (/ws)
+    RealtimeEvents.emitToDriver(params.driverId, 'PUSH_NOTIFICATION', eventPayload);
+
+    // 2. Background / lock-screen push via FCM v1 / Expo Push
+    const driver = await prisma.driver.findUnique({
+      where: { id: params.driverId },
+      select: { pushToken: true },
+    });
+    if (driver?.pushToken) {
+      await sendCloudPushNotification({
+        to: driver.pushToken,
+        title: params.title,
+        body: params.body,
+        channelId: params.channelId || 'driver-trips',
+        data: {
+          category: params.category,
+          ...(params.data || {}),
+        },
+      });
+    }
+  } catch (err: any) {
+    console.warn('[notifyDriver] Failed:', err?.message || err);
+  }
+}
+
+/**
+ * Send BOTH an instant WebSocket in-app pop-up banner AND a background FCM/Expo push to a customer.
+ * Never throws so callers can fire-and-forget safely.
+ */
+export async function notifyCustomer(params: {
+  customerId?: string | null;
+  userId?: string | null;
+  title: string;
+  body: string;
+  category: NotificationCategory;
+  data?: Record<string, any>;
+  channelId?: string;
+}): Promise<void> {
+  try {
+    let resolvedUserId = params.userId || null;
+    let pushToken: string | null = null;
+
+    if (params.customerId) {
+      const cust = await prisma.customer.findUnique({
+        where: { id: params.customerId },
+        select: { userId: true, pushToken: true },
+      });
+      if (cust) {
+        resolvedUserId = resolvedUserId || cust.userId;
+        pushToken = cust.pushToken || null;
+      }
+    } else if (resolvedUserId) {
+      const cust = await prisma.customer.findUnique({
+        where: { userId: resolvedUserId },
+        select: { pushToken: true },
+      });
+      pushToken = cust?.pushToken || null;
+    }
+
+    const eventPayload = {
+      id: `cust_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      title: params.title,
+      body: params.body,
+      category: params.category,
+      data: params.data || {},
+      createdAt: new Date().toISOString(),
+    };
+
+    // 1. Instant in-app pop-up over WebSocket (/ws)
+    if (resolvedUserId) {
+      RealtimeEvents.emitToCustomer(resolvedUserId, 'PUSH_NOTIFICATION', eventPayload);
+    }
+
+    // 2. Background / lock-screen push via FCM v1 / Expo Push
+    if (pushToken) {
+      await sendCloudPushNotification({
+        to: pushToken,
+        title: params.title,
+        body: params.body,
+        channelId: params.channelId || 'customer-rides',
+        data: {
+          category: params.category,
+          ...(params.data || {}),
+        },
+      });
+    }
+  } catch (err: any) {
+    console.warn('[notifyCustomer] Failed:', err?.message || err);
+  }
+}

@@ -22,7 +22,8 @@ export type DriverRealtimeEventType =
   | 'DISPATCH_NEW'
   | 'DISPATCH_REVOKED'
   | 'TRIP_STATUS'
-  | 'PROFILE_UPDATED';
+  | 'PROFILE_UPDATED'
+  | 'PUSH_NOTIFICATION';
 
 export type BookingRealtimeEventType =
   | 'DRIVER_LOCATION'
@@ -124,7 +125,7 @@ export const RealtimeEvents = {
     getWsHub().publishTopic('admin:all', type, data);
   },
 
-  emitToCustomer(userId: string, type: BookingRealtimeEventType | 'BOOKING_UPDATED', data: any) {
+  emitToCustomer(userId: string, type: BookingRealtimeEventType | 'BOOKING_UPDATED' | 'PUSH_NOTIFICATION', data: any) {
     getWsHub().publishTopic(`customer:${userId}`, type, data);
   },
 

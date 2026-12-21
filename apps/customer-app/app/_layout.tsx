@@ -2,12 +2,17 @@ import '../polyfills';
 import '@kandy-cabs/shared';
 import '../lib/i18n';
 import React, { useEffect, useState } from 'react';
-import { LogBox, StatusBar, View, Text, TextInput } from 'react-native';
+import { AppState, LogBox, StatusBar, View, Text, TextInput } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useFonts } from 'expo-font';
 import { GlobalTripReviewWatcher } from '../components/GlobalTripReviewWatcher';
+import { InAppNotificationBanner } from '../components/InAppNotificationBanner';
 import { customerApiClient, customerTokenStorage } from '../lib/api';
+import {
+  registerCustomerPushToken,
+  addCustomerNotificationResponseListener,
+} from '../lib/push-notifications';
 import { APP_FONT, resolveRobotoStyle } from '../constants/typography';
 
 // Enforce locked bundled Roboto ('KandyRoboto-*') so OEM phone themes/fonts never override app typography
@@ -102,6 +107,26 @@ export default function RootLayout() {
   }, [router]);
 
   useEffect(() => {
+    if (!authReady) return;
+    registerCustomerPushToken().catch(() => {});
+
+    const appSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        registerCustomerPushToken().catch(() => {});
+      }
+    });
+
+    const unsubTap = addCustomerNotificationResponseListener(() => {
+      router.push('/my-bookings');
+    });
+
+    return () => {
+      appSub.remove();
+      unsubTap();
+    };
+  }, [authReady, router]);
+
+  useEffect(() => {
     if ((!fontsLoaded && !fontError) || !authReady) return;
     const timer = setTimeout(() => {
       SplashScreen.hideAsync().catch(() => {});
@@ -135,6 +160,7 @@ export default function RootLayout() {
         <Stack.Screen name="+not-found" />
       </Stack>
       <GlobalTripReviewWatcher />
+      <InAppNotificationBanner />
     </View>
   );
 }

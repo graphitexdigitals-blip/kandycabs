@@ -16,6 +16,7 @@
     "@kandy-cabs/db": "*",
     "@kandy-cabs/shared": "*",
     "@supabase/supabase-js": "^2.116.0",
+    "firebase-admin": "^14.7.0",
     "jszip": "^3.10.2",
     "next": "^14.2.35",
     "pdf-lib": "^1.17.1",

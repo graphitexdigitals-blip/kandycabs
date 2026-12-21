@@ -6,6 +6,7 @@ import { resolveImageUrlAsync } from '@/lib/resolveImageUrl';
 import { isBookingPhoneReleased } from '@/lib/phoneRelease';
 import { geocodeAddressServer, resolveStopsCoordinates } from '@/lib/geocode';
 import { triggerExotelVoiceReminder } from '@/lib/exotel-voice';
+import { notifyDriver } from '@/lib/push-notifications';
 import { resolveBookingDriverTariff } from '@/lib/driver-pricing';
 import { computeDriverWalletState, freezeDriverPriorSettledPayout } from '@/lib/driver-wallet';
 
@@ -521,6 +522,19 @@ export async function PATCH(
       triggerExotelVoiceReminder({
         eventType: 'BOOKING_CONFIRMED',
         bookingId: id,
+      }).catch(() => {});
+    }
+
+    if (currentBooking.assignedDriverId && (isTripDetailsEdited || isPayoutAmountChanged)) {
+      const updateDesc = isTripDetailsEdited
+        ? `Admin updated trip details for ${currentBooking.humanReadableRef || 'your booking'}. Please review the latest pickup/route.`
+        : `Admin updated driver payout details for ${currentBooking.humanReadableRef || 'your booking'}.`;
+      notifyDriver({
+        driverId: currentBooking.assignedDriverId,
+        title: 'Trip Updated by Admin',
+        body: updateDesc,
+        category: 'ADMIN_UPDATE',
+        data: { bookingId: id, bookingRef: currentBooking.humanReadableRef || '' },
       }).catch(() => {});
     }
 

@@ -4,6 +4,7 @@ import { getDriverSession } from '@/lib/driver-auth';
 import { BookingStatus, DispatchStatus, DriverVerificationStatus } from '@kandy-cabs/shared';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 import { RealtimeEvents } from '@/lib/realtime-events';
+import { notifyCustomer } from '@/lib/push-notifications';
 
 export const dynamic = 'force-dynamic';
 
@@ -197,6 +198,15 @@ export async function POST(req: NextRequest) {
       driverName: session.user.fullName,
       driverPhone: session.user.phone,
     });
+
+    // Push + in-app popup to customer: Driver Assigned
+    notifyCustomer({
+      customerId: result.booking?.customerId,
+      title: 'Driver Assigned to Your Ride',
+      body: `${session.user.fullName || 'Your driver'} has been assigned to booking ${result.booking?.humanReadableRef || ''}.`,
+      category: 'TRIP_ASSIGNED',
+      data: { bookingId, bookingRef: result.booking?.humanReadableRef || '', driverName: session.user.fullName || '' },
+    }).catch(() => {});
 
     const res = NextResponse.json(
       {

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
 import { BookingStatus, DispatchStatus } from '@kandy-cabs/shared';
-import { sendCloudPushNotification } from '@/lib/push-notifications';
+import { sendCloudPushNotification, notifyDriver } from '@/lib/push-notifications';
 import { getAdminSession } from '@/lib/auth';
 import { RealtimeEvents } from '@/lib/realtime-events';
 
@@ -187,14 +187,25 @@ export async function POST(
       console.warn('[DispatchPush] Error fetching driver push tokens:', pushErr);
     }
 
-    // 6. Trigger live Realtime SSE events to drivers so the Accept/Decline modal pops up
+    // 6. Trigger live Realtime SSE/WS events + in-app popup to drivers
     try {
+      const isLocal = booking.tripType === 'LOCAL';
+      const routeText = isLocal
+        ? `${booking.pickupAddress} (Local Rental)`
+        : `${booking.pickupAddress} ➔ ${booking.dropAddress}`;
       driverIds.forEach((dId: string) => {
         RealtimeEvents.emitToDriver(dId, 'DISPATCH_NEW', {
           dispatchId: `dispatch-${id}`,
           bookingId: id,
           booking: result.booking,
         });
+        notifyDriver({
+          driverId: dId,
+          title: 'New Trip Dispatched by Admin',
+          body: `${booking.humanReadableRef || 'New Ride'}: ${routeText}`,
+          category: 'DISPATCH',
+          data: { bookingId: id, bookingRef: booking.humanReadableRef || '' },
+        }).catch(() => {});
       });
     } catch (rtErr) {
       console.warn('[DispatchRealtime] Error emitting DISPATCH_NEW:', rtErr);

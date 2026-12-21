@@ -6,6 +6,7 @@ import { setCorsHeaders, handleOptions } from '@/lib/cors';
 import { RealtimeEvents } from '@/lib/realtime-events';
 import { uploadTripPhoto, uploadInspectionPhotos } from '@/lib/supabase-storage';
 import { triggerExotelVoiceReminder } from '@/lib/exotel-voice';
+import { notifyCustomer } from '@/lib/push-notifications';
 
 export const dynamic = 'force-dynamic';
 
@@ -281,6 +282,14 @@ export async function POST(req: NextRequest) {
     triggerExotelVoiceReminder({
       eventType: 'TRIP_STARTED',
       bookingId,
+    }).catch(() => {});
+
+    notifyCustomer({
+      customerId: booking.customerId,
+      title: 'Your Ride Has Started',
+      body: `Trip ${booking.humanReadableRef || ''} is now underway. Have a safe journey with Kandy Cabs!`,
+      category: 'TRIP_STARTED',
+      data: { bookingId, bookingRef: booking.humanReadableRef || '' },
     }).catch(() => {});
 
     const res = NextResponse.json(

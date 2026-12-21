@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
+import { notifyDriver } from '@/lib/push-notifications';
 import { DriverVerificationStatus } from '@kandy-cabs/shared';
 
 export const dynamic = 'force-dynamic';
@@ -73,6 +74,18 @@ export async function POST(
     } catch (auditErr) {
       console.warn('Failed to record audit log:', auditErr);
     }
+
+    notifyDriver({
+      driverId,
+      title: status === 'APPROVED' ? 'KYC Approved!' : 'KYC Update Required',
+      body:
+        status === 'APPROVED'
+          ? 'Your driver KYC has been approved by Admin. You can now go online and accept rides!'
+          : `Your KYC was rejected by Admin.${adminNotes ? ` Note: ${adminNotes}` : ' Please re-upload your documents.'}`,
+      category: 'KYC_UPDATE',
+      channelId: 'kyc-alerts',
+      data: { status },
+    }).catch(() => {});
 
     return NextResponse.json({
       success: true,

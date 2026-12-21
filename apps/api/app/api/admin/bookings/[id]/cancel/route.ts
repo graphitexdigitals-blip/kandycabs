@@ -9,6 +9,7 @@ import {
 } from '@kandy-cabs/shared';
 import { RealtimeEvents } from '@/lib/realtime-events';
 import { triggerExotelVoiceReminder } from '@/lib/exotel-voice';
+import { notifyDriver, notifyCustomer } from '@/lib/push-notifications';
 
 export const dynamic = 'force-dynamic';
 
@@ -156,7 +157,22 @@ export async function POST(
         reason,
         cancellationCharge,
       });
+      notifyDriver({
+        driverId: booking.assignedDriverId,
+        title: 'Trip Cancelled by Admin',
+        body: `Booking ${booking.humanReadableRef || ''} has been cancelled.${reason ? ` Reason: ${reason}` : ''}`,
+        category: 'TRIP_CANCELLED',
+        data: { bookingId: id, bookingRef: booking.humanReadableRef || '' },
+      }).catch(() => {});
     }
+
+    notifyCustomer({
+      customerId: booking.customerId,
+      title: 'Booking Cancelled',
+      body: `Your Kandy Cabs booking ${booking.humanReadableRef || ''} has been cancelled.`,
+      category: 'TRIP_CANCELLED',
+      data: { bookingId: id, bookingRef: booking.humanReadableRef || '' },
+    }).catch(() => {});
 
     // Realtime SSE: Revoke any pending broadcasts
     RealtimeEvents.emitToAllDrivers('DISPATCH_REVOKED', {

@@ -10,6 +10,7 @@ import {
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 import { RealtimeEvents } from '@/lib/realtime-events';
 import { triggerExotelVoiceReminder } from '@/lib/exotel-voice';
+import { notifyDriver } from '@/lib/push-notifications';
 
 export const dynamic = 'force-dynamic';
 
@@ -215,6 +216,13 @@ export async function POST(req: NextRequest) {
         reason,
         cancellationCharge,
       });
+      notifyDriver({
+        driverId: booking.assignedDriverId,
+        title: 'Trip Cancelled by Customer',
+        body: `Booking ${booking.humanReadableRef || ''} was cancelled by the customer.`,
+        category: 'TRIP_CANCELLED',
+        data: { bookingId, bookingRef: booking.humanReadableRef || '' },
+      }).catch(() => {});
     }
 
     // Realtime SSE: Revoke any pending broadcasts

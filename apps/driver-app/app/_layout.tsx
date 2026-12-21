@@ -34,9 +34,14 @@ import { useFonts } from 'expo-font';
 import '../lib/location-tracker';
 import '../lib/i18n';
 import { ErrorBoundary } from '../components/ErrorBoundary';
+import { InAppNotificationBanner } from '../components/InAppNotificationBanner';
 import { APP_FONT, resolveRobotoStyle } from '../constants/typography';
 import { driverApiClient, driverTokenStorage } from '../lib/api';
 import { driverRealtimeClient } from '../lib/realtime-client';
+import {
+  registerDriverPushToken,
+  addDriverNotificationResponseListener,
+} from '../lib/push-notifications';
 
 // Enforce global Roboto font family so custom phone themes/fonts do not override app typography
 function patchRobotoRender(Component: any) {
@@ -159,11 +164,25 @@ export default function RootLayout() {
       if (nextState === 'active') {
         driverRealtimeClient.start();
         verifyDriverSession();
+        registerDriverPushToken().catch(() => {});
+      }
+    });
+
+    // Register FCM / Expo push token on startup if already logged in
+    registerDriverPushToken().catch(() => {});
+
+    // Handle tapping on a system push notification
+    const unsubNotifTap = addDriverNotificationResponseListener((data) => {
+      if (data?.category === 'KYC_UPDATE' || data?.category === 'DOC_EXPIRY') {
+        router.push('/documents');
+      } else {
+        router.push('/dashboard');
       }
     });
 
     return () => {
       unsubTerminated();
+      unsubNotifTap();
       appStateSub.remove();
     };
   }, [router]);
@@ -195,6 +214,7 @@ export default function RootLayout() {
         <Stack.Screen name="trip" options={{ contentStyle: { backgroundColor: '#ffffff' } }} />
         <Stack.Screen name="+not-found" options={{ contentStyle: { backgroundColor: '#ffffff' } }} />
       </Stack>
+      <InAppNotificationBanner />
     </ErrorBoundary>
   );
 }
