@@ -6,6 +6,7 @@ import { AdminNavbar } from '@/components/AdminNavbar';
 import { DriverVerificationStatus } from '@kandy-cabs/shared';
 import { parseDocExpiryDate } from '@/lib/documentExpiry';
 import { resolveImageUrl, handleAdminImageError } from '@/lib/resolveImageUrl';
+import { INDIAN_CARS } from '@/lib/indianCars';
 
 function getDocValidityStatus(validTo?: string | null, validFrom?: string | null) {
   if (!validTo && !validFrom) return null;
@@ -170,10 +171,12 @@ function AdminVehicleEvidenceContent() {
     fullName: '',
     phone: '',
     licenseNumber: '',
+    carModel: '',
     category: 'SEDAN',
     plateNumber: '',
     fuelType: 'DIESEL',
   });
+  const [carDropdownOpen, setCarDropdownOpen] = useState(false);
 
   const isFetchingRef = useRef(false);
 
@@ -329,10 +332,12 @@ function AdminVehicleEvidenceContent() {
           fullName: '',
           phone: '',
           licenseNumber: '',
+          carModel: '',
           category: 'SEDAN',
           plateNumber: '',
           fuelType: 'DIESEL',
         });
+        setCarDropdownOpen(false);
         await fetchDrivers();
       } else {
         setAddDriverError(data.error || 'Failed to add driver');
@@ -2598,6 +2603,127 @@ function AdminVehicleEvidenceContent() {
                 </div>
               </div>
 
+              {/* Single-box searchable Vehicle Car Model dropdown */}
+              <div className="relative">
+                <label className="block text-slate-700 font-bold mb-1">
+                  Vehicle Car Model <span className="text-slate-400 font-normal">(Optional)</span>
+                </label>
+                <div className="relative flex items-center">
+                  <input
+                    type="text"
+                    value={newDriver.carModel}
+                    onFocus={() => setCarDropdownOpen(true)}
+                    onBlur={() => setTimeout(() => setCarDropdownOpen(false), 160)}
+                    onChange={(e) => {
+                      setNewDriver({ ...newDriver, carModel: e.target.value });
+                      setCarDropdownOpen(true);
+                    }}
+                    placeholder="Search or select car in India (e.g. Dzire, Ertiga, Innova Crysta)"
+                    className="w-full bg-white border border-slate-300 rounded-lg p-2.5 pr-14 text-slate-900 placeholder-slate-400 focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                  />
+                  {newDriver.carModel && (
+                    <button
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        setNewDriver({ ...newDriver, carModel: '' });
+                        setCarDropdownOpen(true);
+                      }}
+                      className="absolute right-8 text-slate-400 hover:text-slate-700 px-1 text-xs font-bold"
+                      aria-label="Clear car model"
+                    >
+                      ✕
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      setCarDropdownOpen((prev) => !prev);
+                    }}
+                    className="absolute right-2.5 text-slate-500 hover:text-slate-800 text-xs"
+                    aria-label="Toggle car list"
+                  >
+                    {carDropdownOpen ? '▲' : '▼'}
+                  </button>
+                </div>
+
+                {carDropdownOpen && (
+                  <div className="absolute z-30 mt-1 w-full bg-white border border-slate-300 rounded-xl shadow-lg max-h-56 overflow-y-auto divide-y divide-slate-100">
+                    {(() => {
+                      const q = newDriver.carModel.trim().toLowerCase();
+                      const filtered = q
+                        ? INDIAN_CARS.filter(
+                            (c) =>
+                              c.name.toLowerCase().includes(q) ||
+                              c.brand.toLowerCase().includes(q) ||
+                              c.category.toLowerCase().replace('_', ' ').includes(q)
+                          )
+                        : INDIAN_CARS;
+                      const hasExact = filtered.some((c) => c.name.toLowerCase() === q);
+
+                      return (
+                        <>
+                          {filtered.map((car) => {
+                            const catLabel =
+                              car.category === 'SUV_PREMIUM'
+                                ? 'SUV 7+1'
+                                : car.category === 'TEMPO_TRAVELER'
+                                ? 'Traveller'
+                                : car.category === 'SUV'
+                                ? 'SUV 6+1'
+                                : car.category === 'HATCHBACK'
+                                ? 'Hatchback'
+                                : 'Sedan';
+                            return (
+                              <button
+                                key={car.name}
+                                type="button"
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  setNewDriver({
+                                    ...newDriver,
+                                    carModel: car.name,
+                                    category: car.category,
+                                  });
+                                  setCarDropdownOpen(false);
+                                }}
+                                className={`w-full text-left px-3 py-2 flex items-center justify-between hover:bg-amber-50 transition ${
+                                  newDriver.carModel === car.name ? 'bg-amber-50/80' : ''
+                                }`}
+                              >
+                                <div>
+                                  <div className="font-semibold text-slate-900">{car.name}</div>
+                                  <div className="text-[11px] text-slate-500">
+                                    {car.brand} • {car.seats} Seater
+                                  </div>
+                                </div>
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                                  {catLabel}
+                                </span>
+                              </button>
+                            );
+                          })}
+                          {q.length >= 2 && !hasExact && (
+                            <button
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                setNewDriver({ ...newDriver, carModel: newDriver.carModel.trim() });
+                                setCarDropdownOpen(false);
+                              }}
+                              className="w-full text-left px-3 py-2 text-amber-800 bg-amber-50 hover:bg-amber-100 font-semibold"
+                            >
+                              + Use &ldquo;{newDriver.carModel.trim()}&rdquo;
+                            </button>
+                          )}
+                        </>
+                      );
+                    })()}
+                  </div>
+                )}
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-700 font-bold mb-1">
@@ -2608,11 +2734,11 @@ function AdminVehicleEvidenceContent() {
                     onChange={(e) => setNewDriver({ ...newDriver, category: e.target.value })}
                     className="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-slate-900 focus:ring-2 focus:ring-amber-500 focus:outline-none"
                   >
-                    <option value="HATCHBACK">Hatchback (WagonR, Tiago)</option>
-                    <option value="SEDAN">Sedan (Dzire, Etios)</option>
-                    <option value="SUV">SUV 6+1 (Ertiga, Carens)</option>
-                    <option value="SUV_PREMIUM">SUV Premium 7+1 (Innova Crysta)</option>
-                    <option value="TEMPO_TRAVELER">Tempo Traveller 12+1 (Force)</option>
+                    <option value="HATCHBACK">Hatchback (WagonR, Swift, Tiago)</option>
+                    <option value="SEDAN">Sedan (Dzire, Etios, Aura)</option>
+                    <option value="SUV">SUV 6+1 (Ertiga, Carens, Triber)</option>
+                    <option value="SUV_PREMIUM">SUV Premium 7+1 (Innova Crysta, Hycross)</option>
+                    <option value="TEMPO_TRAVELER">Tempo Traveller 12+1 (Force, Urbania)</option>
                   </select>
                 </div>
 

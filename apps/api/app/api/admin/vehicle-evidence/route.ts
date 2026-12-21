@@ -283,7 +283,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { fullName, phone, licenseNumber, category, plateNumber, fuelType } = body;
+    const { fullName, phone, licenseNumber, category, carModel, plateNumber, fuelType } = body;
 
     if (!fullName || !phone) {
       return NextResponse.json(
@@ -309,23 +309,39 @@ export async function POST(req: NextRequest) {
     });
 
     // 2. Create or update Driver in PENDING status for document upload
+    const trimmedCarModel = typeof carModel === 'string' ? carModel.trim() : '';
+    const existingDriver = await prisma.driver.findUnique({
+      where: { userId: user.id },
+      select: { adminNotes: true },
+    });
+    let nextAdminNotes = existingDriver?.adminNotes || '';
+    if (trimmedCarModel) {
+      if (/\[Car Model:\s*[^\]]*\]/.test(nextAdminNotes)) {
+        nextAdminNotes = nextAdminNotes.replace(/\[Car Model:\s*[^\]]*\]/, `[Car Model: ${trimmedCarModel}]`);
+      } else {
+        nextAdminNotes = `${nextAdminNotes ? `${nextAdminNotes} ` : ''}[Car Model: ${trimmedCarModel}]`;
+      }
+    }
+
     const driver = await prisma.driver.upsert({
       where: { userId: user.id },
       update: {
         licenseNumber: licenseNumber?.trim() || 'PENDING',
         verificationStatus: DriverVerificationStatus.PENDING,
         onlineStatus: false,
+        ...(trimmedCarModel ? { adminNotes: nextAdminNotes } : {}),
       },
       create: {
         userId: user.id,
         licenseNumber: licenseNumber?.trim() || 'PENDING',
         verificationStatus: DriverVerificationStatus.PENDING,
         onlineStatus: false,
+        ...(trimmedCarModel ? { adminNotes: nextAdminNotes } : {}),
       },
     });
 
-    // 3. Create or attach Vehicle only if category or plateNumber was provided by admin
-    if (category || plateNumber) {
+    // 3. Create or attach Vehicle only if category, carModel, or plateNumber was provided by admin
+    if (category || trimmedCarModel || plateNumber) {
       const vehicleCat = (category as VehicleCategory) || VehicleCategory.SEDAN;
       const vehicleFuel = (fuelType as FuelType) || FuelType.DIESEL;
 
