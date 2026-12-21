@@ -22,7 +22,7 @@
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#FA4F01"
+        "backgroundColor": "#FA4A01"
       },
       "package": "com.kandycabs.driver",
       "permissions": [
