@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import dynamic from 'next/dynamic';
 import { BookingStatus, PaymentStatus, calculateTripChauffeurAllowance } from '@kandy-cabs/shared';
 import { adminWsClient } from '@/lib/wsClient';
 import { reverseGeocodeLocation } from '@/lib/geocoding';
@@ -38,6 +39,15 @@ import {
   IconMapPin,
   IconClock,
 } from '@/components/Icons';
+
+const BookingRouteMap = dynamic(() => import('./BookingRouteMap'), {
+  ssr: false,
+  loading: () => (
+    <div className="p-4 rounded-xl border border-slate-200 bg-white text-xs text-slate-500 text-center">
+      Loading trip route map...
+    </div>
+  ),
+});
 
 interface BookingDetailDrawerProps {
   bookingId: string | null;
@@ -1665,6 +1675,9 @@ export function BookingDetailDrawer({
                 </div>
               );
             })()}
+
+            {/* Trip Route & Movement Direction Map (Start -> Direction Arrows -> End) */}
+            <BookingRouteMap bookingId={booking.id} />
 
             {/* Customer & Route Details */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-4">
