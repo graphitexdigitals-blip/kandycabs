@@ -673,11 +673,6 @@ export default function DriverDashboardScreen() {
     return sortTripsByDateTimeAscending(list, activeBooking);
   }, [activeBooking, upcomingBookings, tripInProcessRev]);
 
-  // Trips scheduled closer before 1 day (today, or within ~24h)
-  const upcomingWithinOneDayTrips = useMemo(() => {
-    return allUpcomingTrips.filter((trip) => isWithinOneDayOfPickup(trip?.scheduledAt));
-  }, [allUpcomingTrips, isWithinOneDayOfPickup]);
-
   // Trips where customer phone is released (ready to start with slide to start trip)
   const phoneReleasedTrips = useMemo(() => {
     return sortTripsByDateTimeAscending(
@@ -685,6 +680,25 @@ export default function DriverDashboardScreen() {
       activeBooking
     );
   }, [allUpcomingTrips, activeBooking, tripInProcessRev]);
+
+  // Trips strictly in Accepted Booking (exclude any trip already in Assigned Booking or already started)
+  const acceptedOnlyTrips = useMemo(() => {
+    const assignedIds = new Set(phoneReleasedTrips.map((t: any) => t?.id).filter(Boolean));
+    return allUpcomingTrips.filter(
+      (trip) =>
+        !assignedIds.has(trip?.id) &&
+        !isTripPhoneReleased(trip, activeBooking) &&
+        trip?.status !== BookingStatus.TRIP_STARTED &&
+        trip?.status !== BookingStatus.DRIVER_EN_ROUTE &&
+        trip?.status !== 'TRIP_STARTED' &&
+        trip?.status !== 'DRIVER_EN_ROUTE'
+    );
+  }, [allUpcomingTrips, phoneReleasedTrips, activeBooking, tripInProcessRev]);
+
+  // Trips scheduled closer before 1 day (today, or within ~24h) — excluding Assigned Booking trips
+  const upcomingWithinOneDayTrips = useMemo(() => {
+    return acceptedOnlyTrips.filter((trip) => isWithinOneDayOfPickup(trip?.scheduledAt));
+  }, [acceptedOnlyTrips, isWithinOneDayOfPickup]);
 
   // Helper to check if a booking is accepted or has a pending driver cancellation request
   const isBookingAcceptedOrCancelPending = useCallback((b: any) => {
@@ -2565,10 +2579,10 @@ export default function DriverDashboardScreen() {
                               {upcomingWithinOneDayTrips.length > 9 ? '9+' : upcomingWithinOneDayTrips.length}
                             </Text>
                           </View>
-                        ) : allUpcomingTrips.length > 0 ? (
+                        ) : acceptedOnlyTrips.length > 0 ? (
                           <View style={[styles.cardNotifCountBadge, { backgroundColor: '#3b82f6' }]}>
                             <Text style={styles.cardNotifCountText}>
-                              {allUpcomingTrips.length > 9 ? '9+' : allUpcomingTrips.length}
+                              {acceptedOnlyTrips.length > 9 ? '9+' : acceptedOnlyTrips.length}
                             </Text>
                           </View>
                         ) : null}
@@ -3948,7 +3962,7 @@ export default function DriverDashboardScreen() {
       <UpcomingTripsModal
         visible={isUpcomingTripsModalOpen}
         onClose={() => setIsUpcomingTripsModalOpen(false)}
-        upcomingBookings={allUpcomingTrips}
+        upcomingBookings={acceptedOnlyTrips}
         activeBooking={activeBooking}
         driver={driver}
         onlineStatus={onlineStatus}
