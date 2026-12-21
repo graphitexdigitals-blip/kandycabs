@@ -39,6 +39,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AVAILABLE_LANGUAGES } from '../constants/languages';
+import { INDIAN_CARS, IndianCarOption } from '../constants/indianCars';
 import { LanguagesMultiSelect } from '../components/LanguagesMultiSelect';
 import { LanguageSelectionModal } from '../components/LanguageSelectionModal';
 import { InAppCameraModal } from '../components/InAppCameraModal';
@@ -377,25 +378,46 @@ export default function DriverDocumentsUploadScreen() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
-  // Multiple Vehicles Fleet State
-  const [vehiclesList, setVehiclesList] = useState<VehicleItem[]>([
-    {
-      id: 'veh-1',
-      plateNumber: '',
-      category: 'SEDAN',
-      carModel: '',
-      fuelType: 'DIESEL',
-      carriageCapacity: 'No',
-      rcDocUrl: null,
-      insuranceDocUrl: null,
-      fitnessDocUrl: null,
-      taxDocUrl: null,
-      permitDocUrl: null,
-      pucDocUrl: null,
-      docDates: {},
-    },
-  ]);
+  // Multiple Vehicles Fleet State (starts empty until driver adds a real vehicle)
+  const [vehiclesList, setVehiclesList] = useState<VehicleItem[]>([]);
   const [activeVehicleIndex, setActiveVehicleIndex] = useState<number>(0);
+
+  // Add / Edit Vehicle Modal State
+  const [vehicleFormModalVisible, setVehicleFormModalVisible] = useState(false);
+  const [vehicleFormMode, setVehicleFormMode] = useState<'add' | 'edit'>('add');
+  const [vehicleFormCarModel, setVehicleFormCarModel] = useState('');
+  const [vehicleFormCategory, setVehicleFormCategory] = useState<VehicleCategoryType>('SEDAN');
+  const [vehicleFormPlate, setVehicleFormPlate] = useState('');
+  const [vehicleFormFuel, setVehicleFormFuel] = useState<FuelTypeVal>('DIESEL');
+  const [vehicleFormCarrier, setVehicleFormCarrier] = useState<'Yes' | 'No'>('No');
+  const [carSearchQuery, setCarSearchQuery] = useState('');
+  const [carDropdownOpen, setCarDropdownOpen] = useState(false);
+
+  const isPlaceholderVehicle = (v: Partial<VehicleItem> | null | undefined): boolean => {
+    if (!v) return true;
+    const normPlate = (v.plateNumber || '').trim().toUpperCase().replace(/[\s-]+/g, '');
+    const isDummyPlate =
+      !normPlate ||
+      normPlate === 'PENDING' ||
+      normPlate === 'KA192025' ||
+      normPlate.startsWith('KA01TR0000');
+    const normModel = (v.carModel || '').trim().toLowerCase();
+    const isDummyModel =
+      !normModel ||
+      normModel === 'commercial vehicle' ||
+      normModel === 'commercial cab' ||
+      normModel === 'sedan cab' ||
+      normModel === 'sedan';
+    const hasAnyDoc = Boolean(
+      v.rcDocUrl ||
+      v.insuranceDocUrl ||
+      v.fitnessDocUrl ||
+      v.taxDocUrl ||
+      v.permitDocUrl ||
+      v.pucDocUrl
+    );
+    return isDummyPlate && isDummyModel && !hasAnyDoc;
+  };
 
   // Driver Identity & KYC Documents
   const [profilePhotoUrl, setProfilePhotoUrl] = useState<string | null>(null);
@@ -521,26 +543,47 @@ export default function DriverDocumentsUploadScreen() {
           }
         }
 
-        // Multi-vehicle array population
+        // Multi-vehicle array population (ignore placeholder/demo uninitialized vehicles)
+        const resetActiveVehicleFields = () => {
+          setVehiclesList([]);
+          setActiveVehicleIndex(0);
+          setPlateNumber('');
+          setCategory('SEDAN');
+          setCarModel('');
+          setFuelType('DIESEL');
+          setCarriageCapacity('No');
+          setRcDocUrl(null);
+          setInsuranceDocUrl(null);
+          setFitnessDocUrl(null);
+          setTaxDocUrl(null);
+          setPermitDocUrl(null);
+          setPucDocUrl(null);
+        };
+
         if (Array.isArray(d.vehicles) && d.vehicles.length > 0) {
-          setVehiclesList(d.vehicles);
-          const rawIdx = searchParams?.vehicleIndex !== undefined ? Number(searchParams.vehicleIndex) : 0;
-          const targetIdx = !isNaN(rawIdx) && rawIdx >= 0 && rawIdx < d.vehicles.length ? rawIdx : 0;
-          setActiveVehicleIndex(targetIdx);
-          const targetVeh = d.vehicles[targetIdx];
-          setPlateNumber(targetVeh.plateNumber && targetVeh.plateNumber !== 'PENDING' && !targetVeh.plateNumber.startsWith('KA 01 TR 0000') ? targetVeh.plateNumber : '');
-          setCategory((targetVeh.category as VehicleCategoryType) || 'SEDAN');
-          setCarModel(targetVeh.carModel || '');
-          setFuelType((targetVeh.fuelType as FuelTypeVal) || 'DIESEL');
-          setCarriageCapacity(targetVeh.carriageCapacity || 'No');
-          setRcDocUrl(targetVeh.rcDocUrl || null);
-          setInsuranceDocUrl(targetVeh.insuranceDocUrl || null);
-          setFitnessDocUrl(targetVeh.fitnessDocUrl || null);
-          setTaxDocUrl(targetVeh.taxDocUrl || null);
-          setPermitDocUrl(targetVeh.permitDocUrl || null);
-          setPucDocUrl(targetVeh.pucDocUrl || null);
-          if (targetVeh.docDates && typeof targetVeh.docDates === 'object') {
-            setDocDates((prev) => ({ ...prev, ...targetVeh.docDates }));
+          const realVehicles = d.vehicles.filter((v: VehicleItem) => !isPlaceholderVehicle(v));
+          if (realVehicles.length > 0) {
+            setVehiclesList(realVehicles);
+            const rawIdx = searchParams?.vehicleIndex !== undefined ? Number(searchParams.vehicleIndex) : 0;
+            const targetIdx = !isNaN(rawIdx) && rawIdx >= 0 && rawIdx < realVehicles.length ? rawIdx : 0;
+            setActiveVehicleIndex(targetIdx);
+            const targetVeh = realVehicles[targetIdx];
+            setPlateNumber(targetVeh.plateNumber && targetVeh.plateNumber !== 'PENDING' && !targetVeh.plateNumber.startsWith('KA 01 TR 0000') ? targetVeh.plateNumber : '');
+            setCategory((targetVeh.category as VehicleCategoryType) || 'SEDAN');
+            setCarModel(targetVeh.carModel || '');
+            setFuelType((targetVeh.fuelType as FuelTypeVal) || 'DIESEL');
+            setCarriageCapacity(targetVeh.carriageCapacity || 'No');
+            setRcDocUrl(targetVeh.rcDocUrl || null);
+            setInsuranceDocUrl(targetVeh.insuranceDocUrl || null);
+            setFitnessDocUrl(targetVeh.fitnessDocUrl || null);
+            setTaxDocUrl(targetVeh.taxDocUrl || null);
+            setPermitDocUrl(targetVeh.permitDocUrl || null);
+            setPucDocUrl(targetVeh.pucDocUrl || null);
+            if (targetVeh.docDates && typeof targetVeh.docDates === 'object') {
+              setDocDates((prev) => ({ ...prev, ...targetVeh.docDates }));
+            }
+          } else {
+            resetActiveVehicleFields();
           }
         } else {
           let resolvedPlate = '';
@@ -551,6 +594,7 @@ export default function DriverDocumentsUploadScreen() {
             if (
               d.vehicle.plateNumber &&
               d.vehicle.plateNumber !== 'PENDING' &&
+              d.vehicle.plateNumber !== 'KA 19 2025' &&
               !d.vehicle.plateNumber.startsWith('KA 01 TR 0000')
             ) {
               resolvedPlate = d.vehicle.plateNumber;
@@ -575,12 +619,6 @@ export default function DriverDocumentsUploadScreen() {
             if (match && match[1]) resolvedCarriage = match[1].trim();
           }
 
-          setPlateNumber(resolvedPlate);
-          setCategory(resolvedCategory);
-          setCarModel(resolvedModel);
-          setFuelType(resolvedFuel);
-          setCarriageCapacity(resolvedCarriage);
-
           const fallbackVeh: VehicleItem = {
             id: d.vehicle?.id || 'veh-1',
             plateNumber: resolvedPlate,
@@ -596,8 +634,18 @@ export default function DriverDocumentsUploadScreen() {
             pucDocUrl: d.pucDocUrl || null,
             docDates: d.docDates || {},
           };
-          setVehiclesList([fallbackVeh]);
-          setActiveVehicleIndex(0);
+
+          if (isPlaceholderVehicle(fallbackVeh)) {
+            resetActiveVehicleFields();
+          } else {
+            setPlateNumber(resolvedPlate);
+            setCategory(resolvedCategory);
+            setCarModel(resolvedModel);
+            setFuelType(resolvedFuel);
+            setCarriageCapacity(resolvedCarriage);
+            setVehiclesList([fallbackVeh]);
+            setActiveVehicleIndex(0);
+          }
         }
       }
     } catch (err: any) {
@@ -723,44 +771,100 @@ export default function DriverDocumentsUploadScreen() {
     });
   }, [activeVehicleIndex]);
 
-  const handleAddVehicle = () => {
-    // 1. Snapshot current form fields into current vehicle
-    const currentVeh: VehicleItem = {
-      id: vehiclesList[activeVehicleIndex]?.id || `veh-${activeVehicleIndex + 1}`,
-      plateNumber,
-      category: category || 'SEDAN',
-      carModel,
-      fuelType: fuelType || 'DIESEL',
-      carriageCapacity,
-      rcDocUrl,
-      insuranceDocUrl,
-      fitnessDocUrl,
-      taxDocUrl,
-      permitDocUrl,
-      pucDocUrl,
-      docDates: {
-        ...(vehiclesList[activeVehicleIndex]?.docDates || {}),
-        rc: docDates.rc,
-        insurance: docDates.insurance,
-        fitness: docDates.fitness,
-        tax: docDates.tax,
-        permit: docDates.permit,
-        puc: docDates.puc,
-      },
-    };
+  const openAddVehicleModal = () => {
+    setVehicleFormMode('add');
+    setVehicleFormCarModel('');
+    setVehicleFormCategory('SEDAN');
+    setVehicleFormPlate('');
+    setVehicleFormFuel('DIESEL');
+    setVehicleFormCarrier('No');
+    setCarSearchQuery('');
+    setCarDropdownOpen(false);
+    setVehicleFormModalVisible(true);
+  };
 
+  const openEditVehicleModal = () => {
+    const activeVeh = vehiclesList[activeVehicleIndex];
+    setVehicleFormMode('edit');
+    setVehicleFormCarModel((carModel || activeVeh?.carModel || '').trim());
+    setVehicleFormCategory((category || activeVeh?.category || 'SEDAN') as VehicleCategoryType);
+    setVehicleFormPlate((plateNumber || activeVeh?.plateNumber || '').trim().toUpperCase());
+    setVehicleFormFuel((fuelType || activeVeh?.fuelType || 'DIESEL') as FuelTypeVal);
+    setVehicleFormCarrier(((carriageCapacity || activeVeh?.carriageCapacity) === 'Yes' ? 'Yes' : 'No'));
+    setCarSearchQuery('');
+    setCarDropdownOpen(false);
+    setVehicleFormModalVisible(true);
+  };
+
+  const handleSaveVehicleForm = () => {
+    const trimmedModel = vehicleFormCarModel.trim();
+    const trimmedPlate = vehicleFormPlate.trim().toUpperCase();
+
+    if (!trimmedModel) {
+      Alert.alert('Select Car Model', 'Please choose your car model from the dropdown list.');
+      return;
+    }
+    if (!trimmedPlate || trimmedPlate.length < 4) {
+      Alert.alert('Registration Number Required', 'Please enter a valid vehicle registration plate number (e.g., KA-19-AB-1234).');
+      return;
+    }
+
+    if (vehicleFormMode === 'edit' && vehiclesList[activeVehicleIndex]) {
+      const updatedList = [...vehiclesList];
+      updatedList[activeVehicleIndex] = {
+        ...updatedList[activeVehicleIndex],
+        plateNumber: trimmedPlate,
+        category: vehicleFormCategory,
+        carModel: trimmedModel,
+        fuelType: vehicleFormFuel,
+        carriageCapacity: vehicleFormCarrier,
+      };
+      setVehiclesList(updatedList);
+      setPlateNumber(trimmedPlate);
+      setCategory(vehicleFormCategory);
+      setCarModel(trimmedModel);
+      setFuelType(vehicleFormFuel);
+      setCarriageCapacity(vehicleFormCarrier);
+      setVehicleFormModalVisible(false);
+      return;
+    }
+
+    // Add mode: snapshot current active vehicle if one already exists
     const updatedList = [...vehiclesList];
-    updatedList[activeVehicleIndex] = currentVeh;
+    if (updatedList.length > 0 && updatedList[activeVehicleIndex]) {
+      updatedList[activeVehicleIndex] = {
+        ...updatedList[activeVehicleIndex],
+        plateNumber,
+        category: category || 'SEDAN',
+        carModel,
+        fuelType: fuelType || 'DIESEL',
+        carriageCapacity: carriageCapacity || 'No',
+        rcDocUrl,
+        insuranceDocUrl,
+        fitnessDocUrl,
+        taxDocUrl,
+        permitDocUrl,
+        pucDocUrl,
+        docDates: {
+          ...(updatedList[activeVehicleIndex]?.docDates || {}),
+          rc: docDates.rc,
+          insurance: docDates.insurance,
+          fitness: docDates.fitness,
+          tax: docDates.tax,
+          permit: docDates.permit,
+          puc: docDates.puc,
+        },
+      };
+    }
 
-    // 2. Append new blank vehicle
     const newIdx = updatedList.length;
     const newVeh: VehicleItem = {
       id: `veh-${Date.now()}`,
-      plateNumber: '',
-      category: 'SEDAN',
-      carModel: '',
-      fuelType: 'DIESEL',
-      carriageCapacity: 'No',
+      plateNumber: trimmedPlate,
+      category: vehicleFormCategory,
+      carModel: trimmedModel,
+      fuelType: vehicleFormFuel,
+      carriageCapacity: vehicleFormCarrier,
       rcDocUrl: null,
       insuranceDocUrl: null,
       fitnessDocUrl: null,
@@ -773,12 +877,11 @@ export default function DriverDocumentsUploadScreen() {
     setVehiclesList(updatedList);
     setActiveVehicleIndex(newIdx);
 
-    // 3. Clear active form fields for newly added vehicle
-    setPlateNumber('');
-    setCategory('SEDAN');
-    setCarModel('');
-    setFuelType('DIESEL');
-    setCarriageCapacity('No');
+    setPlateNumber(trimmedPlate);
+    setCategory(vehicleFormCategory);
+    setCarModel(trimmedModel);
+    setFuelType(vehicleFormFuel);
+    setCarriageCapacity(vehicleFormCarrier);
     setRcDocUrl(null);
     setInsuranceDocUrl(null);
     setFitnessDocUrl(null);
@@ -796,10 +899,11 @@ export default function DriverDocumentsUploadScreen() {
       return nextDates;
     });
 
-    Alert.alert(
-      '🚗 Vehicle Added',
-      `Vehicle ${newIdx + 1} added! Please enter its registration plate, make & model, and upload its compliance documents (RC, Insurance, etc.).`
-    );
+    setVehicleFormModalVisible(false);
+  };
+
+  const handleAddVehicle = () => {
+    openAddVehicleModal();
   };
 
   const handleSwitchVehicle = (targetIdx: number) => {
@@ -873,13 +977,6 @@ export default function DriverDocumentsUploadScreen() {
   }, [searchParams?.addNewVehicle, loading]);
 
   const handleRemoveVehicle = (idxToRemove: number) => {
-    if (vehiclesList.length <= 1) {
-      Alert.alert(
-        t('vehicles.cannot_remove_title', 'Cannot Delete'),
-        t('vehicles.cannot_remove_msg', 'You must have at least one active vehicle registered in your fleet.')
-      );
-      return;
-    }
     const target = vehiclesList[idxToRemove];
     const plate = (target?.plateNumber || `Vehicle ${idxToRemove + 1}`).trim().toUpperCase();
     const model = (target?.carModel || target?.category || 'Cab').trim();
@@ -898,10 +995,12 @@ export default function DriverDocumentsUploadScreen() {
           style: 'destructive',
           onPress: async () => {
             const nextList = vehiclesList.filter((_, i) => i !== idxToRemove);
-            const nextIdx = Math.min(
-              activeVehicleIndex >= idxToRemove ? Math.max(0, activeVehicleIndex - 1) : activeVehicleIndex,
-              nextList.length - 1
-            );
+            const nextIdx = nextList.length === 0
+              ? 0
+              : Math.min(
+                  activeVehicleIndex >= idxToRemove ? Math.max(0, activeVehicleIndex - 1) : activeVehicleIndex,
+                  nextList.length - 1
+                );
             setVehiclesList(nextList);
             setActiveVehicleIndex(nextIdx);
 
@@ -922,6 +1021,18 @@ export default function DriverDocumentsUploadScreen() {
                 ...prev,
                 ...(nextActive.docDates || {}),
               }));
+            } else {
+              setPlateNumber('');
+              setCategory('SEDAN');
+              setCarModel('');
+              setFuelType('DIESEL');
+              setCarriageCapacity('No');
+              setRcDocUrl(null);
+              setInsuranceDocUrl(null);
+              setFitnessDocUrl(null);
+              setTaxDocUrl(null);
+              setPermitDocUrl(null);
+              setPucDocUrl(null);
             }
 
             // Sync deletion with backend & local cache immediately
@@ -1399,12 +1510,23 @@ export default function DriverDocumentsUploadScreen() {
       return v;
     });
 
+    if (compiledVehicles.length === 0) {
+      Alert.alert(
+        'Add Your Vehicle First',
+        'Please add your vehicle details in the Registered Fleet section and upload its RC & Insurance documents before submitting.'
+      );
+      return;
+    }
+
     // Validate each vehicle in the fleet
     for (let i = 0; i < compiledVehicles.length; i++) {
       const veh = compiledVehicles[i];
       const vehLabel = `Vehicle ${i + 1}`;
       if (!veh.plateNumber || !veh.plateNumber.trim()) {
-        veh.plateNumber = 'KA 01 MJ 2023';
+        Alert.alert('Vehicle Registration Required', `Please enter the registration plate number for ${vehLabel}.`);
+        handleSwitchVehicle(i);
+        openEditVehicleModal();
+        return;
       }
       if (!veh.carModel || !veh.carModel.trim()) {
         veh.carModel = veh.category ? `${veh.category.charAt(0).toUpperCase() + veh.category.slice(1).toLowerCase()} Cab` : 'Commercial Cab';
@@ -1900,6 +2022,7 @@ export default function DriverDocumentsUploadScreen() {
         {/* REGISTERED FLEET & VEHICLE DOCUMENTS (REDESIGNED)            */}
         {/* ============================================================ */}
         {(() => {
+          const hasRegisteredFleet = vehiclesList.length > 0;
           const currentActiveVeh = vehiclesList[activeVehicleIndex] || vehiclesList[0];
           const displayPlate = (plateNumber || currentActiveVeh?.plateNumber || `VEHICLE ${activeVehicleIndex + 1}`).trim().toUpperCase();
           const displayCategory = (category || currentActiveVeh?.category || 'SEDAN').trim().toUpperCase();
@@ -1925,7 +2048,7 @@ export default function DriverDocumentsUploadScreen() {
 
           return (
             <View style={{ marginTop: 6 }}>
-              {/* Header: Registered Fleet (X) - without View All */}
+              {/* Header: Registered Fleet (X) + Add Vehicle button */}
               <View style={styles.fleetHeaderRow}>
                 <Text style={styles.fleetHeaderTitle}>
                   {t('kyc_docs.registered_fleet_title', {
@@ -1933,8 +2056,48 @@ export default function DriverDocumentsUploadScreen() {
                     defaultValue: `Registered Fleet (${vehiclesList.length})`
                   })}
                 </Text>
+
+                {hasRegisteredFleet && (
+                  <TouchableOpacity
+                    style={styles.headerAddVehicleBtn}
+                    onPress={openAddVehicleModal}
+                    activeOpacity={0.75}
+                  >
+                    <Ionicons name="add-circle" size={15} color="#f0750f" style={{ marginRight: 4 }} />
+                    <Text style={styles.headerAddVehicleBtnText}>
+                      {t('kyc_docs.add_vehicle_short', 'Add Vehicle')}
+                    </Text>
+                  </TouchableOpacity>
+                )}
               </View>
 
+              {!hasRegisteredFleet ? (
+                <View style={styles.emptyFleetCard}>
+                  <View style={styles.emptyFleetIconCircle}>
+                    <Ionicons name="car-sport" size={28} color="#f0750f" />
+                  </View>
+                  <Text style={styles.emptyFleetTitle}>
+                    {t('kyc_docs.no_vehicle_title', 'Add Your Vehicle / Fleet')}
+                  </Text>
+                  <Text style={styles.emptyFleetSubtitle}>
+                    {t(
+                      'kyc_docs.no_vehicle_sub',
+                      'Select your car from the Indian cars catalog and enter your registration plate to unlock vehicle document uploads (RC, Insurance, Fitness, Tax, Permit & PUC).'
+                    )}
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.emptyFleetAddBtn}
+                    onPress={openAddVehicleModal}
+                    activeOpacity={0.85}
+                  >
+                    <Ionicons name="add-circle-outline" size={19} color="#ffffff" style={{ marginRight: 8 }} />
+                    <Text style={styles.emptyFleetAddBtnText}>
+                      {t('kyc_docs.add_your_vehicle_cta', 'Add Your Vehicle')}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+              <>
               {/* Main Fleet Vehicle Card */}
               <View style={styles.modernFleetCard}>
                 <View style={styles.modernFleetCardTopRow}>
@@ -1959,7 +2122,8 @@ export default function DriverDocumentsUploadScreen() {
                           {displayCategory === 'SEDAN' ? 'Sedan' :
                            displayCategory === 'SUV' ? 'SUV' :
                            displayCategory === 'HATCHBACK' ? 'Hatchback' :
-                           displayCategory === 'SUV_PREMIUM' ? 'SUV Premium' : displayCategory}
+                           displayCategory === 'SUV_PREMIUM' ? 'SUV Premium' :
+                           displayCategory === 'TEMPO_TRAVELER' ? 'Tempo Traveller' : displayCategory}
                         </Text>
                       </View>
 
@@ -2007,7 +2171,7 @@ export default function DriverDocumentsUploadScreen() {
 
                     {/* Bottom: Subtitle */}
                     <Text style={styles.modernSubtitleText} numberOfLines={1}>
-                      {displayModel ? `${displayModel} • Commercial Vehicle` : 'Commercial Vehicle'}
+                      {displayModel ? `${displayModel} • ${fuelType || 'Diesel'}` : 'Commercial Vehicle'}
                     </Text>
                   </View>
                 </View>
@@ -2035,10 +2199,7 @@ export default function DriverDocumentsUploadScreen() {
                         style={styles.actionMenuItem}
                         onPress={() => {
                           setActionMenuOpen(false);
-                          Alert.alert(
-                            t('vehicles.vehicle_info', 'Vehicle Details'),
-                            `${displayPlate} (${displayCategory})\nModel: ${displayModel || 'Commercial Vehicle'}`
-                          );
+                          openEditVehicleModal();
                         }}
                         activeOpacity={0.7}
                       >
@@ -2050,28 +2211,29 @@ export default function DriverDocumentsUploadScreen() {
                         style={styles.actionMenuItem}
                         onPress={() => {
                           setActionMenuOpen(false);
+                          openAddVehicleModal();
                         }}
                         activeOpacity={0.7}
                       >
-                        <Ionicons name="document-text-outline" size={16} color="#0f2744" style={{ marginRight: 8 }} />
-                        <Text style={styles.actionMenuItemText}>{t('vehicles.view_docs', 'View Documents')}</Text>
+                        <Ionicons name="add-circle-outline" size={16} color="#f0750f" style={{ marginRight: 8 }} />
+                        <Text style={[styles.actionMenuItemText, { color: '#f0750f' }]}>
+                          {t('kyc_docs.add_another_vehicle_short', 'Add Another Vehicle')}
+                        </Text>
                       </TouchableOpacity>
 
-                      {vehiclesList.length > 1 && (
-                        <TouchableOpacity
-                          style={[styles.actionMenuItem, { borderTopWidth: 1, borderTopColor: '#f1f5f9' }]}
-                          onPress={() => {
-                            setActionMenuOpen(false);
-                            handleRemoveVehicle(activeVehicleIndex);
-                          }}
-                          activeOpacity={0.7}
-                        >
-                          <Ionicons name="trash-outline" size={16} color="#dc2626" style={{ marginRight: 8 }} />
-                          <Text style={[styles.actionMenuItemText, { color: '#dc2626' }]}>
-                            {t('vehicles.delete_vehicle', 'Delete Vehicle')}
-                          </Text>
-                        </TouchableOpacity>
-                      )}
+                      <TouchableOpacity
+                        style={[styles.actionMenuItem, { borderTopWidth: 1, borderTopColor: '#f1f5f9' }]}
+                        onPress={() => {
+                          setActionMenuOpen(false);
+                          handleRemoveVehicle(activeVehicleIndex);
+                        }}
+                        activeOpacity={0.7}
+                      >
+                        <Ionicons name="trash-outline" size={16} color="#dc2626" style={{ marginRight: 8 }} />
+                        <Text style={[styles.actionMenuItemText, { color: '#dc2626' }]}>
+                          {t('vehicles.delete_vehicle', 'Delete Vehicle')}
+                        </Text>
+                      </TouchableOpacity>
                     </View>
                   </TouchableOpacity>
                 </Modal>
@@ -2326,6 +2488,8 @@ export default function DriverDocumentsUploadScreen() {
                   );
                 })}
               </View>
+              </>
+              )}
             </View>
           );
         })()}
@@ -2364,6 +2528,292 @@ export default function DriverDocumentsUploadScreen() {
           )}
         </TouchableOpacity>
       </View>
+
+      {/* ============================================================ */}
+      {/* ADD / EDIT VEHICLE MODAL WITH INDIAN CARS DROPDOWN           */}
+      {/* ============================================================ */}
+      <Modal
+        visible={vehicleFormModalVisible}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setVehicleFormModalVisible(false)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.modalOverlay}
+        >
+          <TouchableOpacity
+            style={styles.modalBackdropTouch}
+            activeOpacity={1}
+            onPress={() => setVehicleFormModalVisible(false)}
+          />
+          <View style={[styles.modalSheetContainer, { maxHeight: '90%' }]}>
+            <View style={styles.modalDragHandle} />
+
+            {/* Modal Header */}
+            <View style={styles.modalHeaderRow}>
+              <View style={[styles.modalHeaderIconCircle, { backgroundColor: '#fff7ed' }]}>
+                <Ionicons name="car-sport" size={24} color="#f0750f" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.modalSheetTitle}>
+                  {vehicleFormMode === 'edit' ? 'Edit Vehicle Details' : 'Add Your Vehicle'}
+                </Text>
+                <Text style={styles.vehModalSubtitle}>
+                  Select your car from Indian models & enter plate number
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setVehicleFormModalVisible(false)}
+                style={styles.modalCloseBtn}
+                activeOpacity={0.7}
+              >
+                <Ionicons name="close" size={20} color="#64748b" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ paddingBottom: 24 }}
+            >
+              {/* 1. Car Model Searchable Dropdown */}
+              <Text style={styles.vehFormLabel}>CAR MAKE & MODEL *</Text>
+              <TouchableOpacity
+                style={styles.vehDropdownTrigger}
+                onPress={() => setCarDropdownOpen(!carDropdownOpen)}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="car-outline" size={18} color="#0f2744" style={{ marginRight: 8 }} />
+                <Text
+                  style={[
+                    styles.vehDropdownTriggerText,
+                    !vehicleFormCarModel && { color: '#94a3b8', fontWeight: '500' },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {vehicleFormCarModel || 'Select car model (e.g. Dzire, Ertiga, Innova Crysta)'}
+                </Text>
+                <Ionicons
+                  name={carDropdownOpen ? 'chevron-up' : 'chevron-down'}
+                  size={18}
+                  color="#64748b"
+                />
+              </TouchableOpacity>
+
+              {carDropdownOpen && (
+                <View style={styles.carDropdownBox}>
+                  <View style={styles.carSearchRow}>
+                    <Ionicons name="search" size={16} color="#64748b" style={{ marginRight: 6 }} />
+                    <TextInput
+                      style={styles.carSearchInput}
+                      value={carSearchQuery}
+                      onChangeText={setCarSearchQuery}
+                      placeholder="Search any car in India (Maruti, Toyota, Tata...)"
+                      placeholderTextColor="#94a3b8"
+                      autoCorrect={false}
+                    />
+                    {carSearchQuery.length > 0 && (
+                      <TouchableOpacity onPress={() => setCarSearchQuery('')}>
+                        <Ionicons name="close-circle" size={16} color="#94a3b8" />
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
+                  <ScrollView
+                    style={{ maxHeight: 210 }}
+                    nestedScrollEnabled={true}
+                    keyboardShouldPersistTaps="handled"
+                  >
+                    {(() => {
+                      const q = carSearchQuery.trim().toLowerCase();
+                      const filtered = q
+                        ? INDIAN_CARS.filter(
+                            (c) =>
+                              c.name.toLowerCase().includes(q) ||
+                              c.brand.toLowerCase().includes(q) ||
+                              c.category.toLowerCase().replace('_', ' ').includes(q)
+                          )
+                        : INDIAN_CARS;
+
+                      const hasExactMatch = filtered.some(
+                        (c) => c.name.toLowerCase() === q
+                      );
+
+                      return (
+                        <>
+                          {filtered.map((car: IndianCarOption) => {
+                            const isSelected = vehicleFormCarModel === car.name;
+                            const catLabel =
+                              car.category === 'SUV_PREMIUM'
+                                ? 'SUV 7+1'
+                                : car.category === 'TEMPO_TRAVELER'
+                                ? 'Traveller'
+                                : car.category === 'SUV'
+                                ? 'SUV 6+1'
+                                : car.category === 'HATCHBACK'
+                                ? 'Hatchback'
+                                : 'Sedan';
+                            return (
+                              <TouchableOpacity
+                                key={car.name}
+                                style={[
+                                  styles.carOptionRow,
+                                  isSelected && styles.carOptionRowSelected,
+                                ]}
+                                onPress={() => {
+                                  setVehicleFormCarModel(car.name);
+                                  setVehicleFormCategory(car.category);
+                                  setCarDropdownOpen(false);
+                                  setCarSearchQuery('');
+                                }}
+                                activeOpacity={0.7}
+                              >
+                                <View style={{ flex: 1 }}>
+                                  <Text
+                                    style={[
+                                      styles.carOptionName,
+                                      isSelected && { color: '#0f2744', fontWeight: '800' },
+                                    ]}
+                                  >
+                                    {car.name}
+                                  </Text>
+                                  <Text style={styles.carOptionSub}>
+                                    {car.brand} • {car.seats} Seater
+                                  </Text>
+                                </View>
+                                <View style={styles.carOptionBadge}>
+                                  <Text style={styles.carOptionBadgeText}>{catLabel}</Text>
+                                </View>
+                              </TouchableOpacity>
+                            );
+                          })}
+
+                          {q.length >= 2 && !hasExactMatch && (
+                            <TouchableOpacity
+                              style={styles.carCustomOptionRow}
+                              onPress={() => {
+                                setVehicleFormCarModel(carSearchQuery.trim());
+                                setCarDropdownOpen(false);
+                                setCarSearchQuery('');
+                              }}
+                              activeOpacity={0.75}
+                            >
+                              <Ionicons name="add-circle" size={16} color="#f0750f" style={{ marginRight: 6 }} />
+                              <Text style={styles.carCustomOptionText}>
+                                Use "{carSearchQuery.trim()}"
+                              </Text>
+                            </TouchableOpacity>
+                          )}
+                        </>
+                      );
+                    })()}
+                  </ScrollView>
+                </View>
+              )}
+
+              {/* 2. Vehicle Category */}
+              <Text style={[styles.vehFormLabel, { marginTop: 14 }]}>VEHICLE CATEGORY</Text>
+              <View style={styles.vehChipRow}>
+                {VEHICLE_CATEGORIES.map((cat) => {
+                  const active = vehicleFormCategory === cat.id;
+                  return (
+                    <TouchableOpacity
+                      key={cat.id}
+                      style={[styles.vehChip, active && styles.vehChipActive]}
+                      onPress={() => setVehicleFormCategory(cat.id)}
+                      activeOpacity={0.75}
+                    >
+                      <Text style={[styles.vehChipText, active && styles.vehChipTextActive]}>
+                        {cat.title}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* 3. Registration Plate Number */}
+              <Text style={[styles.vehFormLabel, { marginTop: 14 }]}>REGISTRATION NUMBER (PLATE) *</Text>
+              <View style={styles.vehInputBox}>
+                <Ionicons name="card-outline" size={18} color="#0f2744" style={{ marginRight: 8 }} />
+                <TextInput
+                  style={styles.vehTextInput}
+                  value={vehicleFormPlate}
+                  onChangeText={(txt) => setVehicleFormPlate(txt.toUpperCase())}
+                  placeholder="e.g. KA-19-AB-1234"
+                  placeholderTextColor="#94a3b8"
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                />
+              </View>
+
+              {/* 4. Fuel Type & Roof Carrier */}
+              <View style={{ flexDirection: 'row', gap: 12, marginTop: 14 }}>
+                <View style={{ flex: 1.4 }}>
+                  <Text style={styles.vehFormLabel}>FUEL TYPE</Text>
+                  <View style={styles.vehChipRow}>
+                    {FUEL_TYPES.map((ft) => {
+                      const active = vehicleFormFuel === ft.id;
+                      return (
+                        <TouchableOpacity
+                          key={ft.id}
+                          style={[styles.vehChip, active && styles.vehChipActive]}
+                          onPress={() => setVehicleFormFuel(ft.id)}
+                          activeOpacity={0.75}
+                        >
+                          <Text style={[styles.vehChipText, active && styles.vehChipTextActive]}>
+                            {ft.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.vehFormLabel}>ROOF CARRIER</Text>
+                  <View style={styles.vehChipRow}>
+                    {(['No', 'Yes'] as const).map((opt) => {
+                      const active = vehicleFormCarrier === opt;
+                      return (
+                        <TouchableOpacity
+                          key={opt}
+                          style={[styles.vehChip, active && styles.vehChipActive]}
+                          onPress={() => setVehicleFormCarrier(opt)}
+                          activeOpacity={0.75}
+                        >
+                          <Text style={[styles.vehChipText, active && styles.vehChipTextActive]}>
+                            {opt}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+              </View>
+
+              {/* Save CTA */}
+              <TouchableOpacity
+                style={styles.vehFormSubmitBtn}
+                onPress={handleSaveVehicleForm}
+                activeOpacity={0.85}
+              >
+                <Ionicons
+                  name={vehicleFormMode === 'edit' ? 'checkmark-circle' : 'arrow-forward-circle'}
+                  size={20}
+                  color="#ffffff"
+                  style={{ marginRight: 8 }}
+                />
+                <Text style={styles.vehFormSubmitBtnText}>
+                  {vehicleFormMode === 'edit'
+                    ? 'Save Vehicle Details'
+                    : 'Add Vehicle & Upload Documents'}
+                </Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
 
       {/* ============================================================ */}
       {/* MANUAL DOCUMENT & VALIDITY EXPIRY DETAILS MODAL SHEET        */}
@@ -5339,5 +5789,220 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700',
     color: '#475569',
+  },
+  headerAddVehicleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff7ed',
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  headerAddVehicleBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#f0750f',
+  },
+  emptyFleetCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#cbd5e1',
+    paddingVertical: 24,
+    paddingHorizontal: 18,
+    alignItems: 'center',
+    marginTop: 6,
+  },
+  emptyFleetIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#fff7ed',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  emptyFleetTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0f2744',
+    marginBottom: 6,
+  },
+  emptyFleetSubtitle: {
+    fontSize: 12.5,
+    color: '#64748b',
+    textAlign: 'center',
+    lineHeight: 18,
+    marginBottom: 16,
+  },
+  emptyFleetAddBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#0f2744',
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 22,
+    width: '100%',
+  },
+  emptyFleetAddBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#ffffff',
+  },
+  vehFormLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#475569',
+    letterSpacing: 0.5,
+    marginBottom: 6,
+  },
+  vehModalSubtitle: {
+    fontSize: 12,
+    color: '#64748b',
+    marginTop: 2,
+  },
+  vehDropdownTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f8fafc',
+    borderWidth: 1.2,
+    borderColor: '#cbd5e1',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+  },
+  vehDropdownTriggerText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0f2744',
+  },
+  carDropdownBox: {
+    marginTop: 6,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  carSearchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0',
+    backgroundColor: '#f8fafc',
+  },
+  carSearchInput: {
+    flex: 1,
+    fontSize: 13.5,
+    color: '#0f172a',
+    paddingVertical: 2,
+  },
+  carOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+  },
+  carOptionRowSelected: {
+    backgroundColor: '#eff6ff',
+  },
+  carOptionName: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: '#0f172a',
+  },
+  carOptionSub: {
+    fontSize: 11,
+    color: '#64748b',
+    marginTop: 1,
+  },
+  carOptionBadge: {
+    backgroundColor: '#f1f5f9',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    marginLeft: 8,
+  },
+  carOptionBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  carCustomOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    backgroundColor: '#fff7ed',
+  },
+  carCustomOptionText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#c2410c',
+  },
+  vehChipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  vehChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    backgroundColor: '#f8fafc',
+  },
+  vehChipActive: {
+    backgroundColor: '#0f2744',
+    borderColor: '#0f2744',
+  },
+  vehChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  vehChipTextActive: {
+    color: '#ffffff',
+  },
+  vehInputBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f8fafc',
+    borderWidth: 1.2,
+    borderColor: '#cbd5e1',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: Platform.OS === 'ios' ? 12 : 4,
+  },
+  vehTextInput: {
+    flex: 1,
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#0f2744',
+    letterSpacing: 0.5,
+  },
+  vehFormSubmitBtn: {
+    marginTop: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#f0750f',
+    borderRadius: 12,
+    paddingVertical: 14,
+  },
+  vehFormSubmitBtnText: {
+    fontSize: 14.5,
+    fontWeight: '800',
+    color: '#ffffff',
   },
 });
