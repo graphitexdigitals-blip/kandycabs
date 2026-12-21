@@ -75,6 +75,22 @@ export async function POST(req: NextRequest) {
       return setCorsHeaders(res);
     }
 
+    // Auto-resolve active trip bookingId if headless background ping omitted it
+    if (!bookingId) {
+      const inferredBooking = await prisma.booking.findFirst({
+        where: {
+          assignedDriverId: session.driverId,
+          deletedAt: null,
+          status: { in: [BookingStatus.TRIP_STARTED, BookingStatus.DRIVER_EN_ROUTE] },
+        },
+        select: { id: true },
+        orderBy: { scheduledAt: 'asc' },
+      });
+      if (inferredBooking) {
+        bookingId = inferredBooking.id;
+      }
+    }
+
     // Stale location protection: do not overwrite newer coordinates if ping is older than existing lastPingAt
     const isStale =
       currentDriver.lastPingAt &&

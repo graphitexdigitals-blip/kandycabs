@@ -1,8 +1,11 @@
 import '../polyfills';
 import * as Location from 'expo-location';
+import * as SecureStore from 'expo-secure-store';
 import { Linking, Platform, PermissionsAndroid } from 'react-native';
 import { driverApiClient } from './api';
 import { driverRealtimeClient } from './realtime-client';
+
+const ACTIVE_BOOKING_STORAGE_KEY = 'kandy_active_tracking_booking_id';
 
 // Safe dynamic resolution: guard against missing native module ExpoTaskManager in pre-built APKs
 let TaskManager: any = null;
@@ -236,6 +239,7 @@ class LocationTrackerService {
     }
     this.currentTier = 'IDLE';
     this.activeBookingId = null;
+    SecureStore.deleteItemAsync(ACTIVE_BOOKING_STORAGE_KEY).catch(() => {});
     await this.startWatchAndHeartbeat(
       Location.Accuracy.Balanced,
       15000, // 15s watcher interval
@@ -254,6 +258,7 @@ class LocationTrackerService {
 
     this.currentTier = 'ACTIVE_TRIP';
     this.activeBookingId = bookingId;
+    SecureStore.setItemAsync(ACTIVE_BOOKING_STORAGE_KEY, bookingId).catch(() => {});
 
     // 1. Start foreground watcher & heartbeat for smooth live map updates (2s/3m) while server pings stay throttled (8s/12m)
     await this.startWatchAndHeartbeat(
@@ -277,6 +282,15 @@ class LocationTrackerService {
         return;
       }
       if (Platform.OS === 'android') {
+        // Android 13+ (API 33+): request POST_NOTIFICATIONS so the foreground tracking notification stays visible
+        if (Number(Platform.Version) >= 33 && PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS) {
+          try {
+            const hasNotif = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+            if (!hasNotif) {
+              await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+            }
+          } catch (_) {}
+        }
         try {
           await this.requestBackgroundPermissions();
         } catch (_) {}
@@ -359,6 +373,7 @@ class LocationTrackerService {
     }
     this.isTracking = false;
     this.activeBookingId = null;
+    SecureStore.deleteItemAsync(ACTIVE_BOOKING_STORAGE_KEY).catch(() => {});
   }
 
   public async sendFinalTrackingPoint(bookingId?: string) {
@@ -400,6 +415,15 @@ class LocationTrackerService {
 
   public async handleBackgroundLocationUpdate(locationObj: Location.LocationObject) {
     if (!locationObj || !locationObj.coords) return;
+    if (!this.activeBookingId) {
+      try {
+        const persistedBookingId = await SecureStore.getItemAsync(ACTIVE_BOOKING_STORAGE_KEY);
+        if (persistedBookingId) {
+          this.activeBookingId = persistedBookingId;
+          this.currentTier = 'ACTIVE_TRIP';
+        }
+      } catch (_) {}
+    }
     const rawCoords = locationObj.coords;
     const { lat: latitude, lng: longitude } = this.normalizeCoordinates(rawCoords.latitude, rawCoords.longitude);
 
