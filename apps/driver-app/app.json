@@ -15,9 +15,11 @@
     "scheme": "kandycabsdriver",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.kandycabs.driver"
+      "bundleIdentifier": "com.kandycabs.driver",
+      "googleServicesFile": "./GoogleService-Info.plist"
     },
     "android": {
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#FA4F01"
