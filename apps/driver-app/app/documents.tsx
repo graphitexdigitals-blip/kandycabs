@@ -2577,51 +2577,63 @@ export default function DriverDocumentsUploadScreen() {
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={{ paddingBottom: 24 }}
             >
-              {/* 1. Car Model Searchable Dropdown */}
+              {/* 1. Car Model Combined Searchable Dropdown (Single Box) */}
               <Text style={styles.vehFormLabel}>CAR MAKE & MODEL *</Text>
-              <TouchableOpacity
-                style={styles.vehDropdownTrigger}
-                onPress={() => setCarDropdownOpen(!carDropdownOpen)}
-                activeOpacity={0.8}
-              >
+              <View style={styles.vehDropdownTrigger}>
                 <Ionicons name="car-outline" size={18} color="#0f2744" style={{ marginRight: 8 }} />
-                <Text
-                  style={[
-                    styles.vehDropdownTriggerText,
-                    !vehicleFormCarModel && { color: '#94a3b8', fontWeight: '500' },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {vehicleFormCarModel || 'Select car model (e.g. Dzire, Ertiga, Innova Crysta)'}
-                </Text>
-                <Ionicons
-                  name={carDropdownOpen ? 'chevron-up' : 'chevron-down'}
-                  size={18}
-                  color="#64748b"
+                <TextInput
+                  style={styles.vehComboInput}
+                  value={carDropdownOpen ? carSearchQuery : vehicleFormCarModel}
+                  onFocus={() => {
+                    setCarSearchQuery(vehicleFormCarModel);
+                    setCarDropdownOpen(true);
+                  }}
+                  onChangeText={(txt) => {
+                    setCarSearchQuery(txt);
+                    setVehicleFormCarModel(txt);
+                    if (!carDropdownOpen) setCarDropdownOpen(true);
+                  }}
+                  placeholder="Search or select car (e.g. Dzire, Ertiga, Innova)"
+                  placeholderTextColor="#94a3b8"
+                  autoCorrect={false}
                 />
-              </TouchableOpacity>
+                {(carDropdownOpen ? carSearchQuery : vehicleFormCarModel).length > 0 && (
+                  <TouchableOpacity
+                    onPress={() => {
+                      setCarSearchQuery('');
+                      setVehicleFormCarModel('');
+                      setCarDropdownOpen(true);
+                    }}
+                    style={{ padding: 4, marginRight: 2 }}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons name="close-circle" size={17} color="#94a3b8" />
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity
+                  onPress={() => {
+                    if (carDropdownOpen) {
+                      setCarDropdownOpen(false);
+                    } else {
+                      setCarSearchQuery('');
+                      setCarDropdownOpen(true);
+                    }
+                  }}
+                  style={{ padding: 4 }}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons
+                    name={carDropdownOpen ? 'chevron-up' : 'chevron-down'}
+                    size={18}
+                    color="#64748b"
+                  />
+                </TouchableOpacity>
+              </View>
 
               {carDropdownOpen && (
                 <View style={styles.carDropdownBox}>
-                  <View style={styles.carSearchRow}>
-                    <Ionicons name="search" size={16} color="#64748b" style={{ marginRight: 6 }} />
-                    <TextInput
-                      style={styles.carSearchInput}
-                      value={carSearchQuery}
-                      onChangeText={setCarSearchQuery}
-                      placeholder="Search any car in India (Maruti, Toyota, Tata...)"
-                      placeholderTextColor="#94a3b8"
-                      autoCorrect={false}
-                    />
-                    {carSearchQuery.length > 0 && (
-                      <TouchableOpacity onPress={() => setCarSearchQuery('')}>
-                        <Ionicons name="close-circle" size={16} color="#94a3b8" />
-                      </TouchableOpacity>
-                    )}
-                  </View>
-
                   <ScrollView
-                    style={{ maxHeight: 210 }}
+                    style={{ maxHeight: 220 }}
                     nestedScrollEnabled={true}
                     keyboardShouldPersistTaps="handled"
                   >
@@ -5873,13 +5885,14 @@ const styles = StyleSheet.create({
     borderColor: '#cbd5e1',
     borderRadius: 12,
     paddingHorizontal: 12,
-    paddingVertical: 12,
+    paddingVertical: Platform.OS === 'ios' ? 11 : 4,
   },
-  vehDropdownTriggerText: {
+  vehComboInput: {
     flex: 1,
     fontSize: 14,
     fontWeight: '700',
     color: '#0f2744',
+    paddingVertical: Platform.OS === 'ios' ? 2 : 6,
   },
   carDropdownBox: {
     marginTop: 6,
