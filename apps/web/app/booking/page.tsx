@@ -282,8 +282,26 @@ export default function BookingFunnelPage() {
           return parts.length > 0 ? parts.join(' • ') : fallback || 'CNG / Petrol';
         };
 
+        const LEGACY_DUPLICATE_CATEGORIES = new Set(['SEDAN', 'SUV', 'SUV_PREMIUM']);
+        const activeCategories = new Set(
+          data.fleets
+            .filter((live: any) => live.isActive !== false)
+            .map((live: any) => String(live.category || live.id || '').toUpperCase())
+        );
+        const hasModernFleetCategories =
+          activeCategories.has('SWIFT_DZIRE') ||
+          activeCategories.has('SUV_ERTIGA') ||
+          activeCategories.has('SUV_CRYSTA');
+
         const merged: FleetOption[] = data.fleets
-          .filter((live: any) => live.isActive !== false)
+          .filter((live: any) => {
+            if (live.isActive === false) return false;
+            const catKey = String(live.category || live.id || '').toUpperCase();
+            if (hasModernFleetCategories && LEGACY_DUPLICATE_CATEGORIES.has(catKey)) {
+              return false;
+            }
+            return true;
+          })
           .map((live: any) => {
             const cat = (live.category || live.id) as VehicleCategory;
             const def = FLEET_LIST.find((f) => f.id === cat || f.category === cat);
