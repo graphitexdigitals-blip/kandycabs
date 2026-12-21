@@ -453,17 +453,25 @@ export function getPhotoGpsLocations(booking: any): {
   );
 
   const odoLocRaw = odoEvent?.payloadJson?.photoLocation;
+  const startOdoTimeFallback =
+    odoLocRaw?.time || odoEvent?.createdAt || booking.actualStartedAt || null;
   const startOdometer =
-    buildGpsLoc(odoLocRaw?.lat, odoLocRaw?.lng, odoLocRaw?.time, booking.actualPickupAddress || null) ||
-    pickupFallback;
+    buildGpsLoc(
+      odoLocRaw?.lat ?? booking.actualPickupLat,
+      odoLocRaw?.lng ?? booking.actualPickupLng,
+      startOdoTimeFallback,
+      odoLocRaw?.address || booking.actualPickupAddress || null
+    ) || pickupFallback;
 
   const compLocRaw = compEvent?.payloadJson?.photoLocation || compEvent?.payloadJson;
+  const finalOdoTimeFallback =
+    compLocRaw?.time || compEvent?.createdAt || booking.actualCompletedAt || null;
   const finalOdometer =
     buildGpsLoc(
       booking.actualDropLat ?? compLocRaw?.actualDropLat ?? compLocRaw?.lat,
       booking.actualDropLng ?? compLocRaw?.actualDropLng ?? compLocRaw?.lng,
-      compLocRaw?.time || null,
-      booking.actualDropAddress || compLocRaw?.actualDropAddress || null
+      finalOdoTimeFallback,
+      booking.actualDropAddress || compLocRaw?.actualDropAddress || compLocRaw?.address || null
     ) || null;
 
   const rawInspLocs = Array.isArray(inspEvent?.payloadJson?.photoLocations)

@@ -2094,6 +2094,54 @@ export function BookingDetailDrawer({
                       No photo uploaded
                     </div>
                   )}
+                  {/* Starting Odometer Capture Timing & GPS Location */}
+                  {(() => {
+                    const gps = photoGps.startOdometer;
+                    const odoEv = booking.tripEvents?.find((e: any) => e.type === 'ODOMETER_RECORDED');
+                    const rawTime = gps?.time || odoEv?.createdAt || booking.actualStartedAt;
+                    const timeStr = rawTime
+                      ? new Date(rawTime).toLocaleString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          hour12: true,
+                        })
+                      : null;
+                    const locText = gps
+                      ? getResolvedPhotoAddress(gps, resolvedPhotoAddrs)
+                      : booking.actualPickupAddress || null;
+                    if (!timeStr && !locText) return null;
+                    return (
+                      <div className="mt-1.5 pt-1.5 border-t border-slate-100 space-y-0.5 text-[10px] text-slate-600">
+                        {timeStr && (
+                          <div className="flex items-center gap-1 font-semibold text-slate-700">
+                            <IconClock className="w-3 h-3 text-emerald-600 shrink-0" />
+                            <span>Captured: {timeStr}</span>
+                          </div>
+                        )}
+                        {locText && (
+                          gps?.mapsUrl ? (
+                            <a
+                              href={gps.mapsUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex items-start gap-1 text-emerald-700 hover:text-emerald-900 hover:underline font-medium"
+                              title={`Open exact GPS on Google Maps (${gps.label})`}
+                            >
+                              <IconMapPin className="w-3 h-3 text-emerald-600 shrink-0 mt-0.5" />
+                              <span className="line-clamp-2">{locText} ↗</span>
+                            </a>
+                          ) : (
+                            <div className="flex items-start gap-1 text-slate-600">
+                              <IconMapPin className="w-3 h-3 text-emerald-600 shrink-0 mt-0.5" />
+                              <span className="line-clamp-2">{locText}</span>
+                            </div>
+                          )
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div className="bg-white border border-slate-200 rounded-lg p-2 sm:p-2.5 shadow-2xs">
@@ -2128,6 +2176,54 @@ export function BookingDetailDrawer({
                       No photo uploaded
                     </div>
                   )}
+                  {/* Final Odometer Capture Timing & GPS Location */}
+                  {(() => {
+                    const gps = photoGps.finalOdometer;
+                    const compEv = booking.tripEvents?.find((e: any) => e.type === 'TRIP_COMPLETED');
+                    const rawTime = gps?.time || compEv?.createdAt || booking.actualCompletedAt;
+                    const timeStr = rawTime
+                      ? new Date(rawTime).toLocaleString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          hour12: true,
+                        })
+                      : null;
+                    const locText = gps
+                      ? getResolvedPhotoAddress(gps, resolvedPhotoAddrs)
+                      : booking.actualDropAddress || null;
+                    if (!timeStr && !locText) return null;
+                    return (
+                      <div className="mt-1.5 pt-1.5 border-t border-slate-100 space-y-0.5 text-[10px] text-slate-600">
+                        {timeStr && (
+                          <div className="flex items-center gap-1 font-semibold text-slate-700">
+                            <IconClock className="w-3 h-3 text-indigo-600 shrink-0" />
+                            <span>Captured: {timeStr}</span>
+                          </div>
+                        )}
+                        {locText && (
+                          gps?.mapsUrl ? (
+                            <a
+                              href={gps.mapsUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex items-start gap-1 text-indigo-700 hover:text-indigo-900 hover:underline font-medium"
+                              title={`Open exact GPS on Google Maps (${gps.label})`}
+                            >
+                              <IconMapPin className="w-3 h-3 text-indigo-600 shrink-0 mt-0.5" />
+                              <span className="line-clamp-2">{locText} ↗</span>
+                            </a>
+                          ) : (
+                            <div className="flex items-start gap-1 text-slate-600">
+                              <IconMapPin className="w-3 h-3 text-indigo-600 shrink-0 mt-0.5" />
+                              <span className="line-clamp-2">{locText}</span>
+                            </div>
+                          )
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
 
