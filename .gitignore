@@ -116,3 +116,8 @@ verified_bookings_loaded.png
 verified_profile.png
 apps/customer-app/android_icons/
 repack_*.ps1
+
+# Firebase Admin private keys
+*firebase-adminsdk*.json
+firebase-service-account.json
+
