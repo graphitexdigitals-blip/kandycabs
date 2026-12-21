@@ -203,22 +203,68 @@ export async function GET(req: NextRequest) {
       };
     }));
 
+    // Only show drivers in Vehicle & Driver KYC Review who have actually submitted their name, phone & KYC/vehicle details
+    // (or are already APPROVED / REJECTED). Hide incomplete login-only placeholder accounts ("Driver Partner").
+    const PLACEHOLDER_NAMES = new Set([
+      'driver partner',
+      'kandy driver',
+      'driver',
+      'new driver',
+      'kandy customer',
+      'valued customer',
+      'customer',
+    ]);
+
+    const submittedDrivers = formattedDrivers.filter((d) => {
+      if (d.verificationStatus === 'APPROVED' || d.verificationStatus === 'REJECTED') {
+        return true;
+      }
+      const nameClean = (d.fullName || '').trim().toLowerCase();
+      const hasRealName = nameClean.length > 0 && !PLACEHOLDER_NAMES.has(nameClean);
+      const hasPhone = Boolean((d.phone || '').replace(/\D/g, '').length >= 10);
+      const hasAnyUploadedDoc = Boolean(
+        d.licenseDocUrl ||
+          d.rcDocUrl ||
+          d.insuranceDocUrl ||
+          d.aadhaarDocUrl ||
+          d.panDocUrl ||
+          d.profilePhotoUrl ||
+          (Array.isArray(d.vehiclePhotos) && d.vehiclePhotos.length > 0)
+      );
+      const hasRealLicense = Boolean(
+        d.licenseNumber &&
+          d.licenseNumber.trim().length > 0 &&
+          d.licenseNumber.trim().toUpperCase() !== 'PENDING'
+      );
+      const hasRealPlate = Boolean(
+        d.vehiclesList?.some(
+          (v: any) =>
+            v?.plateNumber &&
+            String(v.plateNumber).trim().length > 0 &&
+            String(v.plateNumber).trim().toUpperCase() !== 'PENDING' &&
+            String(v.plateNumber).trim().toUpperCase() !== 'KA 19 2025'
+        )
+      );
+
+      return hasRealName && hasPhone && hasAnyUploadedDoc && (hasRealLicense || hasRealPlate);
+    });
+
     const counts = {
-      all: formattedDrivers.length,
-      online: formattedDrivers.filter((d) => Boolean(d.onlineStatus)).length,
-      pending: formattedDrivers.filter(
+      all: submittedDrivers.length,
+      online: submittedDrivers.filter((d) => Boolean(d.onlineStatus)).length,
+      pending: submittedDrivers.filter(
         (d) => d.verificationStatus === 'PENDING' || d.payoutStatus === 'PENDING'
       ).length,
-      approved: formattedDrivers.filter((d) => d.verificationStatus === 'APPROVED').length,
-      rejected: formattedDrivers.filter((d) => d.verificationStatus === 'REJECTED').length,
-      expiringSoon: formattedDrivers.filter((d) => d.hasExpiringDocs).length,
+      approved: submittedDrivers.filter((d) => d.verificationStatus === 'APPROVED').length,
+      rejected: submittedDrivers.filter((d) => d.verificationStatus === 'REJECTED').length,
+      expiringSoon: submittedDrivers.filter((d) => d.hasExpiringDocs).length,
     };
 
     const finalDrivers = status === 'EXPIRING'
-      ? formattedDrivers.filter((d) => d.hasExpiringDocs)
+      ? submittedDrivers.filter((d) => d.hasExpiringDocs)
       : status === 'ONLINE'
-      ? formattedDrivers.filter((d) => Boolean(d.onlineStatus))
-      : formattedDrivers;
+      ? submittedDrivers.filter((d) => Boolean(d.onlineStatus))
+      : submittedDrivers;
 
     return NextResponse.json({
       success: true,
