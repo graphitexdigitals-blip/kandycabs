@@ -608,10 +608,10 @@ export default function LiveLeafletMap({
           const custLabel = hasLiveCust
             ? isWaitingForPickup
               ? 'Customer Waiting (Live)'
-              : 'Customer Live GPS'
+              : 'Customer Boarded (Live)'
             : isWaitingForPickup
             ? 'Customer Waiting'
-            : 'Pickup Point';
+            : 'Customer Boarded';
 
           const custIcon = L.divIcon({
             className: 'custom-customer-waiting-pin',

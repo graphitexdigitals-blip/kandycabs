@@ -301,63 +301,108 @@ export default function BookingRouteMap({ bookingId }: { bookingId: string }) {
         }
       }
 
-      // START Pin (actual trip start GPS > first breadcrumb > booked pickup)
-      const startLat = isValidCoord(tripMeta?.actualPickupLat, tripMeta?.actualPickupLng)
+      // 1. CUSTOMER BOARDED / PICKED UP Pin (actualPickupLat/Lng where OTP was verified, fallback to booked pickup)
+      const hasActualPickup = isValidCoord(tripMeta?.actualPickupLat, tripMeta?.actualPickupLng);
+      const boardedLat = hasActualPickup
         ? tripMeta!.actualPickupLat!
-        : points[0]?.lat ?? (isValidCoord(tripMeta?.pickupLat, tripMeta?.pickupLng) ? tripMeta!.pickupLat! : null);
-      const startLng = isValidCoord(tripMeta?.actualPickupLat, tripMeta?.actualPickupLng)
+        : isValidCoord(tripMeta?.pickupLat, tripMeta?.pickupLng)
+        ? tripMeta!.pickupLat!
+        : points[0]?.lat ?? null;
+      const boardedLng = hasActualPickup
         ? tripMeta!.actualPickupLng!
-        : points[0]?.lng ?? (isValidCoord(tripMeta?.pickupLat, tripMeta?.pickupLng) ? tripMeta!.pickupLng! : null);
+        : isValidCoord(tripMeta?.pickupLat, tripMeta?.pickupLng)
+        ? tripMeta!.pickupLng!
+        : points[0]?.lng ?? null;
 
-      if (isValidCoord(startLat, startLng)) {
-        boundsPoints.push([startLat!, startLng!]);
-        const startTime = fmtTime(tripMeta?.actualStartedAt || points[0]?.recordedAt);
-        const startIcon = L.divIcon({
-          className: 'booking-start-pin',
-          iconSize: [72, 26],
-          iconAnchor: [36, 13],
+      // Optional separate DRIVER START pin if driver began tracking >120m before the customer pickup spot
+      if (
+        points[0] &&
+        isValidCoord(points[0].lat, points[0].lng) &&
+        isValidCoord(boardedLat, boardedLng) &&
+        haversineMeters(points[0].lat, points[0].lng, boardedLat!, boardedLng!) > 120
+      ) {
+        boundsPoints.push([points[0].lat, points[0].lng]);
+        const drvStartTime = fmtTime(points[0].recordedAt);
+        const drvStartIcon = L.divIcon({
+          className: 'booking-driver-start-pin',
+          iconSize: [94, 24],
+          iconAnchor: [47, 12],
           html: `
             <div style="
               display: inline-flex; align-items: center; gap: 4px;
-              background: #059669; color: #ffffff; padding: 3px 8px;
-              border-radius: 999px; font-size: 10px; font-weight: 800;
+              background: #059669; color: #ffffff; padding: 2px 8px;
+              border-radius: 999px; font-size: 9.5px; font-weight: 800;
               border: 2px solid #ffffff; box-shadow: 0 2px 8px rgba(0,0,0,0.4);
               white-space: nowrap;
-            ">● START</div>
+            ">● DRIVER START</div>
           `,
         });
-        L.marker([startLat!, startLng!], { icon: startIcon })
+        L.marker([points[0].lat, points[0].lng], { icon: drvStartIcon })
           .bindTooltip(
-            `<strong>Trip Start</strong>${startTime ? ` (${startTime})` : ''}<br/>${tripMeta?.actualPickupAddress || tripMeta?.pickupAddress || ''}`,
+            `<strong>Driver Started Moving</strong>${drvStartTime ? ` (${drvStartTime})` : ''}`,
             { direction: 'top', offset: [0, -10] }
           )
           .addTo(layer);
       }
 
-      // END / CURRENT Pin
+      if (isValidCoord(boardedLat, boardedLng)) {
+        boundsPoints.push([boardedLat!, boardedLng!]);
+        const boardedTime = fmtTime(tripMeta?.actualStartedAt || points[0]?.recordedAt);
+        const isBoarded =
+          hasActualPickup ||
+          tripMeta?.status === 'TRIP_STARTED' ||
+          tripMeta?.status === 'TRIP_COMPLETED' ||
+          tripMeta?.status === 'COMPLETED';
+        const boardedLabel = isBoarded ? '👤 BOARDED' : '👤 PICKUP';
+        const boardedIcon = L.divIcon({
+          className: 'booking-boarded-pin',
+          iconSize: [96, 26],
+          iconAnchor: [48, 13],
+          html: `
+            <div style="
+              display: inline-flex; align-items: center; gap: 4px;
+              background: #0284c7; color: #ffffff; padding: 3px 9px;
+              border-radius: 999px; font-size: 10px; font-weight: 800;
+              border: 2px solid #ffffff; box-shadow: 0 2px 8px rgba(2,132,199,0.5);
+              white-space: nowrap;
+            ">${boardedLabel}</div>
+          `,
+        });
+        L.marker([boardedLat!, boardedLng!], { icon: boardedIcon })
+          .bindTooltip(
+            `<strong>${isBoarded ? 'Customer Boarded / Picked Up' : 'Customer Pickup Point'}</strong>${boardedTime ? ` (${boardedTime})` : ''}<br/>${tripMeta?.actualPickupAddress || tripMeta?.pickupAddress || ''}`,
+            { direction: 'top', offset: [0, -10] }
+          )
+          .addTo(layer);
+      }
+
+      // 2. CUSTOMER DROPPED / END Pin
       const lastPt = points.length > 0 ? points[points.length - 1] : null;
-      const endLat = isCompleted && isValidCoord(tripMeta?.actualDropLat, tripMeta?.actualDropLng)
-        ? tripMeta!.actualDropLat!
-        : lastPt?.lat ?? (!isLocal && isValidCoord(tripMeta?.dropLat, tripMeta?.dropLng) ? tripMeta!.dropLat! : null);
-      const endLng = isCompleted && isValidCoord(tripMeta?.actualDropLat, tripMeta?.actualDropLng)
-        ? tripMeta!.actualDropLng!
-        : lastPt?.lng ?? (!isLocal && isValidCoord(tripMeta?.dropLat, tripMeta?.dropLng) ? tripMeta!.dropLng! : null);
+      const hasActualDrop = isValidCoord(tripMeta?.actualDropLat, tripMeta?.actualDropLng);
+      const endLat =
+        isCompleted && hasActualDrop
+          ? tripMeta!.actualDropLat!
+          : lastPt?.lat ?? (!isLocal && isValidCoord(tripMeta?.dropLat, tripMeta?.dropLng) ? tripMeta!.dropLat! : null);
+      const endLng =
+        isCompleted && hasActualDrop
+          ? tripMeta!.actualDropLng!
+          : lastPt?.lng ?? (!isLocal && isValidCoord(tripMeta?.dropLat, tripMeta?.dropLng) ? tripMeta!.dropLng! : null);
 
       if (isValidCoord(endLat, endLng)) {
         boundsPoints.push([endLat!, endLng!]);
         const endTime = fmtTime(tripMeta?.actualCompletedAt || lastPt?.recordedAt);
         const isLive = tripMeta?.status === 'TRIP_STARTED' || tripMeta?.status === 'DRIVER_EN_ROUTE';
         const endBg = isCompleted ? '#e11d48' : isLive ? '#0f172a' : '#e11d48';
-        const endLabel = isCompleted ? '■ ENDED' : isLive ? '● LIVE' : '■ DROP';
+        const endLabel = isCompleted ? '■ DROPPED' : isLive ? '● LIVE' : '■ DROP POINT';
 
         const endIcon = L.divIcon({
           className: 'booking-end-pin',
-          iconSize: [74, 26],
-          iconAnchor: [37, 13],
+          iconSize: [92, 26],
+          iconAnchor: [46, 13],
           html: `
             <div style="
               display: inline-flex; align-items: center; gap: 4px;
-              background: ${endBg}; color: #ffffff; padding: 3px 8px;
+              background: ${endBg}; color: #ffffff; padding: 3px 9px;
               border-radius: 999px; font-size: 10px; font-weight: 800;
               border: 2px solid #ffffff; box-shadow: 0 2px 8px rgba(0,0,0,0.4);
               white-space: nowrap;
@@ -366,7 +411,7 @@ export default function BookingRouteMap({ bookingId }: { bookingId: string }) {
         });
         L.marker([endLat!, endLng!], { icon: endIcon })
           .bindTooltip(
-            `<strong>${isCompleted ? 'Trip Ended' : isLive ? 'Latest Driver GPS' : 'Booked Drop'}</strong>${endTime ? ` (${endTime})` : ''}<br/>${tripMeta?.actualDropAddress || (!isLocal ? tripMeta?.dropAddress : '') || ''}`,
+            `<strong>${isCompleted ? 'Customer Dropped' : isLive ? 'Latest Driver GPS' : 'Booked Drop Point'}</strong>${endTime ? ` (${endTime})` : ''}<br/>${tripMeta?.actualDropAddress || (!isLocal ? tripMeta?.dropAddress : '') || ''}`,
             { direction: 'top', offset: [0, -10] }
           )
           .addTo(layer);
@@ -422,8 +467,12 @@ export default function BookingRouteMap({ bookingId }: { bookingId: string }) {
       {/* Compact Legend */}
       <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-600 pt-0.5">
         <span className="inline-flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-full bg-sky-600 inline-block" />
+          Customer Boarded / Picked Up
+        </span>
+        <span className="inline-flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block" />
-          Trip Start
+          Driver Start
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="w-3.5 h-3.5 rounded-full bg-indigo-600 text-white text-[8px] inline-flex items-center justify-center">
@@ -439,7 +488,7 @@ export default function BookingRouteMap({ bookingId }: { bookingId: string }) {
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-sm bg-rose-600 inline-block" />
-          Trip Ended / Drop
+          Customer Dropped
         </span>
       </div>
     </div>
