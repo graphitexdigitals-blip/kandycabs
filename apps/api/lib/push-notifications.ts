@@ -24,12 +24,12 @@ export type NotificationCategory =
   | 'TRIP_STARTED'
   | 'TRIP_ENDED';
 
-let firebaseAdminApp: any = null;
+let firebaseMessagingInstance: any = null;
 let firebaseInitAttempted = false;
 
 function getFirebaseMessaging(): any | null {
   if (firebaseInitAttempted) {
-    return firebaseAdminApp ? firebaseAdminApp.messaging() : null;
+    return firebaseMessagingInstance;
   }
   firebaseInitAttempted = true;
 
@@ -48,17 +48,16 @@ function getFirebaseMessaging(): any | null {
       return null;
     }
 
-    // Dynamic require keeps cold starts fast and avoids bundling issues if not configured
+    // Modular firebase-admin v13+ API (firebase-admin/app + firebase-admin/messaging)
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const admin = require('firebase-admin');
-    if (admin.apps && admin.apps.length > 0) {
-      firebaseAdminApp = admin.apps[0];
-    } else {
-      firebaseAdminApp = admin.initializeApp({
-        credential: admin.credential.cert(serviceAccount),
-      });
-    }
-    return firebaseAdminApp.messaging();
+    const { initializeApp, getApps, cert } = require('firebase-admin/app');
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { getMessaging } = require('firebase-admin/messaging');
+
+    const apps = getApps();
+    const app = apps.length > 0 ? apps[0] : initializeApp({ credential: cert(serviceAccount) });
+    firebaseMessagingInstance = getMessaging(app);
+    return firebaseMessagingInstance;
   } catch (err: any) {
     console.warn('[FCM] Initialization skipped:', err?.message || err);
     return null;
