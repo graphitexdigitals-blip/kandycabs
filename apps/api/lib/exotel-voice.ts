@@ -51,6 +51,7 @@ export interface VoiceCallContext {
   refund_amount: string;
   refund_timeline: string;
   refund_message: string;
+  spoken_message: string;
   support_phone: string;
   createdAt: string;
 }
@@ -492,6 +493,34 @@ export async function triggerExotelVoiceReminder(params: {
         : 'Local Rental'
       : String(booking.tripType || 'ONEWAY');
 
+    const spokenDriverPart = driverName
+      ? `driver ${driverName}`
+      : 'your assigned driver';
+    const spokenVehiclePart = plateNumber
+      ? ` in ${vehicleCategory}, vehicle number ${plateNumber}`
+      : vehicleCategory && vehicleCategory !== 'Cab'
+      ? ` in ${vehicleCategory}`
+      : '';
+
+    const spokenMessage =
+      eventType === 'TRIP_STARTED'
+        ? `Hi ${customerName}, your Kandy Cabs ${spokenDriverPart} has started the trip for booking ${bookingRef}${spokenVehiclePart}. Please be ready.`
+        : eventType === 'BOOKING_CANCELLED'
+        ? `Hi ${customerName}, update from Kandy Cabs: your booking ${bookingRef} has been cancelled. ${
+            typeof refundAmount === 'number' && refundAmount > 0
+              ? `Your refund of ₹${Math.round(refundAmount)} will be processed within 24 to 48 hours to your original payment method.`
+              : 'No refund applies per cancellation policy.'
+          }`
+        : `Hi ${customerName}, thank you for booking with Kandy Cabs. Your booking ${bookingRef}, ${formattedTripType} ${vehicleCategory}${
+            createdPayload.passengers ? ` for ${createdPayload.passengers} passengers` : ''
+          } is confirmed for ${formatScheduledTimeForVoice(booking.scheduledAt)} from ${shortLocation(
+            booking.pickupAddress
+          )}${isLocalRental ? '' : ` to ${shortLocation(booking.dropAddress)}`}${
+            booking.distanceKm ? `, ${Math.round(Number(booking.distanceKm))} km` : ''
+          }.${totalFareNum > 0 ? ` Total fare is ₹${totalFareNum}.` : ''} ${paymentSummary}${
+            booking.pickupOtp ? ` Your pickup OTP is ${booking.pickupOtp}.` : ''
+          }`;
+
     const context: VoiceCallContext = {
       contextId,
       bookingId: booking.id,
@@ -529,6 +558,7 @@ export async function triggerExotelVoiceReminder(params: {
         typeof refundAmount === 'number' && refundAmount > 0
           ? `Your refund of ₹${Math.round(refundAmount)} will be processed within 24 to 48 hours to your original payment method.`
           : '',
+      spoken_message: spokenMessage,
       support_phone: '+91 90080 90090',
       createdAt: new Date().toISOString(),
     };
