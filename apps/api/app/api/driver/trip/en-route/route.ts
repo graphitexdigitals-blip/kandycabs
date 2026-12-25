@@ -57,13 +57,17 @@ export async function POST(req: NextRequest) {
     const isStartSlide = action === 'START_SLIDE';
     const targetStatus = isRevert ? BookingStatus.DRIVER_ACCEPTED : BookingStatus.DRIVER_EN_ROUTE;
 
-    // Enforce 1 km (1000 m) pickup radius when driver marks "Arrived at Pickup"
+    // Enforce pickup radius when driver marks "Arrived at Pickup": 5 km (5000 m) for Airport trips, 1 km (1000 m) for all others
     if (
       isReached &&
       typeof booking.pickupLat === 'number' &&
       typeof booking.pickupLng === 'number' &&
       !(booking.pickupLat === 0 && booking.pickupLng === 0)
     ) {
+      const isAirportTrip = String(booking.tripType || '').toUpperCase().includes('AIRPORT');
+      const allowedRadiusMeters = isAirportTrip ? 5000 : 1000;
+      const radiusLabel = isAirportTrip ? '5 km' : '1 km';
+
       const resolvedLat =
         typeof driverLat === 'number' && !isNaN(driverLat)
           ? driverLat
@@ -77,14 +81,14 @@ export async function POST(req: NextRequest) {
         const distMeters = Math.round(
           getDistanceInMeters(resolvedLat, resolvedLng, booking.pickupLat, booking.pickupLng)
         );
-        if (distMeters > 1000) {
+        if (distMeters > allowedRadiusMeters) {
           const res = NextResponse.json(
             {
               success: false,
               code: 'OUTSIDE_PICKUP_RADIUS',
               distanceMeters: distMeters,
-              allowedRadiusMeters: 1000,
-              message: `You must be within 1 km of the customer pickup location to mark Arrived at Pickup (currently ${(distMeters / 1000).toFixed(2)} km away).`,
+              allowedRadiusMeters,
+              message: `You must be within ${radiusLabel} of the customer pickup location to mark Arrived at Pickup (currently ${(distMeters / 1000).toFixed(2)} km away).`,
             },
             { status: 400 }
           );

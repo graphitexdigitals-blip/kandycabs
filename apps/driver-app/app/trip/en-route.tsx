@@ -218,7 +218,9 @@ export default function DriverEnRouteScreen() {
     [booking?.pickupLat, booking?.pickupLng]
   );
 
-  const PICKUP_ARRIVAL_RADIUS_METERS = 1000; // 1 km
+  const isAirportTrip = String(booking?.tripType || '').toUpperCase().includes('AIRPORT');
+  const pickupArrivalRadiusMeters = isAirportTrip ? 5000 : 1000; // 5 km for Airport, 1 km for all other trips
+  const pickupRadiusLabel = isAirportTrip ? '5 km' : '1 km';
 
   const handleSlideReached = async () => {
     if (isSlidingReached) return;
@@ -238,12 +240,12 @@ export default function DriverEnRouteScreen() {
       const dist = Math.round(
         getDistanceInMeters(driverCoords.lat, driverCoords.lng, booking.pickupLat, booking.pickupLng)
       );
-      if (dist > PICKUP_ARRIVAL_RADIUS_METERS) {
+      if (dist > pickupArrivalRadiusMeters) {
         Alert.alert(
           t('en_route.outside_radius_title', 'Too Far From Pickup'),
           t(
             'en_route.outside_radius_msg',
-            `You must be within 1 km of the customer pickup location to swipe Arrived at Pickup. You are currently ${(dist / 1000).toFixed(2)} km away.`
+            `You must be within ${pickupRadiusLabel} of the customer pickup location to swipe Arrived at Pickup. You are currently ${(dist / 1000).toFixed(2)} km away.`
           )
         );
         return;
@@ -266,7 +268,7 @@ export default function DriverEnRouteScreen() {
         if (res && res.success === false) {
           Alert.alert(
             t('en_route.outside_radius_title', 'Cannot Mark Arrived'),
-            res.message || 'You must be within 1 km of the customer pickup location.'
+            res.message || `You must be within ${pickupRadiusLabel} of the customer pickup location.`
           );
           return;
         }
@@ -322,8 +324,8 @@ export default function DriverEnRouteScreen() {
     !(booking.pickupLat === 0 && booking.pickupLng === 0);
 
   const isWithinPickupRadius =
-    !hasPickupCoords || (distanceMeters !== null && distanceMeters <= PICKUP_ARRIVAL_RADIUS_METERS);
-  const isNearPickup = distanceMeters !== null && distanceMeters <= PICKUP_ARRIVAL_RADIUS_METERS;
+    !hasPickupCoords || (distanceMeters !== null && distanceMeters <= pickupArrivalRadiusMeters);
+  const isNearPickup = distanceMeters !== null && distanceMeters <= pickupArrivalRadiusMeters;
   const isArrived = distanceMeters !== null && distanceMeters <= 50;
 
   return (
@@ -334,7 +336,7 @@ export default function DriverEnRouteScreen() {
       <TripFlowHeader currentStep={2} />
 
       <ScrollView style={styles.scrollArea} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* Top Action: ARRIVED AT PICKUP (Locked until driver is within 1 km of pickup) */}
+        {/* Top Action: ARRIVED AT PICKUP (Locked until driver is within 5 km for Airport, 1 km for others) */}
         <View style={{ paddingHorizontal: 0, paddingTop: 4, marginBottom: 4 }}>
           <SlideToAccept
             onAccept={handleSlideReached}
@@ -345,7 +347,7 @@ export default function DriverEnRouteScreen() {
                 ? t('en_route.slide_arrived', 'ARRIVED AT PICKUP')
                 : distanceMeters === null
                 ? t('en_route.locating_gps', 'CHECKING GPS LOCATION...')
-                : t('en_route.move_within_1km', 'REACH WITHIN 1 KM OF PICKUP')
+                : `REACH WITHIN ${pickupRadiusLabel.toUpperCase()} OF PICKUP`
             }
             acceptingTitle={t('en_route.starting_trip', 'STARTING TRIP...')}
           />
@@ -378,10 +380,10 @@ export default function DriverEnRouteScreen() {
                 }}
               >
                 {distanceMeters === null
-                  ? 'Acquiring GPS to verify 1 km pickup radius...'
+                  ? `Acquiring GPS to verify ${pickupRadiusLabel} pickup radius...`
                   : isWithinPickupRadius
-                  ? `Within 1 km pickup radius (${distanceMeters} m away) — Slide to arrive`
-                  : `${(distanceMeters / 1000).toFixed(2)} km from pickup — Unlocks within 1 km`}
+                  ? `Within ${pickupRadiusLabel} pickup radius (${distanceMeters >= 1000 ? `${(distanceMeters / 1000).toFixed(2)} km` : `${distanceMeters} m`} away) — Slide to arrive`
+                  : `${(distanceMeters / 1000).toFixed(2)} km from pickup — Unlocks within ${pickupRadiusLabel}`}
               </Text>
             </View>
           )}
