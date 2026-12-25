@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@kandy-cabs/db';
 import { getDriverSession } from '@/lib/driver-auth';
-import { BookingStatus, DriverVerificationStatus } from '@kandy-cabs/shared';
+import { BookingStatus, DriverVerificationStatus, getDistanceInMeters } from '@kandy-cabs/shared';
 import { setCorsHeaders, handleOptions } from '@/lib/cors';
 import { RealtimeEvents } from '@/lib/realtime-events';
 import { triggerExotelVoiceReminder } from '@/lib/exotel-voice';
@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { bookingId, action, status: requestedStatus } = body;
+    const { bookingId, action, status: requestedStatus, driverLat, driverLng } = body;
 
     const booking = await prisma.booking.findFirst({
       where: {
@@ -56,6 +56,42 @@ export async function POST(req: NextRequest) {
     const isReached = action === 'REACHED';
     const isStartSlide = action === 'START_SLIDE';
     const targetStatus = isRevert ? BookingStatus.DRIVER_ACCEPTED : BookingStatus.DRIVER_EN_ROUTE;
+
+    // Enforce 1 km (1000 m) pickup radius when driver marks "Arrived at Pickup"
+    if (
+      isReached &&
+      typeof booking.pickupLat === 'number' &&
+      typeof booking.pickupLng === 'number' &&
+      !(booking.pickupLat === 0 && booking.pickupLng === 0)
+    ) {
+      const resolvedLat =
+        typeof driverLat === 'number' && !isNaN(driverLat)
+          ? driverLat
+          : session.driver.currentLat;
+      const resolvedLng =
+        typeof driverLng === 'number' && !isNaN(driverLng)
+          ? driverLng
+          : session.driver.currentLng;
+
+      if (typeof resolvedLat === 'number' && typeof resolvedLng === 'number') {
+        const distMeters = Math.round(
+          getDistanceInMeters(resolvedLat, resolvedLng, booking.pickupLat, booking.pickupLng)
+        );
+        if (distMeters > 1000) {
+          const res = NextResponse.json(
+            {
+              success: false,
+              code: 'OUTSIDE_PICKUP_RADIUS',
+              distanceMeters: distMeters,
+              allowedRadiusMeters: 1000,
+              message: `You must be within 1 km of the customer pickup location to mark Arrived at Pickup (currently ${(distMeters / 1000).toFixed(2)} km away).`,
+            },
+            { status: 400 }
+          );
+          return setCorsHeaders(res);
+        }
+      }
+    }
 
     // Do not downgrade if already TRIP_STARTED or TRIP_COMPLETED
     if (

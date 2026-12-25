@@ -218,17 +218,59 @@ export default function DriverEnRouteScreen() {
     [booking?.pickupLat, booking?.pickupLng]
   );
 
+  const PICKUP_ARRIVAL_RADIUS_METERS = 1000; // 1 km
+
   const handleSlideReached = async () => {
     if (isSlidingReached) return;
+    const hasPickupCoords =
+      typeof booking?.pickupLat === 'number' &&
+      typeof booking?.pickupLng === 'number' &&
+      !(booking.pickupLat === 0 && booking.pickupLng === 0);
+
+    if (hasPickupCoords) {
+      if (!driverCoords) {
+        Alert.alert(
+          t('en_route.gps_required_title', 'Waiting for GPS'),
+          t('en_route.gps_required_msg', 'Please wait for your GPS location to lock before marking Arrived at Pickup.')
+        );
+        return;
+      }
+      const dist = Math.round(
+        getDistanceInMeters(driverCoords.lat, driverCoords.lng, booking.pickupLat, booking.pickupLng)
+      );
+      if (dist > PICKUP_ARRIVAL_RADIUS_METERS) {
+        Alert.alert(
+          t('en_route.outside_radius_title', 'Too Far From Pickup'),
+          t(
+            'en_route.outside_radius_msg',
+            `You must be within 1 km of the customer pickup location to swipe Arrived at Pickup. You are currently ${(dist / 1000).toFixed(2)} km away.`
+          )
+        );
+        return;
+      }
+    }
+
     setIsSlidingReached(true);
     const targetBookingId = booking?.id || bookingId;
     try {
       if (targetBookingId) {
-        await setTripPickupReached(targetBookingId, true);
-        await driverApiClient.fetch('/api/driver/trip/en-route', {
+        const res = await driverApiClient.fetch('/api/driver/trip/en-route', {
           method: 'POST',
-          body: JSON.stringify({ bookingId: targetBookingId, action: 'REACHED' }),
-        }).catch(() => {});
+          body: JSON.stringify({
+            bookingId: targetBookingId,
+            action: 'REACHED',
+            driverLat: driverCoords?.lat,
+            driverLng: driverCoords?.lng,
+          }),
+        });
+        if (res && res.success === false) {
+          Alert.alert(
+            t('en_route.outside_radius_title', 'Cannot Mark Arrived'),
+            res.message || 'You must be within 1 km of the customer pickup location.'
+          );
+          return;
+        }
+        await setTripPickupReached(targetBookingId, true);
       }
       router.replace({
         pathname: '/trip/odometer',
@@ -236,10 +278,10 @@ export default function DriverEnRouteScreen() {
       });
     } catch (err) {
       console.error('Error on handleSlideReached:', err);
-      router.replace({
-        pathname: '/trip/odometer',
-        params: { bookingId: targetBookingId },
-      });
+      Alert.alert(
+        t('en_route.network_error_title', 'Unable to Confirm Arrival'),
+        t('en_route.network_error_msg', 'Please check your internet connection and try again.')
+      );
     } finally {
       setIsSlidingReached(false);
     }
@@ -274,7 +316,14 @@ export default function DriverEnRouteScreen() {
         )
       : null;
 
-  const isNearPickup = distanceMeters !== null && distanceMeters <= 120;
+  const hasPickupCoords =
+    typeof booking?.pickupLat === 'number' &&
+    typeof booking?.pickupLng === 'number' &&
+    !(booking.pickupLat === 0 && booking.pickupLng === 0);
+
+  const isWithinPickupRadius =
+    !hasPickupCoords || (distanceMeters !== null && distanceMeters <= PICKUP_ARRIVAL_RADIUS_METERS);
+  const isNearPickup = distanceMeters !== null && distanceMeters <= PICKUP_ARRIVAL_RADIUS_METERS;
   const isArrived = distanceMeters !== null && distanceMeters <= 50;
 
   return (
@@ -285,14 +334,57 @@ export default function DriverEnRouteScreen() {
       <TripFlowHeader currentStep={2} />
 
       <ScrollView style={styles.scrollArea} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* Top Action: ARRIVED AT PICKUP */}
-        <View style={{ paddingHorizontal: 0, paddingTop: 4, marginBottom: 0 }}>
+        {/* Top Action: ARRIVED AT PICKUP (Locked until driver is within 1 km of pickup) */}
+        <View style={{ paddingHorizontal: 0, paddingTop: 4, marginBottom: 4 }}>
           <SlideToAccept
             onAccept={handleSlideReached}
             isAccepting={isSlidingReached}
-            title={t('en_route.slide_arrived', 'ARRIVED AT PICKUP')}
+            disabled={!isWithinPickupRadius}
+            title={
+              isWithinPickupRadius
+                ? t('en_route.slide_arrived', 'ARRIVED AT PICKUP')
+                : distanceMeters === null
+                ? t('en_route.locating_gps', 'CHECKING GPS LOCATION...')
+                : t('en_route.move_within_1km', 'REACH WITHIN 1 KM OF PICKUP')
+            }
             acceptingTitle={t('en_route.starting_trip', 'STARTING TRIP...')}
           />
+          {hasPickupCoords && (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginTop: 6,
+                paddingHorizontal: 10,
+                paddingVertical: 5,
+                borderRadius: 8,
+                backgroundColor: isWithinPickupRadius ? '#ecfdf5' : '#fffbeb',
+                borderWidth: 1,
+                borderColor: isWithinPickupRadius ? '#a7f3d0' : '#fde68a',
+                gap: 6,
+              }}
+            >
+              <Ionicons
+                name={isWithinPickupRadius ? 'checkmark-circle' : 'location-outline'}
+                size={14}
+                color={isWithinPickupRadius ? '#16a34a' : '#b45309'}
+              />
+              <Text
+                style={{
+                  fontSize: 11.5,
+                  fontWeight: '700',
+                  color: isWithinPickupRadius ? '#166534' : '#92400e',
+                }}
+              >
+                {distanceMeters === null
+                  ? 'Acquiring GPS to verify 1 km pickup radius...'
+                  : isWithinPickupRadius
+                  ? `Within 1 km pickup radius (${distanceMeters} m away) — Slide to arrive`
+                  : `${(distanceMeters / 1000).toFixed(2)} km from pickup — Unlocks within 1 km`}
+              </Text>
+            </View>
+          )}
         </View>
 
         {/* Unified Customer & Trip Details Card */}
